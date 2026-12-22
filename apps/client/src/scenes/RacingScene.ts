@@ -179,7 +179,7 @@ export class RacingScene extends Phaser.Scene {
     });
   }
 
-  update(_time: number, deltaMs: number): void {
+  override update(_time: number, deltaMs: number): void {
     const dt = Math.min(0.05, Math.max(0, deltaMs / 1_000));
     if (this.consumeAction("pause")) this.togglePause();
     if (this.paused) {
@@ -232,7 +232,6 @@ export class RacingScene extends Phaser.Scene {
     if (this.phase === "countdown") {
       this.countdownSeconds -= dt;
       if (this.player.dynamics.distanceM > 0.5) {
-        this.falseStart = true;
         this.finishRace("ФАЛЬСТАРТ — ЗАЕЗД ПРОИГРАН");
       } else if (this.countdownSeconds <= 0) {
         this.phase = "racing";
@@ -252,9 +251,7 @@ export class RacingScene extends Phaser.Scene {
 
     if (this.noticeSeconds > 0) {
       this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
-      if (this.noticeSeconds === 0 && this.phase !== "finished") {
-            this.statusText.setText(this.phase === "countdown" ? "ПРИГОТОВЬСЯ К СТАРТУ" : "ЗАЕЗД ИДЁТ");
-      }
+      if (this.noticeSeconds === 0) this.restoreStatusAfterNotice();
     }
 
     this.updateCarPositions();
@@ -552,6 +549,11 @@ export class RacingScene extends Phaser.Scene {
       + `РИСК ПРОБУКСОВКИ: ${formatRuNumber(this.player.lastWheelSpinRisk * 100, 0)} %  ·  УСКОРЕНИЕ: ${formatRuNumber(this.player.lastAccelerationG, 2)} G\\n`
       + `ТЯГОВОЕ УСИЛИЕ: ${formatRuNumber(this.player.lastDriveForceN)} Н`,
     );
+  }
+
+  private restoreStatusAfterNotice(): void {
+    if (this.phase === "finished") return;
+    this.statusText.setText(this.phase === "countdown" ? "ПРИГОТОВЬСЯ К СТАРТУ" : "ЗАЕЗД ИДЁТ");
   }
 
   private showNotice(message: string): void {
