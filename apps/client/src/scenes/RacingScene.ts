@@ -43,6 +43,9 @@ interface RaceSceneData {
 const AMBIENT_TEMPERATURE_C = 20;
 const ROAD_SURFACE = "prepared-drag-strip" as const;
 const MAX_ENGINE_RPM_RATE = 5_500;
+// Game-calibrated launch torque assistance fades out as the car gathers speed.
+const LAUNCH_TORQUE_ASSIST_MAX = 0.35;
+const LAUNCH_TORQUE_ASSIST_FADE_KPH = 30;
 
 function cloneVehicle(vehicle: VehicleSpec): VehicleSpec {
   return JSON.parse(JSON.stringify(vehicle)) as VehicleSpec;
@@ -297,9 +300,13 @@ export class RacingScene extends Phaser.Scene {
 
     const enginePoint = calculateEnginePoint(vehicle.engine, car.engineRpm);
     const effectiveThrottle = car.shiftCutSeconds > 0 ? 0 : throttle;
+    const speedKph = car.dynamics.speedMps * 3.6;
+    const launchAssistFade = 1 - Phaser.Math.Clamp(speedKph / LAUNCH_TORQUE_ASSIST_FADE_KPH, 0, 1);
+    const launchTorqueMultiplier = 1 + LAUNCH_TORQUE_ASSIST_MAX * launchAssistFade;
+    const effectiveEngineTorqueNm = enginePoint.torqueNm * launchTorqueMultiplier;
     const step = stepVehicleDynamics(vehicle, car.dynamics, {
       engineRpm: car.engineRpm,
-      engineTorqueNm: enginePoint.torqueNm,
+      engineTorqueNm: effectiveEngineTorqueNm,
       gearIndex: safeGear,
       clutchEngagement: car.shiftCutSeconds > 0 ? 0 : clutchEngagement,
       throttle: effectiveThrottle,
