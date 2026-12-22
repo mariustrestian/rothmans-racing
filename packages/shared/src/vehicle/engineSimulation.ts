@@ -55,12 +55,18 @@ function calculateVolumetricEfficiency(engine: EngineSpec, rpm: number): number 
   const normalizedRpm = Math.log(safeRpm / Math.max(1, peakRpm)) / curveWidth;
   const camShape = Math.exp(-0.5 * normalizedRpm * normalizedRpm);
   const headFlowFactor = clamp(engine.cylinderHead.maxFlowCfmPerCylinder / 140, 0.72, 1.18);
-  // A pure Gaussian collapses too close to zero at idle, starving the launch.
-  // Add a low-speed breathing floor that fades out before the midrange, where
-  // the original cam/head-flow curve must remain authoritative.
-  const lowSpeedProgress = rpm / Math.max(1, peakRpm * 0.7);
-  const lowRpmBreathingFloor = 0.62 * (1 - smoothStep(lowSpeedProgress));
-  const lowRpmBreathing = camShape + lowRpmBreathingFloor;
+  // The cam-shaped curve alone understates usable low-speed torque on
+  // production engines. Add a modest rising floor through the launch range,
+  // then fade it out so the measured-shape approximation controls the midrange.
+  const lowSpeedProgress = clamp(
+    (rpm - engine.geometry.idleRpm) / Math.max(1, peakRpm * 0.7 - engine.geometry.idleRpm),
+    0,
+    1,
+  );
+  const lowRpmBreathingFloor = 0.58 + 0.42 * smoothStep(lowSpeedProgress);
+  const correctionFade = 1 - smoothStep((rpm / peakRpm - 0.45) / 0.35);
+  const lowRpmBreathing = camShape
+    + Math.max(0, lowRpmBreathingFloor - camShape) * correctionFade;
 
   return clamp(engine.peakVolumetricEfficiency * lowRpmBreathing * headFlowFactor, 0.15, 1.35);
 }
