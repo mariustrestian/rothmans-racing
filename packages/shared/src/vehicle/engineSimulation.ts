@@ -55,8 +55,11 @@ function calculateVolumetricEfficiency(engine: EngineSpec, rpm: number): number 
   const normalizedRpm = Math.log(safeRpm / Math.max(1, peakRpm)) / curveWidth;
   const camShape = Math.exp(-0.5 * normalizedRpm * normalizedRpm);
   const headFlowFactor = clamp(engine.cylinderHead.maxFlowCfmPerCylinder / 140, 0.72, 1.18);
+  // A Gaussian centred on peak VE severely underestimates low-speed cylinder
+  // filling. Real road engines retain useful low-RPM breathing under load.
+  const lowRpmBreathing = rpm < peakRpm ? 0.62 + 0.38 * camShape : camShape;
 
-  return clamp(engine.peakVolumetricEfficiency * camShape * headFlowFactor, 0.15, 1.35);
+  return clamp(engine.peakVolumetricEfficiency * lowRpmBreathing * headFlowFactor, 0.15, 1.35);
 }
 
 function calculateMaximumFuelMassFlowKgS(engine: EngineSpec): number {
