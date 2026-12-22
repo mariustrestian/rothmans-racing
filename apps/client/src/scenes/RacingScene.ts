@@ -99,6 +99,7 @@ export class RacingScene extends Phaser.Scene {
   private greenElapsedSeconds = 0;
   private player!: SimCar;
   private opponent!: SimCar;
+  private playerClutchEngagement = 1;
   private bindings: ControlBindings = loadControlBindings();
   private heldCodes = new Set<string>();
   private pressedCodes = new Set<string>();
@@ -144,6 +145,7 @@ export class RacingScene extends Phaser.Scene {
   create(): void {
     this.player = makeSimCar(makePlayerVehicle());
     this.opponent = makeSimCar(chooseOpponent(this.player.vehicle));
+    this.playerClutchEngagement = 1;
     this.bindings = loadControlBindings();
     this.phase = "countdown";
     this.countdownSeconds = 3.2;
@@ -211,7 +213,15 @@ export class RacingScene extends Phaser.Scene {
 
     const playerThrottle = this.isActionDown("throttle") ? 1 : 0;
     const playerBrake = this.isActionDown("brake") || this.isActionDown("launchHold") ? 1 : 0;
-    const playerClutch = this.player.vehicle.transmissionType === "automatic" || !this.isActionDown("clutch") ? 1 : 0;
+    const clutchTarget = this.player.vehicle.transmissionType === "automatic" || !this.isActionDown("clutch") ? 1 : 0;
+    // Pressing the pedal disengages quickly; releasing it engages the clutch progressively.
+    const clutchRate = clutchTarget < this.playerClutchEngagement ? 8 : 2.2;
+    this.playerClutchEngagement += Phaser.Math.Clamp(
+      clutchTarget - this.playerClutchEngagement,
+      -clutchRate * dt,
+      clutchRate * dt,
+    );
+    const playerClutch = this.playerClutchEngagement;
 
     let aiThrottle = 0;
     let aiBrake = 1;
@@ -270,16 +280,15 @@ export class RacingScene extends Phaser.Scene {
     const currentSpeedKph = car.dynamics.speedMps * 3.6;
     const safeGear = Math.max(0, Math.min(car.gearIndex, vehicle.transmission.gearRatios.length - 1));
 
-    if (clutchEngagement < 0.02 || car.shiftCutSeconds > 0) {
-      const rpmTarget = idleRpm + throttle * (revLimit - idleRpm) * 0.82;
-      const rpmRate = throttle > 0 ? MAX_ENGINE_RPM_RATE : 2_200;
-      car.engineRpm += Phaser.Math.Clamp(rpmTarget - car.engineRpm, -rpmRate * dt, rpmRate * dt);
-    } else {
-      const coupledRpm = calculateEngineRpmAtSpeed(vehicle, safeGear, currentSpeedKph);
-      const rpmTarget = Math.max(idleRpm * 0.92, coupledRpm);
-      const response = Math.min(1, dt * (1.5 + clutchEngagement * 4.5));
-      car.engineRpm += (rpmTarget - car.engineRpm) * response;
-    }
+    const freeRevRpm = idleRpm + throttle * (revLimit - idleRpm) * 0.82;
+    const coupledRpm = Math.max(
+      idleRpm * 0.92,
+      calculateEngineRpmAtSpeed(vehicle, safeGear, currentSpeedKph),
+    );
+    const effectiveClutchEngagement = car.shiftCutSeconds > 0 ? 0 : clutchEngagement;
+    const rpmTarget = Phaser.Math.Linear(freeRevRpm, coupledRpm, effectiveClutchEngagement);
+    const rpmRate = throttle > 0 ? MAX_ENGINE_RPM_RATE : 2_200;
+    car.engineRpm += Phaser.Math.Clamp(rpmTarget - car.engineRpm, -rpmRate * dt, rpmRate * dt);
     car.engineRpm = Phaser.Math.Clamp(car.engineRpm, idleRpm * 0.65, revLimit);
 
     const enginePoint = calculateEnginePoint(vehicle.engine, car.engineRpm);
