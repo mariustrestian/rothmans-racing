@@ -1,1 +1,183 @@
-# rothmans-racing
+# Rothmans Racing
+
+A browser-based 2D drag-racing and vehicle-tuning simulator.
+
+## Current milestone: Vehicle Architecture v0.1
+
+The repository now contains:
+
+- `apps/client` — Phaser 4 + Vite browser client.
+- `apps/server` — Colyseus multiplayer foundation.
+- `packages/shared` — Phaser-independent vehicle contracts, validation and first-pass engine simulation.
+
+The Garage opens the Engineering Lab. The lab now links to the component catalogue and an ECU calibration screen with a live dyno preview.
+
+## Vehicle model included in v0.1
+
+- Engine geometry: cylinder count, displacement, bore, stroke, compression ratio and RPM limits.
+- Induction: naturally aspirated or turbocharged configuration, boost ramp, compressor efficiency and intercooler effectiveness.
+- Cylinder head and camshaft parameters.
+- Fuel injectors, fuel density, duty-cycle limit and stoichiometric AFR.
+- ECU calibration: boost target, full-load lambda, high-load ignition advance, rev limiter and launch-control target.
+- Simplified ignition-efficiency and knock-risk estimates, with fuel and hardware limits still applied.
+- Engine condition and basic hot-oil derating.
+- Chassis mass, driver/fuel mass, weight distribution and aerodynamic properties.
+- Gear ratios, final drive, drivetrain efficiency and clutch capacity/condition.
+- Front/rear tire dimensions, compound, pressure, temperature and tread health.
+
+## Important simulation limitation
+
+The first dyno implementation is an engineering approximation intended for gameplay iteration. It uses the four-stroke BMEP torque relationship, a simplified volumetric-efficiency curve, turbo pressure/charge-temperature estimation, approximate head-flow capacity and injector-flow limits. It is **not** a full combustion, CFD, knock, exhaust-pulse or turbo shaft-inertia simulation, and its sample output has not yet been calibrated against a real dyno sheet.
+
+The sample vehicle is deliberately fictional and temporary. It will be replaced when the initial real-car list is supplied.
+
+## Requirements
+
+- Node.js 22.12+ (Node 26 LTS is the selected project runtime).
+- npm 10+.
+- VS Code (recommended).
+
+## Install / update dependencies
+
+From the repository root:
+
+```bash
+npm install --allow-git=all
+```
+
+The `--allow-git=all` flag is required in environments where npm blocks the Colyseus dependency fetched from GitHub. It applies only to this install command.
+
+## Run client and server
+
+```bash
+npm run dev
+```
+
+This builds the shared simulation package, then starts:
+
+- Client: http://localhost:5173
+- Colyseus server: http://localhost:2567
+
+Use **GARAGE** from the main menu to open the Engineering Lab.
+
+## Validation commands
+
+```bash
+npm run typecheck
+npm run test:shared
+npm run build
+```
+
+## Architecture rules
+
+1. Phaser is responsible for rendering and input presentation, not authoritative vehicle simulation.
+2. Vehicle simulation math lives in `packages/shared` and must remain independent of Phaser/browser APIs.
+3. In online races, clients send validated driver inputs; the server owns race state and results.
+4. The server, not the browser, will validate currency, vehicle ownership, wagers and rewards.
+5. The shared package is built before client/server startup so both can consume the same model implementation.
+
+## Planned development order
+
+1. Foundation and project tooling.
+2. Vehicle data model and component compatibility. **(initial model implemented)**
+3. Engine simulation and dyno curves. **(first approximation implemented; calibration pending)**
+4. Transmission, clutch and gear ratios.
+5. Tire grip, launch, traction and vehicle dynamics.
+6. Garage upgrades, part installation and visual part swapping.
+7. Single-player race loop and AI opponents.
+8. Career, economy, repairs and tournaments.
+9. Online lobbies, wagers, authoritative races and tournament brackets.
+10. Persistence, authentication, deployment and polish.
+
+## Current milestone: Component Catalogue & Installation v0.2
+
+The prototype now has a first modular engine-parts catalogue in `packages/shared/src/vehicle/partsCatalog.ts`:
+
+- GTX2867R-style turbocharger upgrade.
+- 750 cc/min injector set.
+- High-flow front-mount intercooler.
+- Stage 2 camshaft set.
+- Ported cylinder head.
+- Forged piston and connecting-rod kit.
+
+Each item has a component slot, compatibility constraints, reference mass delta, indicative catalogue value and typed effects applied to the engine model. Installing a new part in an occupied category replaces that category's currently fitted part. The effects are recalculated into the dyno curve and vehicle mass.
+
+The client includes an Engineering Lab → Parts & Upgrades flow. The prototype build is saved in browser local storage so installed parts remain fitted after navigating between scenes or refreshing the page. Reference prices are shown for future economy balancing, but the prototype catalogue does not yet charge credits. This is local prototype storage only; authenticated server-side inventory and currency are planned for the economy milestone.
+
+Run `npm run typecheck` and `npm run test:shared` after installing dependencies to verify the update.
+
+
+## Current milestone: ECU Calibration & Responsive UI v0.3
+
+The Engineering Lab now has an **ENGINE TUNING** entry point. ECU settings are saved independently in browser local storage and applied to both the dyno preview and the parts catalogue summary:
+
+- Boost target is capped by the installed turbocharger's hardware boost rating.
+- Full-load target lambda changes required fuel flow, so injector capacity remains a real constraint.
+- High-load ignition advance affects modelled combustion efficiency and a simplified knock-risk estimate.
+- The ECU rev limiter caps the calculated dyno curve below or at the mechanical redline.
+- Launch-control enable state and target RPM are stored for the upcoming launch / traction simulation.
+
+The ECU model is deliberately transparent: the ignition and knock calculations are first-pass gameplay approximations, not a calibrated knock model, individual-cylinder ignition map, or substitute for a real dyno tune. Launch-control settings are stored now; their active RPM-hold behaviour will be implemented with the launch and vehicle-dynamics milestone.
+
+Button labels across the main menu, Engineering Lab, Parts Catalogue and ECU screen now use a shared viewport-aware sizing helper, with minimum readable text sizes and width-fit safeguards. Main menu layout also reflows on resize.
+
+Run after updating:
+
+```bash
+npm run typecheck
+npm run test:shared
+npm run build
+```
+
+## Current milestone: ECU Calibration & Responsive Controls v0.3.1
+
+The main menu, Engineering Lab, Parts Catalogue and ECU Tuning screen now share a responsive button typography helper. Button text grows on larger viewports, respects available button width, and keeps a readable minimum on compact screens. Touch-oriented button heights are increased on mobile layouts, and scenes rebuild their layout when the browser viewport changes.
+
+The Engineering Lab's boost card now reports the active ECU boost target, not the turbocharger's hardware ceiling. The parts catalogue retains its local build persistence and the ECU screen retains independent local calibration persistence.
+
+No new dependencies were added. Apply the patch, then run `npm run typecheck`, `npm run test:shared`, and `npm run dev`.
+
+
+## Current milestone: Transmission & Driveline v0.4
+
+The shared vehicle package now calculates the first transmission/driveline layer independently of Phaser:
+
+- Tire rolling radius from metric tire dimensions.
+- Engine RPM ↔ road speed conversion for every forward gear.
+- Post-shift RPM at unchanged road speed.
+- Per-gear speed at the active ECU RPM limit.
+- Clutch torque capacity after clutch condition and pedal engagement.
+- Clutch-capacity torque limiting and estimated slip heat rate.
+- Gearbox/final-drive torque multiplication and combined driven-axle tractive force.
+- Transmission-health derating and operating vehicle mass.
+
+The client now includes a **TRANSMISSION** screen accessible from Engineering Lab. It supports local tuning of each gear ratio, final-drive ratio and clutch torque capacity, and includes an interactive driveline bench for gear selection, engine RPM, road speed and clutch engagement. Gearbox settings persist in browser local storage.
+
+Simulation boundary: this is a static driveline calculation. It does not yet integrate wheel/tire grip, engine rotational inertia, differential behavior, tire growth, gearshift time, launch-control RPM hold, transient clutch thermal capacity or accumulated clutch wear. Tractive force is calculated before tire-grip, aerodynamic and rolling-resistance limits. These are the next vehicle-dynamics tasks.
+
+Validation:
+
+```bash
+npm run typecheck
+npm run test:shared
+npm run build
+```
+
+The shared package currently has 24 automated tests covering engine, components, ECU, tire radius, gearbox kinematics, clutch capacity, torque multiplication and tuning validation.
+
+## Current milestone: Vehicle Dynamics & Traction v0.5
+
+The Engineering Lab now includes a **DYNAMICS** screen with an interactive longitudinal-force bench. It combines the engine model, ECU settings, installed components and gearbox tuning. The shared simulation calculates:
+
+- Driven-axle tractive force from engine torque, clutch engagement, gear ratio and final drive.
+- Longitudinal load transfer from vehicle mass, wheelbase, approximate CG height and acceleration.
+- Front/rear normal loads and tyre grip estimates.
+- Tyre compound operating-temperature window, inflation pressure, tread condition and road-surface grip factor.
+- Aerodynamic drag (including headwind/tailwind) and rolling resistance.
+- Brake force, net longitudinal force, acceleration and a traction-excess / wheelspin-risk indicator.
+
+A small-timestep runtime integrator advances speed, distance and elapsed time and estimates tyre/clutch temperature changes. Engine RPM is still supplied by the caller; engine rotational inertia, wheel angular speed, true longitudinal slip ratio, differential torque split, suspension geometry and shift transients have not yet been integrated. The wheelspin indicator is therefore a traction-demand heuristic, not a measured slip ratio.
+
+**Model limitation:** tyre friction factors are provisional gameplay/engineering approximations. They are not calibrated Pacejka coefficients or real tyre test data. The current model is suitable for prototyping and comparative tuning; it must be calibrated against measured vehicle and tyre data before being described as a high-fidelity simulator.
+
+Validation: `npm run test:shared` currently runs 36 tests across engine, component, ECU, transmission and vehicle dynamics systems.

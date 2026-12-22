@@ -1,0 +1,166 @@
+export type Drivetrain = "fwd" | "rwd" | "awd";
+export type InductionType = "naturally-aspirated" | "turbocharged";
+
+export interface EngineGeometry {
+  architecture: "inline" | "v" | "boxer";
+  cylinders: number;
+  displacementCc: number;
+  boreMm: number;
+  strokeMm: number;
+  compressionRatio: number;
+  idleRpm: number;
+  redlineRpm: number;
+}
+
+export interface CylinderHeadSpec {
+  /** Flow-bench result for one intake port at 28 inH2O, in CFM. */
+  maxFlowCfmPerCylinder: number;
+  valveCountPerCylinder: number;
+}
+
+export interface CamshaftSpec {
+  intakeDurationAt050Deg: number;
+  exhaustDurationAt050Deg: number;
+  lobeSeparationAngleDeg: number;
+  intakeValveLiftMm: number;
+  exhaustValveLiftMm: number;
+}
+
+export interface TurbochargerSpec {
+  maxBoostBar: number;
+  boostStartRpm: number;
+  fullBoostRpm: number;
+  compressorEfficiency: number;
+  intercoolerEffectiveness: number;
+}
+
+export interface FuelSystemSpec {
+  injectorCount: number;
+  injectorFlowCcMin: number;
+  maxDutyCycle: number;
+  fuelDensityKgL: number;
+  stoichiometricAfr: number;
+  targetLambda: number;
+}
+
+export interface EngineECUSettings {
+  /** Maximum manifold boost target in bar gauge. Hardware turbo limits still apply. */
+  boostTargetBar: number;
+  /** Full-load target lambda. Injector capacity limits remain active. */
+  targetLambda: number;
+  /** Simplified high-load spark advance target, in crankshaft degrees BTDC. */
+  highLoadIgnitionAdvanceDeg: number;
+  /** ECU soft rev limit; it cannot exceed the engine's mechanical redline. */
+  revLimiterRpm: number;
+  launchControlEnabled: boolean;
+  /** Launch-control engine-speed target, in RPM. Used by launch simulation. */
+  launchControlRpm: number;
+}
+
+export interface EngineCondition {
+  /** 0 = failed, 1 = as-new. */
+  health: number;
+  oilTemperatureC: number;
+  coolantTemperatureC: number;
+}
+
+export interface EngineSpec {
+  id: string;
+  name: string;
+  geometry: EngineGeometry;
+  induction: InductionType;
+  naturallyAspiratedBMEPBar: number;
+  maximumBMEPBar: number;
+  baseFrictionMepBar: number;
+  peakVolumetricEfficiency: number;
+  peakVolumetricEfficiencyRpm: number;
+  cylinderHead: CylinderHeadSpec;
+  camshaft: CamshaftSpec;
+  fuelSystem: FuelSystemSpec;
+  ecu: EngineECUSettings;
+  turbocharger?: TurbochargerSpec;
+  condition: EngineCondition;
+}
+
+export interface TireSpec {
+  widthMm: number;
+  aspectRatio: number;
+  rimDiameterIn: number;
+  pressureKpa: number;
+  /** Effective longitudinal friction coefficient used by the vehicle model. */
+  frictionCoefficient: number;
+  temperatureC: number;
+  /** 0 = worn out, 1 = new. */
+  treadHealth: number;
+  compound: "street" | "semi-slick" | "drag-radial" | "slick";
+}
+
+export interface TransmissionSpec {
+  gearRatios: number[];
+  finalDriveRatio: number;
+  drivetrainEfficiency: number;
+  clutchTorqueCapacityNm: number;
+  clutchHealth: number;
+  transmissionHealth: number;
+}
+
+
+/** Player-adjustable gearbox settings; condition and efficiency remain vehicle state. */
+export interface TransmissionTuningSettings {
+  gearRatios: number[];
+  finalDriveRatio: number;
+  clutchTorqueCapacityNm: number;
+}
+
+export interface ChassisSpec {
+  curbMassKg: number;
+  driverMassKg: number;
+  /** Wheelbase supports longitudinal load-transfer calculations. */
+  wheelbaseMm?: number;
+  /** Approximate CG height above the road, used by the launch/traction model. */
+  centerOfGravityHeightMm?: number;
+  fuelMassKg: number;
+  frontWeightDistribution: number;
+  dragCoefficient: number;
+  frontalAreaM2: number;
+  rollingResistanceCoefficient: number;
+}
+
+export interface VehicleSpec {
+  id: string;
+  displayName: string;
+  modelYear: number;
+  drivetrain: Drivetrain;
+  transmissionType?: "manual" | "automatic";
+  chassis: ChassisSpec;
+  engine: EngineSpec;
+  transmission: TransmissionSpec;
+  frontTires: TireSpec;
+  rearTires: TireSpec;
+}
+
+export type EngineLimitReason = "mechanical" | "fuel-system" | "cylinder-head" | "knock" | null;
+
+export interface EngineSimulationPoint {
+  rpm: number;
+  torqueNm: number;
+  powerKw: number;
+  powerHp: number;
+  boostBar: number;
+  intakeAirTemperatureC: number;
+  volumetricEfficiency: number;
+  airMassFlowKgS: number;
+  fuelMassFlowKgS: number;
+  ignitionAdvanceDeg: number;
+  ignitionEfficiency: number;
+  knockRisk: number;
+  targetLambda: number;
+  limitReason: EngineLimitReason;
+}
+
+export interface EngineSimulationSummary {
+  curve: EngineSimulationPoint[];
+  peakPower: EngineSimulationPoint;
+  peakTorque: EngineSimulationPoint;
+  totalMassKg: number;
+}
