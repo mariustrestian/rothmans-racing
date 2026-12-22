@@ -17,7 +17,6 @@ import { loadTransmissionTuning } from "../state/transmissionStorage";
 import { formatRuNumber, createRothmansButton, drawRothmansBackground, drawRothmansHeader, drawRothmansPanel } from "../ui/theme";
 import {
   loadControlBindings,
-  RACE_ACTION_LABELS,
   type ControlBindings,
   type RaceAction,
 } from "../state/controlBindings";
@@ -32,6 +31,9 @@ interface SimCar {
   shiftCutSeconds: number;
   finished: boolean;
   finishTimeSeconds: number | null;
+  lastWheelSpinRisk: number;
+  lastAccelerationG: number;
+  lastDriveForceN: number;
 }
 
 interface RaceSceneData {
@@ -83,6 +85,9 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
     shiftCutSeconds: 0,
     finished: false,
     finishTimeSeconds: null,
+    lastWheelSpinRisk: 0,
+    lastAccelerationG: 0,
+    lastDriveForceN: 0,
   };
 }
 
@@ -101,9 +106,7 @@ export class RacingScene extends Phaser.Scene {
   private touchPressed = new Set<RaceAction>();
   private paused = false;
   private telemetryVisible = false;
-  private falseStart = false;
   private resultMessage = "";
-  private noticeMessage = "";
   private noticeSeconds = 0;
   private trackGraphics!: Phaser.GameObjects.Graphics;
   private lightGraphics!: Phaser.GameObjects.Graphics;
@@ -147,7 +150,6 @@ export class RacingScene extends Phaser.Scene {
     this.raceElapsedSeconds = 0;
     this.greenElapsedSeconds = 0;
     this.paused = false;
-    this.falseStart = false;
     this.telemetryVisible = false;
     this.heldCodes.clear();
     this.pressedCodes.clear();
@@ -209,7 +211,7 @@ export class RacingScene extends Phaser.Scene {
 
     const playerThrottle = this.isActionDown("throttle") ? 1 : 0;
     const playerBrake = this.isActionDown("brake") || this.isActionDown("launchHold") ? 1 : 0;
-    const playerClutch = this.isActionDown("clutch") ? 0 : 1;
+    const playerClutch = this.player.vehicle.transmissionType === "automatic" || !this.isActionDown("clutch") ? 1 : 0;
 
     let aiThrottle = 0;
     let aiBrake = 1;
@@ -251,8 +253,7 @@ export class RacingScene extends Phaser.Scene {
     if (this.noticeSeconds > 0) {
       this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
       if (this.noticeSeconds === 0 && this.phase !== "finished") {
-        this.noticeMessage = "";
-        this.statusText.setText(this.phase === "countdown" ? "ПРИГОТОВЬСЯ К СТАРТУ" : "ЗАЕЗД ИДЁТ");
+            this.statusText.setText(this.phase === "countdown" ? "ПРИГОТОВЬСЯ К СТАРТУ" : "ЗАЕЗД ИДЁТ");
       }
     }
 
@@ -265,6 +266,7 @@ export class RacingScene extends Phaser.Scene {
   }
 
   private advanceCar(car: SimCar, throttle: number, brake: number, clutchEngagement: number, dt: number): void {
+    if (car.finished) return;
     const vehicle = car.vehicle;
     const idleRpm = vehicle.engine.geometry.idleRpm;
     const revLimit = Math.min(vehicle.engine.geometry.redlineRpm, vehicle.engine.ecu.revLimiterRpm);
@@ -297,6 +299,9 @@ export class RacingScene extends Phaser.Scene {
       dtSeconds: dt,
     });
     car.dynamics = step.state;
+    car.lastWheelSpinRisk = step.forces.wheelSpinRisk;
+    car.lastAccelerationG = step.forces.accelerationG;
+    car.lastDriveForceN = step.forces.appliedDriveForceN;
     car.shiftCutSeconds = Math.max(0, car.shiftCutSeconds - dt);
   }
 
@@ -405,9 +410,9 @@ export class RacingScene extends Phaser.Scene {
   private createCarSprites(): void {
     const width = this.scale.width;
     this.playerSprite = addVehicleSprite(this, this.player.vehicle.id, 0, 0,
-      Math.min(210, width * 0.30), 92);
+      Math.min(210, width * 0.30), 92) ?? undefined;
     this.opponentSprite = addVehicleSprite(this, this.opponent.vehicle.id, 0, 0,
-      Math.min(210, width * 0.30), 92);
+      Math.min(210, width * 0.30), 92) ?? undefined;
     this.playerSprite?.setDepth(5);
     this.opponentSprite?.setDepth(5);
   }
@@ -544,12 +549,12 @@ export class RacingScene extends Phaser.Scene {
     this.telemetryText?.setText(
       `ТЯГА ${formatRuNumber(this.player.engineRpm)} RPM  ·  СЦЕПЛЕНИЕ ${formatRuNumber(dynamics.clutchTemperatureC, 1)} °C\n`
       + `ТЕМПЕРАТУРА ШИН П: ${formatRuNumber(dynamics.frontTireTemperatureC, 1)} °C  З: ${formatRuNumber(dynamics.rearTireTemperatureC, 1)} °C\n`
-      + `РИСК ПРОБУКСОВКИ: ${formatRuNumber((this.player.dynamics.speedMps > 0 ? 1 : 0) * 100, 0)} %`,
+      + `РИСК ПРОБУКСОВКИ: ${formatRuNumber(this.player.lastWheelSpinRisk * 100, 0)} %  ·  УСКОРЕНИЕ: ${formatRuNumber(this.player.lastAccelerationG, 2)} G\\n`
+      + `ТЯГОВОЕ УСИЛИЕ: ${formatRuNumber(this.player.lastDriveForceN)} Н`,
     );
   }
 
   private showNotice(message: string): void {
-    this.noticeMessage = message;
     this.noticeSeconds = 1.2;
     this.statusText.setText(message);
   }
