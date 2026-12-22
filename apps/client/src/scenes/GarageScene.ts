@@ -163,11 +163,49 @@ export class GarageScene extends Phaser.Scene {
       }
     });
 
-    createRothmansButton(this, {
-      x: margin, y: height - 46, width: 130, height: 32,
-      label: "НАЗАД", accessibleLabel: "Вернуться в меню", primary: false,
-      onClick: () => this.scene.start("MainMenuScene"), family: "sans", baseFontSize: 14,
-    });
+    const buttonY = height - 46;
+    if (compact) {
+      const buttonGap = 4;
+      const buttonW = (width - margin * 2 - buttonGap * 3) / 4;
+      const actions = [
+        { label: "НАЗАД", onClick: () => this.scene.start("MainMenuScene"), primary: false },
+        { label: "500 М", onClick: () => this.scene.start("RacingScene", { distanceM: 500 }), primary: true },
+        { label: "1000 М", onClick: () => this.scene.start("RacingScene", { distanceM: 1_000 }), primary: true },
+        { label: "КЛАВИШИ", onClick: () => this.scene.start("ControlsScene"), primary: false },
+      ];
+      actions.forEach((action, index) => createRothmansButton(this, {
+        x: margin + index * (buttonW + buttonGap),
+        y: buttonY,
+        width: buttonW,
+        height: 32,
+        label: action.label,
+        primary: action.primary,
+        onClick: action.onClick,
+        family: "sans",
+        baseFontSize: 12,
+      }));
+    } else {
+      createRothmansButton(this, {
+        x: margin, y: buttonY, width: 110, height: 32,
+        label: "НАЗАД", accessibleLabel: "Вернуться в меню", primary: false,
+        onClick: () => this.scene.start("MainMenuScene"), family: "sans", baseFontSize: 14,
+      });
+      createRothmansButton(this, {
+        x: width / 2 - 130, y: buttonY, width: 120, height: 32,
+        label: "ЗАЕЗД 500 М", primary: true,
+        onClick: () => this.scene.start("RacingScene", { distanceM: 500 }), family: "sans", baseFontSize: 13,
+      });
+      createRothmansButton(this, {
+        x: width / 2 + 10, y: buttonY, width: 120, height: 32,
+        label: "ЗАЕЗД 1000 М", primary: true,
+        onClick: () => this.scene.start("RacingScene", { distanceM: 1_000 }), family: "sans", baseFontSize: 13,
+      });
+      createRothmansButton(this, {
+        x: width - margin - 130, y: buttonY, width: 130, height: 32,
+        label: "УПРАВЛЕНИЕ", primary: false,
+        onClick: () => this.scene.start("ControlsScene"), family: "sans", baseFontSize: 13,
+      });
+    }
   }
 
   /** Draws a normalized 260×120 side-view illustration, fitted without stretching. */
