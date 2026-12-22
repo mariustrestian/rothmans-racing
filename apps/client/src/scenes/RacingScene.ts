@@ -215,7 +215,7 @@ export class RacingScene extends Phaser.Scene {
     const playerBrake = this.isActionDown("brake") || this.isActionDown("launchHold") ? 1 : 0;
     const clutchTarget = this.player.vehicle.transmissionType === "automatic" || !this.isActionDown("clutch") ? 1 : 0;
     // Pressing the pedal disengages quickly; releasing it engages the clutch progressively.
-    const clutchRate = clutchTarget < this.playerClutchEngagement ? 8 : 2.2;
+    const clutchRate = clutchTarget < this.playerClutchEngagement ? 8 : 1.25;
     this.playerClutchEngagement += Phaser.Math.Clamp(
       clutchTarget - this.playerClutchEngagement,
       -clutchRate * dt,
@@ -286,7 +286,11 @@ export class RacingScene extends Phaser.Scene {
       calculateEngineRpmAtSpeed(vehicle, safeGear, currentSpeedKph),
     );
     const effectiveClutchEngagement = car.shiftCutSeconds > 0 ? 0 : clutchEngagement;
-    const rpmTarget = Phaser.Math.Linear(freeRevRpm, coupledRpm, effectiveClutchEngagement);
+    // Model a progressive bite point: engine speed is not pulled down linearly
+    // as soon as the pedal starts coming up.
+    const rpmCoupling = effectiveClutchEngagement * effectiveClutchEngagement
+      * (3 - 2 * effectiveClutchEngagement);
+    const rpmTarget = Phaser.Math.Linear(freeRevRpm, coupledRpm, rpmCoupling);
     const rpmRate = throttle > 0 ? MAX_ENGINE_RPM_RATE : 2_200;
     car.engineRpm += Phaser.Math.Clamp(rpmTarget - car.engineRpm, -rpmRate * dt, rpmRate * dt);
     car.engineRpm = Phaser.Math.Clamp(car.engineRpm, idleRpm * 0.65, revLimit);
