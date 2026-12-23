@@ -10,6 +10,11 @@ import {
 } from "@rothmans/shared";
 import type { EnginePartDefinition } from "@rothmans/shared";
 import { loadInstalledPartIds, saveInstalledPartIds } from "../state/vehicleBuildStorage";
+import {
+  ensureOwnedEngineParts,
+  loadCareerEconomy,
+  purchaseEnginePart,
+} from "../state/careerEconomyStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { loadEngineECUSettings } from "../state/ecuStorage";
 import { getButtonHeight } from "../ui/responsive";
@@ -84,6 +89,7 @@ export class PartsCatalogScene extends Phaser.Scene {
 
   create(): void {
     this.installedPartIds = loadInstalledPartIds();
+    ensureOwnedEngineParts(this.installedPartIds);
     this.renderLayout();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -101,6 +107,7 @@ export class PartsCatalogScene extends Phaser.Scene {
     const build = buildVehicleWithParts(getSelectedVehicle(), this.installedPartIds);
     build.vehicle.engine = applyEngineECUSettings(build.vehicle.engine, loadEngineECUSettings(build.vehicle.engine));
     const summary = summarizeVehicle(build.vehicle);
+    const economy = loadCareerEconomy();
     const isMobileWidth = width < 760;
     const perPage = isMobileWidth ? (height < 540 ? 2 : 3) : ENGINE_PART_CATALOG.length;
     const pageCount = Math.ceil(ENGINE_PART_CATALOG.length / perPage);
@@ -109,7 +116,14 @@ export class PartsCatalogScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(COLORS.background);
     this.drawBackground();
     this.addHeader(width);
-    this.addBuildSummary(width, summary.peakPower.powerHp, summary.peakTorque.torqueNm, build.addedMassKg, build.installedParts.length);
+    this.addBuildSummary(
+      width,
+      summary.peakPower.powerHp,
+      summary.peakTorque.torqueNm,
+      build.addedMassKg,
+      build.installedParts.length,
+      economy.credits,
+    );
 
     const visibleParts = ENGINE_PART_CATALOG.slice(this.currentPage * perPage, (this.currentPage + 1) * perPage);
     const columns = isMobileWidth ? 1 : 2;
@@ -120,7 +134,7 @@ export class PartsCatalogScene extends Phaser.Scene {
     const availableCardHeight = height - (isMobileWidth ? 260 : 250);
     const rows = Math.ceil(visibleParts.length / columns);
     const cardHeight = Phaser.Math.Clamp((availableCardHeight - gapY * (rows - 1)) / rows, isMobileWidth ? 108 : 124, isMobileWidth ? 142 : 158);
-    const startY = 136;
+    const startY = 150;
 
     visibleParts.forEach((part, index) => {
       const column = index % columns;
@@ -132,6 +146,8 @@ export class PartsCatalogScene extends Phaser.Scene {
         cardHeight,
         part,
         build.installedParts,
+        economy.ownedPartIds,
+        economy.credits,
       );
     });
 
@@ -164,12 +180,13 @@ export class PartsCatalogScene extends Phaser.Scene {
     peakTorqueNm: number,
     addedMassKg: number,
     installedCount: number,
+    credits: number,
   ): void {
     const compact = width < 760;
     const y = 95;
     const summary = compact
-      ? `ТЕКУЩАЯ СБОРКА   ${installedCount} ДЕТ.   /   +${addedMassKg.toFixed(1)} кг\n${Math.round(peakPowerHp)} л.с.   ·   ${Math.round(peakTorqueNm)} Н·м`
-      : `ТЕКУЩАЯ СБОРКА   ${installedCount} / 6 ДЕТ.     •     ${Math.round(peakPowerHp)} л.с.     •     ${Math.round(peakTorqueNm)} Н·м     •     +${addedMassKg.toFixed(1)} кг`;
+      ? `ТЕКУЩАЯ СБОРКА   ${installedCount} ДЕТ.   /   +${addedMassKg.toFixed(1)} кг\n${Math.round(peakPowerHp)} л.с.   ·   ${Math.round(peakTorqueNm)} Н·м\nБАЛАНС   ${credits.toLocaleString("ru-RU")} КРЕД.`
+      : `ТЕКУЩАЯ СБОРКА   ${installedCount} / 6 ДЕТ.     •     ${Math.round(peakPowerHp)} л.с.     •     ${Math.round(peakTorqueNm)} Н·м     •     +${addedMassKg.toFixed(1)} кг\nБАЛАНС   ${credits.toLocaleString("ru-RU")} КРЕД.`;
     this.add.text(compact ? 20 : 34, y, summary, {
       fontFamily: "monospace",
       fontSize: compact ? "9px" : "10px",
@@ -187,8 +204,11 @@ export class PartsCatalogScene extends Phaser.Scene {
     height: number,
     part: EnginePartDefinition,
     installedParts: readonly EnginePartDefinition[],
+    ownedPartIds: readonly string[],
+    credits: number,
   ): void {
     const installed = installedParts.find((item) => item.id === part.id);
+    const owned = ownedPartIds.includes(part.id);
     const categoryInstalled = installedParts.find((item) => item.category === part.category);
     const localized = PART_PRESENTATION[part.id] ?? { name: part.name, description: part.description, effect: part.technicalEffect };
     const compatibility = checkEnginePartCompatibility(getSelectedVehicle(), part);
@@ -233,8 +253,13 @@ export class PartsCatalogScene extends Phaser.Scene {
 
     const buttonWidth = compact ? 116 : 132;
     const buttonHeight = compact ? 40 : 38;
-    const buttonLabel = installed ? "СНЯТЬ" : categoryInstalled ? "ЗАМЕНИТЬ" : "УСТАНОВИТЬ";
-    const canUseButton = compatibility.compatible;
+    const buttonLabel = installed
+      ? "СНЯТЬ"
+      : owned
+        ? (categoryInstalled ? "ЗАМЕНИТЬ" : "УСТАНОВИТЬ")
+        : "КУПИТЬ";
+    const canAfford = credits >= part.referencePriceCredits;
+    const canUseButton = compatibility.compatible && (owned || canAfford);
     const button = this.makeButton(
       x + width - buttonWidth - 12,
       y + height - buttonHeight - 6,
@@ -246,6 +271,13 @@ export class PartsCatalogScene extends Phaser.Scene {
         if (installed) {
           this.installedPartIds = removeEnginePart(this.installedPartIds, part.id);
         } else {
+          if (!owned) {
+            const purchase = purchaseEnginePart(part.id);
+            if (!purchase.success) {
+              this.renderLayout();
+              return;
+            }
+          }
           this.installedPartIds = installEnginePart(getSelectedVehicle(), this.installedPartIds, part.id);
         }
         saveInstalledPartIds(this.installedPartIds);
@@ -262,6 +294,18 @@ export class PartsCatalogScene extends Phaser.Scene {
       }).setOrigin(1, 0);
     } else if (installed) {
       this.add.text(x + width - 14, y + 12, "УСТАНОВЛЕНО", {
+        fontFamily: "monospace",
+        fontSize: "8px",
+        color: "#c7b77e",
+      }).setOrigin(1, 0);
+    } else if (!canUseButton && compatibility.compatible) {
+      this.add.text(x + width - 14, y + 12, "НЕ ХВАТАЕТ КРЕДИТОВ", {
+        fontFamily: "monospace",
+        fontSize: "8px",
+        color: "#d17a76",
+      }).setOrigin(1, 0);
+    } else if (owned) {
+      this.add.text(x + width - 14, y + 12, "В НАЛИЧИИ", {
         fontFamily: "monospace",
         fontSize: "8px",
         color: "#c7b77e",
@@ -307,7 +351,7 @@ export class PartsCatalogScene extends Phaser.Scene {
   }
 
   private addFooter(width: number, height: number): void {
-    this.add.text(width / 2, height - 18, "ПОДБОР КОМПОНЕНТОВ  /  ЦЕНЫ СПРАВОЧНЫЕ — КРЕДИТЫ ПОКА НЕ СПИСЫВАЮТСЯ", {
+    this.add.text(width / 2, height - 18, "ПОКУПКА СПИСЫВАЕТ КРЕДИТЫ  /  СНЯТЫЕ ДЕТАЛИ ОСТАЮТСЯ В НАЛИЧИИ", {
       fontFamily: "monospace",
       fontSize: width < 760 ? "6px" : "8px",
       color: "#738895",
