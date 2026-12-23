@@ -20,6 +20,11 @@ import {
   type ControlBindings,
   type RaceAction,
 } from "../state/controlBindings";
+import {
+  loadCareerEconomy,
+  recordRaceResult,
+  type RaceOutcome,
+} from "../state/careerEconomyStorage";
 
 type RacePhase = "countdown" | "racing" | "finished";
 
@@ -111,6 +116,7 @@ export class RacingScene extends Phaser.Scene {
   private paused = false;
   private telemetryVisible = false;
   private resultMessage = "";
+  private resultEconomyLine = "";
   private noticeSeconds = 0;
   private trackGraphics!: Phaser.GameObjects.Graphics;
   private lightGraphics!: Phaser.GameObjects.Graphics;
@@ -376,18 +382,27 @@ export class RacingScene extends Phaser.Scene {
     const playerTime = this.player.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
     const aiTime = this.opponent.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
     if (Math.abs(playerTime - aiTime) < 0.001) {
-      this.finishRace(`НИЧЬЯ · ${playerTime.toFixed(3)} С`);
+      this.finishRace(`НИЧЬЯ · ${playerTime.toFixed(3)} С`, "draw");
     } else if (playerTime < aiTime) {
-      this.finishRace(`ПОБЕДА · ${playerTime.toFixed(3)} С`);
+      this.finishRace(`ПОБЕДА · ${playerTime.toFixed(3)} С`, "win");
     } else {
-      this.finishRace(`ПОРАЖЕНИЕ · ${playerTime.toFixed(3)} С`);
+      this.finishRace(`ПОРАЖЕНИЕ · ${playerTime.toFixed(3)} С`, "loss");
     }
   }
 
-  private finishRace(message: string): void {
+  private finishRace(message: string, outcome?: RaceOutcome): void {
     if (this.phase === "finished") return;
     this.phase = "finished";
     this.resultMessage = message;
+
+    const settlement = outcome
+      ? recordRaceResult(this.targetDistanceM, outcome)
+      : null;
+    const economy = settlement?.state ?? loadCareerEconomy();
+    this.resultEconomyLine = settlement
+      ? `НАГРАДА +${formatRuNumber(settlement.rewardCredits)} КРЕД.   ·   БАЛАНС ${formatRuNumber(economy.credits)}`
+      : `БАЛАНС ${formatRuNumber(economy.credits)} КРЕД.   ·   НАГРАДА НЕ НАЧИСЛЕНА`;
+
     this.statusText.setText(message);
     this.showResultOverlay();
   }
@@ -586,34 +601,39 @@ export class RacingScene extends Phaser.Scene {
     this.resultObjects = [];
     const { width, height } = this.scale;
     const panelW = Math.min(470, width - 32);
-    const panelH = 194;
+    const panelH = 220;
     const x = (width - panelW) / 2;
     const y = (height - panelH) / 2;
     const panel = this.add.graphics().setDepth(40);
     panel.fillStyle(0x050505, 0.88).fillRect(0, 0, width, height);
     panel.fillStyle(0x1b1b1b, 1).fillRoundedRect(x, y, panelW, panelH, 8);
     panel.lineStyle(1, 0xe32636, 1).strokeRoundedRect(x, y, panelW, panelH, 8);
-    const title = this.add.text(width / 2, y + 40, this.resultMessage, {
+    const title = this.add.text(width / 2, y + 34, this.resultMessage, {
       fontFamily: "Arial, Helvetica, sans-serif", fontSize: width < 620 ? "15px" : "19px",
       fontStyle: "bold", color: "#f3f0e7", align: "center",
       wordWrap: { width: panelW - 30 },
     }).setOrigin(0.5).setDepth(41);
     const playerTime = this.player.finishTimeSeconds === null ? "—" : `${this.player.finishTimeSeconds.toFixed(3)} с`;
     const aiTime = this.opponent.finishTimeSeconds === null ? "—" : `${this.opponent.finishTimeSeconds.toFixed(3)} с`;
-    const summary = this.add.text(width / 2, y + 82,
+    const summary = this.add.text(width / 2, y + 78,
       `ТЫ: ${playerTime}     СОПЕРНИК: ${aiTime}`,
       { fontFamily: "monospace", fontSize: "12px", color: "#d6b879" }).setOrigin(0.5).setDepth(41);
+    const economyLine = this.add.text(width / 2, y + 112, this.resultEconomyLine, {
+      fontFamily: "monospace", fontSize: width < 620 ? "8px" : "10px",
+      color: "#c4cbd0", align: "center",
+      wordWrap: { width: panelW - 24 },
+    }).setOrigin(0.5).setDepth(41);
     const retry = createRothmansButton(this, {
-      x: width / 2 - 154, y: y + 129, width: 142, height: 36,
+      x: width / 2 - 154, y: y + 163, width: 142, height: 36,
       label: "ПОВТОРИТЬ", primary: true, baseFontSize: 13,
       onClick: () => this.scene.restart({ distanceM: this.targetDistanceM }),
     }).setDepth(42);
     const garage = createRothmansButton(this, {
-      x: width / 2 + 12, y: y + 129, width: 142, height: 36,
+      x: width / 2 + 12, y: y + 163, width: 142, height: 36,
       label: "В ГАРАЖ", primary: false, baseFontSize: 13,
       onClick: () => this.scene.start("GarageScene"),
     }).setDepth(42);
-    this.resultObjects.push(panel, title, summary, retry, garage);
+    this.resultObjects.push(panel, title, summary, economyLine, retry, garage);
   }
 
   private togglePause(): void {
