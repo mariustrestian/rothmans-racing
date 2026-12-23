@@ -74,6 +74,8 @@ export interface EngineSpec {
   baseFrictionMepBar: number;
   peakVolumetricEfficiency: number;
   peakVolumetricEfficiencyRpm: number;
+  /** Crankshaft, flywheel and accessories. Estimate; a default applies if absent. */
+  rotationalInertiaKgM2?: number;
   cylinderHead: CylinderHeadSpec;
   camshaft: CamshaftSpec;
   fuelSystem: FuelSystemSpec;
@@ -102,6 +104,12 @@ export interface TransmissionSpec {
   clutchTorqueCapacityNm: number;
   clutchHealth: number;
   transmissionHealth: number;
+  /** Fitted to conventional automatics only. */
+  torqueConverter?: {
+    stallTorqueRatio: number;
+    /** Pump (K-factor) torque absorbed at 2000 RPM with the turbine stalled. */
+    pumpTorqueAt2000RpmNm: number;
+  };
 }
 
 

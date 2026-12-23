@@ -4,7 +4,7 @@ function engine(o: {
   id: string; name: string; cc: number; bore: number; stroke: number; compression: number;
   idle: number; redline: number; bmep: number; peakRpm: number; ve: number; flow: number;
   duration: number; lift: number; injector: number; lambda: number; turbo?: number;
-  boostStart?: number; boostFull?: number; density?: number; cylinders?: number; valves?: number;
+  boostStart?: number; boostFull?: number; inertia: number; density?: number; cylinders?: number; valves?: number;
 }) {
   const dieselTurbo = o.turbo !== undefined;
   return {
@@ -16,6 +16,7 @@ function engine(o: {
     naturallyAspiratedBMEPBar: o.bmep, maximumBMEPBar: dieselTurbo ? 23 : 16,
     baseFrictionMepBar: dieselTurbo ? 1.05 : 0.9,
     peakVolumetricEfficiency: o.ve, peakVolumetricEfficiencyRpm: o.peakRpm,
+    rotationalInertiaKgM2: o.inertia,
     cylinderHead: { maxFlowCfmPerCylinder: o.flow, valveCountPerCylinder: o.valves ?? 4 },
     camshaft: { intakeDurationAt050Deg: o.duration, exhaustDurationAt050Deg: o.duration - 4,
       lobeSeparationAngleDeg: 112, intakeValveLiftMm: o.lift, exhaustValveLiftMm: o.lift * 0.96 },
@@ -39,7 +40,7 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
     chassis: { curbMassKg: 1190, driverMassKg: 75, wheelbaseMm: 2673, centerOfGravityHeightMm: 610,
       fuelMassKg: 50, frontWeightDistribution: 0.59, dragCoefficient: 0.42, frontalAreaM2: 2.45, rollingResistanceCoefficient: 0.015 },
     engine: engine({ id: "renault-k9k-1.5-dci", name: "1.5 dCi K9K Turbo Diesel", cc: 1461, bore: 76, stroke: 80.5,
-      compression: 15.7, idle: 850, redline: 5000, bmep: 9.6, peakRpm: 3500, ve: 1.02, flow: 170,
+      compression: 15.7, idle: 850, redline: 5000, inertia: 0.22, bmep: 8.8, peakRpm: 3500, ve: 1.02, flow: 170,
       duration: 205, lift: 7.2, injector: 280, lambda: 1.1, turbo: 1.25, boostStart: 1450, boostFull: 1900, density: 0.832, valves: 2 }),
     transmission: { gearRatios: [3.727, 2.048, 1.321, 0.971, 0.756], finalDriveRatio: 4.50, drivetrainEfficiency: 0.88,
       clutchTorqueCapacityNm: 260, clutchHealth: 1, transmissionHealth: 1 },
@@ -50,7 +51,7 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
     chassis: { curbMassKg: 1320, driverMassKg: 75, wheelbaseMm: 2690, centerOfGravityHeightMm: 520,
       fuelMassKg: 45, frontWeightDistribution: 0.53, dragCoefficient: 0.30, frontalAreaM2: 2.05, rollingResistanceCoefficient: 0.013 },
     engine: engine({ id: "mercedes-m111-e18", name: "1.8 M111 E18 Naturally Aspirated", cc: 1799, bore: 85.3, stroke: 78.7,
-      compression: 9.8, idle: 750, redline: 6200, bmep: 13.8, peakRpm: 4300, ve: 0.91, flow: 132,
+      compression: 9.8, idle: 750, redline: 6200, inertia: 0.16, bmep: 13.8, peakRpm: 4300, ve: 0.91, flow: 132,
       duration: 238, lift: 9, injector: 240, lambda: 0.88 }),
     transmission: { gearRatios: [3.86, 2.18, 1.37, 1, 0.83], finalDriveRatio: 3.67, drivetrainEfficiency: 0.90,
       clutchTorqueCapacityNm: 260, clutchHealth: 1, transmissionHealth: 1 },
@@ -61,10 +62,11 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
     chassis: { curbMassKg: 1495, driverMassKg: 75, wheelbaseMm: 2830, centerOfGravityHeightMm: 535,
       fuelMassKg: 45, frontWeightDistribution: 0.51, dragCoefficient: 0.29, frontalAreaM2: 2.15, rollingResistanceCoefficient: 0.013 },
     engine: engine({ id: "bmw-m54b22", name: "2.2 M54B22 Naturally Aspirated", cc: 2171, bore: 80, stroke: 72,
-      compression: 10.8, idle: 700, redline: 6500, bmep: 11.9, peakRpm: 4200, ve: 0.96, flow: 155,
+      compression: 10.8, idle: 700, redline: 6500, inertia: 0.17, bmep: 12.1, peakRpm: 4500, ve: 0.96, flow: 155,
       duration: 245, lift: 9.7, injector: 250, lambda: 0.88, cylinders: 6 }),
     transmission: { gearRatios: [3.67, 2, 1.41, 1, 0.74], finalDriveRatio: 3.38, drivetrainEfficiency: 0.86,
-      clutchTorqueCapacityNm: 300, clutchHealth: 1, transmissionHealth: 1 },
+      clutchTorqueCapacityNm: 300, clutchHealth: 1, transmissionHealth: 1,
+      torqueConverter: { stallTorqueRatio: 1.9, pumpTorqueAt2000RpmNm: 160 } },
     frontTires: tire(225, 55, 16), rearTires: tire(225, 55, 16),
   },
   {
@@ -72,7 +74,7 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
     chassis: { curbMassKg: 1170, driverMassKg: 75, wheelbaseMm: 2600, centerOfGravityHeightMm: 500,
       fuelMassKg: 40, frontWeightDistribution: 0.61, dragCoefficient: 0.30, frontalAreaM2: 2.02, rollingResistanceCoefficient: 0.013 },
     engine: engine({ id: "toyota-3zz-fe", name: "1.6 3ZZ-FE VVT-i Naturally Aspirated", cc: 1598, bore: 79, stroke: 81.5,
-      compression: 10.5, idle: 700, redline: 6200, bmep: 13.35, peakRpm: 4400, ve: 0.94, flow: 135,
+      compression: 10.5, idle: 700, redline: 6200, inertia: 0.13, bmep: 13.35, peakRpm: 4400, ve: 0.94, flow: 135,
       duration: 240, lift: 8.5, injector: 220, lambda: 0.88 }),
     transmission: { gearRatios: [3.545, 1.904, 1.310, 0.969, 0.815], finalDriveRatio: 4.31, drivetrainEfficiency: 0.88,
       clutchTorqueCapacityNm: 220, clutchHealth: 1, transmissionHealth: 1 },

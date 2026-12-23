@@ -77,6 +77,18 @@ function calculateMaximumFuelMassFlowKgS(engine: EngineSpec): number {
   return totalLitresPerMinute * fuel.fuelDensityKgL / 60 * fuel.maxDutyCycle;
 }
 
+function calculateFrictionMepBar(engine: EngineSpec, rpm: number): number {
+  const rpmFraction = rpm / engine.geometry.redlineRpm;
+  return engine.baseFrictionMepBar + 0.55 * rpmFraction * rpmFraction;
+}
+
+/** Crankshaft drag torque with the throttle closed (engine braking). */
+export function calculateEngineFrictionTorqueNm(engine: EngineSpec, rpm: number): number {
+  if (!Number.isFinite(rpm) || rpm < 0) throw new Error("RPM must be a non-negative number.");
+  return calculateFrictionMepBar(engine, rpm) * 100_000
+    * (engine.geometry.displacementCc / 1_000_000) / (4 * Math.PI);
+}
+
 /**
  * Returns an engineering approximation for one steady-state dyno point.
  * It uses four-stroke BMEP torque, a turbo pressure/temperature model,
@@ -137,9 +149,7 @@ export function calculateEnginePoint(
     ? clamp(maximumFuelMassFlowKgS / requiredFuelMassFlowKgS, 0, 1)
     : 1;
 
-  const rpmLimit = engine.geometry.redlineRpm;
-  const rpmFraction = rpm / rpmLimit;
-  const frictionMepBar = engine.baseFrictionMepBar + 0.55 * rpmFraction * rpmFraction;
+  const frictionMepBar = calculateFrictionMepBar(engine, rpm);
   const oilTemperaturePenalty = engine.condition.oilTemperatureC > 125
     ? clamp(1 - (engine.condition.oilTemperatureC - 125) * 0.0015, 0.8, 1)
     : 1;

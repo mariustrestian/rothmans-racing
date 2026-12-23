@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  VEHICLE_CATALOG,
+  createEngineDynoCurve,
+  createPowertrainState,
+  getRevLimitRpm,
+  getVehicleById,
+  recommendedUpshiftRpm,
+  requestShift,
+  stepPowertrain,
+  updateAutomaticShifting,
+} from "../dist/index.js";
+
+const ENV = { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 };
+const FACTORY = {
+  "dacia-duster-i-k9k": [90, 200],
+  "mercedes-w202-c180-m111": [122, 170],
+  "bmw-e39-520i-m54b22": [170, 210],
+  "toyota-corolla-e120-3zzfe": [110, 150],
+};
+
+/** Launches from a held RPM and releases the clutch over half a second. */
+function run(vehicle, { distanceM = 500, shift = true, dt = 1 / 60 } = {}) {
+  const state = createPowertrainState(vehicle);
+  const upshift = recommendedUpshiftRpm(vehicle);
+  let time = 0;
+  while (state.dynamics.distanceM < distanceM && time < 90) {
+    if (shift) updateAutomaticShifting(vehicle, state, upshift);
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: Math.min(1, time / 0.5) }, ENV, dt);
+    time += dt;
+  }
+  return { time, state };
+}
+
+test("catalogue engines stay within 5% of factory power and torque", () => {
+  for (const vehicle of VEHICLE_CATALOG) {
+    const curve = createEngineDynoCurve(vehicle.engine, 100);
+    const [hp, nm] = FACTORY[vehicle.id];
+    assert.ok(Math.abs(Math.max(...curve.map((p) => p.powerHp)) / hp - 1) < 0.05, `${vehicle.id} power`);
+    assert.ok(Math.abs(Math.max(...curve.map((p) => p.torqueNm)) / nm - 1) < 0.05, `${vehicle.id} torque`);
+  }
+});
+
+test("every catalogue car completes 1000 m in a plausible time", () => {
+  for (const vehicle of VEHICLE_CATALOG) {
+    const { time, state } = run(vehicle, { distanceM: 1_000 });
+    assert.ok(time > 25 && time < 40, `${vehicle.id}: ${time.toFixed(2)} s`);
+    assert.ok(state.gearIndex >= 2, `${vehicle.id} should have shifted`);
+  }
+});
+
+test("the rev limiter caps speed when the driver never shifts", () => {
+  for (const vehicle of VEHICLE_CATALOG.filter((v) => v.transmissionType === "manual")) {
+    const held = run(vehicle, { shift: false });
+    const shifted = run(vehicle);
+    assert.ok(held.state.engineRpm <= getRevLimitRpm(vehicle) * 1.08);
+    assert.ok(held.state.dynamics.speedMps * 3.6 < 60, `${vehicle.id} must not exceed first-gear speed`);
+    assert.ok(held.time > shifted.time + 5);
+  }
+});
+
+test("an upshift lowers engine speed once the clutch re-engages", () => {
+  const vehicle = getVehicleById("toyota-corolla-e120-3zzfe");
+  const state = createPowertrainState(vehicle);
+  const controls = { throttle: 1, brake: 0, clutchEngagement: 1 };
+  for (let i = 0; i < 240; i += 1) stepPowertrain(vehicle, state, controls, ENV, 1 / 60);
+  const before = state.engineRpm;
+  assert.equal(requestShift(vehicle, state, 1), true);
+  for (let i = 0; i < 45; i += 1) stepPowertrain(vehicle, state, controls, ENV, 1 / 60);
+  assert.ok(state.engineRpm < before * 0.85);
+  assert.equal(state.clutchLocked, true);
+});
+
+test("closing the throttle in gear produces engine braking", () => {
+  const vehicle = getVehicleById("mercedes-w202-c180-m111");
+  const state = createPowertrainState(vehicle);
+  for (let i = 0; i < 240; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 1 }, ENV, 1 / 60);
+  }
+  stepPowertrain(vehicle, state, { throttle: 0, brake: 0, clutchEngagement: 1 }, ENV, 1 / 60);
+  assert.ok(state.engineTorqueNm < 0);
+  assert.ok(state.wheelForceN < 0);
+  assert.ok(state.accelerationG < 0);
+});
+
+test("a disengaged clutch lets the engine rev to the launch limit without moving", () => {
+  const vehicle = getVehicleById("dacia-duster-i-k9k");
+  const state = createPowertrainState(vehicle);
+  for (let i = 0; i < 180; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0, launchRpmLimit: 2_500 }, ENV, 1 / 60);
+  }
+  assert.equal(state.dynamics.distanceM, 0);
+  assert.ok(Math.abs(state.engineRpm - 2_500) < 150);
+});
+
+test("a slipping clutch heats up", () => {
+  const vehicle = getVehicleById("mercedes-w202-c180-m111");
+  const state = createPowertrainState(vehicle);
+  for (let i = 0; i < 180; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 1, clutchEngagement: 0.6 }, ENV, 1 / 60);
+  }
+  assert.ok(state.dynamics.clutchTemperatureC > 25);
+});
+
+test("the automatic stalls against its converter with the brake held", () => {
+  const vehicle = getVehicleById("bmw-e39-520i-m54b22");
+  const state = createPowertrainState(vehicle);
+  for (let i = 0; i < 180; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 1, clutchEngagement: 1 }, ENV, 1 / 60);
+  }
+  assert.equal(state.dynamics.distanceM, 0);
+  assert.ok(state.engineRpm > 1_800 && state.engineRpm < 3_000, `${state.engineRpm}`);
+});
+
+test("results do not depend noticeably on frame rate", () => {
+  const vehicle = getVehicleById("toyota-corolla-e120-3zzfe");
+  assert.ok(Math.abs(run(vehicle, { dt: 1 / 30 }).time - run(vehicle, { dt: 1 / 144 }).time) < 0.15);
+});
+
+test("invalid pedal input and timestep are rejected", () => {
+  const vehicle = VEHICLE_CATALOG[0];
+  const state = createPowertrainState(vehicle);
+  assert.throws(() => stepPowertrain(vehicle, state, { throttle: 2, brake: 0, clutchEngagement: 1 }, ENV, 0.01), /Pedal/);
+  assert.throws(() => stepPowertrain(vehicle, state, { throttle: 0, brake: 0, clutchEngagement: 1 }, ENV, 1), /timestep/);
+});

@@ -9,3 +9,4 @@ export * from "./vehicle/transmissionSimulation.js";
 export * from "./vehicle/transmissionTuning.js";
 export * from "./vehicle/vehicleDynamics.js";
 export * from "./vehicle/vehicleCatalog.js";
+export * from "./vehicle/powertrain.js";
