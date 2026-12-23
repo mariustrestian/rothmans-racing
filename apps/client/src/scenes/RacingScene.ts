@@ -1,31 +1,22 @@
 import Phaser from "phaser";
 import {
-  buildVehicleWithParts,
+  VEHICLE_CATALOG,
   calculateEnginePoint,
   createPowertrainState,
+  getRevLimitRpm,
   recommendedUpshiftRpm,
   requestShift,
   stepPowertrain,
   updateAutomaticShifting,
-  VEHICLE_CATALOG,
 } from "@rothmans/shared";
 import type { PowertrainControls, PowertrainState, VehicleSpec } from "@rothmans/shared";
+import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { addVehicleSprite, preloadVehicleSprites } from "../assets/vehicleSprites";
-import { loadEngineECUSettings } from "../state/ecuStorage";
-import { loadInstalledPartIds } from "../state/vehicleBuildStorage";
-import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadTransmissionTuning } from "../state/transmissionStorage";
-import { formatRuNumber, createRothmansButton, drawRothmansBackground, drawRothmansHeader, drawRothmansPanel } from "../ui/theme";
-import {
-  loadControlBindings,
-  type ControlBindings,
-  type RaceAction,
-} from "../state/controlBindings";
-import {
-  loadCareerEconomy,
-  recordRaceResult,
-  type RaceOutcome,
-} from "../state/careerEconomyStorage";
+import { loadCareerEconomy, recordRaceResult, type RaceOutcome } from "../state/careerEconomyStorage";
+import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
+import { loadCurrentVehicle } from "../state/currentBuild";
+import { formatNumber } from "../ui/dom";
+import { RaceHud, type SlipRow } from "../ui/raceHud";
 
 type RacePhase = "countdown" | "racing" | "finished";
 
@@ -35,55 +26,26 @@ interface SimCar {
   upshiftRpm: number;
   finished: boolean;
   finishTimeSeconds: number | null;
-}
-
-interface RaceSceneData {
-  distanceM?: number;
+  /** Timing-slip splits, filled as the car passes them. */
+  reactionS: number | null;
+  sixtyFootS: number | null;
+  hundredS: number | null;
+  trapKph: number | null;
 }
 
 const AMBIENT_TEMPERATURE_C = 20;
 const ROAD_SURFACE = "prepared-drag-strip" as const;
+const COUNTDOWN_S = 3.2;
 const RACE_TIME_LIMIT_S = 60;
 const FALSE_START_DISTANCE_M = 0.5;
+const SIXTY_FEET_M = 18.288;
 const AI_REACTION_S = 0.28;
 const AI_CLUTCH_RELEASE_S = 0.5;
 /** Pedal travel per second for the on/off clutch key. */
 const CLUTCH_PRESS_RATE = 8;
 const CLUTCH_LAUNCH_RELEASE_RATE = 2;
 const CLUTCH_SHIFT_RELEASE_RATE = 6;
-const TELEMETRY_DEPTH = 20;
-
-function cloneVehicle(vehicle: VehicleSpec): VehicleSpec {
-  return JSON.parse(JSON.stringify(vehicle)) as VehicleSpec;
-}
-
-function makePlayerVehicle(): VehicleSpec {
-  const base = getSelectedVehicle();
-  const built = buildVehicleWithParts(base, loadInstalledPartIds()).vehicle;
-  built.engine.ecu = loadEngineECUSettings(built.engine);
-  const transmission = loadTransmissionTuning(built);
-  built.transmission.gearRatios = [...transmission.gearRatios];
-  built.transmission.finalDriveRatio = transmission.finalDriveRatio;
-  built.transmission.clutchTorqueCapacityNm = transmission.clutchTorqueCapacityNm;
-  return built;
-}
-
-function performanceIndex(vehicle: VehicleSpec): number {
-  const point = calculateEnginePoint(
-    vehicle.engine,
-    vehicle.engine.peakVolumetricEfficiencyRpm,
-  );
-  const mass = vehicle.chassis.curbMassKg + vehicle.chassis.driverMassKg + vehicle.chassis.fuelMassKg;
-  return point.powerHp / Math.max(0.5, mass / 1_000);
-}
-
-function chooseOpponent(player: VehicleSpec): VehicleSpec {
-  const candidates = VEHICLE_CATALOG
-    .filter((vehicle) => vehicle.id !== player.id)
-    .map((vehicle) => ({ vehicle, difference: Math.abs(performanceIndex(vehicle) - performanceIndex(player)) }))
-    .sort((a, b) => a.difference - b.difference);
-  return cloneVehicle(candidates[0]?.vehicle ?? VEHICLE_CATALOG[0]!);
-}
+const MARKER_STEP_M = 100;
 
 function makeSimCar(vehicle: VehicleSpec): SimCar {
   return {
@@ -92,55 +54,56 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
     upshiftRpm: recommendedUpshiftRpm(vehicle),
     finished: false,
     finishTimeSeconds: null,
+    reactionS: null,
+    sixtyFootS: null,
+    hundredS: null,
+    trapKph: null,
   };
+}
+
+function powerToWeight(vehicle: VehicleSpec): number {
+  const point = calculateEnginePoint(vehicle.engine, vehicle.engine.peakVolumetricEfficiencyRpm);
+  const mass = vehicle.chassis.curbMassKg + vehicle.chassis.driverMassKg + vehicle.chassis.fuelMassKg;
+  return point.powerHp / Math.max(0.5, mass / 1_000);
+}
+
+/** Baseline opponent: the other catalogue car closest in power to weight. */
+function chooseOpponent(player: VehicleSpec): VehicleSpec {
+  const target = powerToWeight(player);
+  const [closest] = VEHICLE_CATALOG
+    .filter((vehicle) => vehicle.id !== player.id)
+    .sort((a, b) => Math.abs(powerToWeight(a) - target) - Math.abs(powerToWeight(b) - target));
+  return structuredClone(closest ?? VEHICLE_CATALOG[0]!);
 }
 
 export class RacingScene extends Phaser.Scene {
   private targetDistanceM = 500;
   private phase: RacePhase = "countdown";
-  private countdownSeconds = 3.2;
+  private countdownSeconds = COUNTDOWN_S;
   private raceElapsedSeconds = 0;
-  private greenElapsedSeconds = 0;
   private player!: SimCar;
   private opponent!: SimCar;
   private playerClutchEngagement = 1;
-  private bindings: ControlBindings = loadControlBindings();
+  private bindings!: ControlBindings;
   private heldCodes = new Set<string>();
   private pressedCodes = new Set<string>();
   private touchHeld = new Set<RaceAction>();
   private touchPressed = new Set<RaceAction>();
   private paused = false;
   private telemetryVisible = false;
-  private resultMessage = "";
-  private resultEconomyLine = "";
   private noticeSeconds = 0;
-  private trackGraphics!: Phaser.GameObjects.Graphics;
-  private lightGraphics!: Phaser.GameObjects.Graphics;
-  private playerSprite?: Phaser.GameObjects.Image;
-  private opponentSprite?: Phaser.GameObjects.Image;
-  private playerSpeedText!: Phaser.GameObjects.Text;
-  private opponentSpeedText!: Phaser.GameObjects.Text;
-  private rpmText!: Phaser.GameObjects.Text;
-  private gearText!: Phaser.GameObjects.Text;
-  private distanceText!: Phaser.GameObjects.Text;
-  private timerText!: Phaser.GameObjects.Text;
-  private statusText!: Phaser.GameObjects.Text;
-  private telemetryText?: Phaser.GameObjects.Text;
-  private resultObjects: Phaser.GameObjects.GameObject[] = [];
-  private pauseObjects: Phaser.GameObjects.GameObject[] = [];
-  private finishLineX = 0;
-  private startLineX = 0;
-  private playerLaneY = 0;
-  private opponentLaneY = 0;
-  private touchControlsVisible = false;
-  private laneStartY = 0;
-  private laneEndY = 0;
+  private notice = "";
+  private hud!: RaceHud;
+  private world!: Phaser.GameObjects.Graphics;
+  private playerSprite!: Phaser.GameObjects.Image;
+  private opponentSprite!: Phaser.GameObjects.Image;
+  private markers: Phaser.GameObjects.Text[] = [];
 
   constructor() {
     super("RacingScene");
   }
 
-  init(data: RaceSceneData): void {
+  init(data: { distanceM?: number }): void {
     this.targetDistanceM = data.distanceM === 1_000 ? 1_000 : 500;
   }
 
@@ -149,63 +112,69 @@ export class RacingScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.player = makeSimCar(makePlayerVehicle());
+    this.player = makeSimCar(loadCurrentVehicle());
     this.opponent = makeSimCar(chooseOpponent(this.player.vehicle));
     this.playerClutchEngagement = 1;
     this.bindings = loadControlBindings();
     this.phase = "countdown";
-    this.countdownSeconds = 3.2;
+    this.countdownSeconds = COUNTDOWN_S;
     this.raceElapsedSeconds = 0;
-    this.greenElapsedSeconds = 0;
     this.paused = false;
     this.telemetryVisible = false;
-    this.heldCodes.clear();
-    this.pressedCodes.clear();
-    this.touchHeld.clear();
-    this.touchPressed.clear();
     this.noticeSeconds = 0;
-    this.telemetryText = undefined;
-    this.resultObjects = [];
-    this.pauseObjects = [];
-    // One mouse pointer plus four fingers: gas and clutch must work together.
-    this.input.addPointer(3);
-    this.buildLayout();
+    this.releaseAll();
+
+    this.world = this.add.graphics();
+    this.playerSprite = addVehicleSprite(this, this.player.vehicle.id, 0, 0, 100, 100)!;
+    this.opponentSprite = addVehicleSprite(this, this.opponent.vehicle.id, 0, 0, 100, 100)!;
+    this.playerSprite.setOrigin(0.5, 1).setDepth(3);
+    this.opponentSprite.setOrigin(0.5, 1).setDepth(2);
+    this.markers = Array.from({ length: this.targetDistanceM / MARKER_STEP_M + 1 }, (_, i) =>
+      this.add.text(0, 0, i === 0 ? "Старт" : i * MARKER_STEP_M === this.targetDistanceM ? "Финиш" : `${i * MARKER_STEP_M} м`, {
+        fontFamily: "system-ui, Arial, sans-serif", fontSize: "14px", fontStyle: "bold",
+        color: "#f2efe8", backgroundColor: "#26292e", padding: { x: 8, y: 4 },
+      }).setOrigin(0.5, 1).setDepth(1));
+
+    this.hud = new RaceHud({
+      distanceM: this.targetDistanceM,
+      playerName: VEHICLE_INFO[this.player.vehicle.id]!.short,
+      opponentName: VEHICLE_INFO[this.opponent.vehicle.id]!.short,
+      automatic: this.player.vehicle.transmissionType === "automatic",
+      touch: this.sys.game.device.input.touch || window.innerWidth < 760,
+      onPress: (action) => { this.touchHeld.add(action); this.touchPressed.add(action); },
+      onRelease: (action) => this.touchHeld.delete(action),
+      onPause: () => this.togglePause(),
+      onTelemetry: () => this.toggleTelemetry(),
+    });
+    document.querySelector("#ui")!.replaceChildren(this.hud.root);
 
     window.addEventListener("keydown", this.handleKeyDown, true);
     window.addEventListener("keyup", this.handleKeyUp, true);
-    window.addEventListener("blur", this.handleBlur);
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+    window.addEventListener("blur", this.releaseAll);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener("keydown", this.handleKeyDown, true);
       window.removeEventListener("keyup", this.handleKeyUp, true);
-      window.removeEventListener("blur", this.handleBlur);
-      this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+      window.removeEventListener("blur", this.releaseAll);
+      this.hud.root.remove();
     });
+    this.render();
   }
 
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(0.05, Math.max(0, deltaMs / 1_000));
     if (this.consumeAction("pause")) this.togglePause();
-    if (this.paused) {
-      this.pressedCodes.clear();
-      this.touchPressed.clear();
-      return;
-    }
-
     if (this.consumeAction("restart")) {
-      this.scene.restart({ distanceM: this.targetDistanceM });
+      this.restart();
       return;
     }
-    if (this.consumeAction("telemetry")) {
-      this.telemetryVisible = !this.telemetryVisible;
-      this.renderTelemetry();
-    }
-    if (dt <= 0 || this.phase === "finished") {
-      this.pressedCodes.clear();
-      this.touchPressed.clear();
-      return;
-    }
+    if (this.consumeAction("telemetry")) this.toggleTelemetry();
+    if (!this.paused && dt > 0 && this.phase !== "finished") this.simulate(dt);
+    this.render();
+    this.pressedCodes.clear();
+    this.touchPressed.clear();
+  }
 
+  private simulate(dt: number): void {
     const automatic = this.player.vehicle.transmissionType === "automatic";
     if (automatic) updateAutomaticShifting(this.player.vehicle, this.player.powertrain, this.player.upshiftRpm);
     else this.handleManualShifting();
@@ -217,50 +186,32 @@ export class RacingScene extends Phaser.Scene {
       : CLUTCH_SHIFT_RELEASE_RATE;
     const clutchRate = clutchTarget < this.playerClutchEngagement ? CLUTCH_PRESS_RATE : releaseRate;
     this.playerClutchEngagement += Phaser.Math.Clamp(
-      clutchTarget - this.playerClutchEngagement,
-      -clutchRate * dt,
-      clutchRate * dt,
+      clutchTarget - this.playerClutchEngagement, -clutchRate * dt, clutchRate * dt,
     );
 
     this.advanceCar(this.player, this.playerControls(), dt);
     this.advanceCar(this.opponent, this.opponentControls(), dt);
+    this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
 
     if (this.phase === "countdown") {
       this.countdownSeconds -= dt;
       if (this.player.powertrain.dynamics.distanceM > FALSE_START_DISTANCE_M) {
-        this.finishRace("ФАЛЬСТАРТ — ЗАЕЗД ПРОИГРАН");
+        this.finishRace("Фальстарт — заезд проигран");
       } else if (this.countdownSeconds <= 0) {
         this.phase = "racing";
-        this.greenElapsedSeconds = 0;
-        this.statusText.setText("ЗЕЛЁНЫЙ — СТАРТ!");
-      } else if (this.noticeSeconds === 0) {
-        const hint = automatic ? "ДЕРЖИ СТАРТ И ГАЗ" : "ВЫЖМИ СЦЕПЛЕНИЕ И ДАЙ ГАЗ";
-        this.statusText.setText(`СТАРТ ЧЕРЕЗ ${Math.max(1, Math.ceil(this.countdownSeconds))} · ${hint}`);
       }
-    } else if (this.phase === "racing") {
-      this.raceElapsedSeconds += dt;
-      this.greenElapsedSeconds += dt;
-      this.checkFinish(this.player);
-      this.checkFinish(this.opponent);
-      if (this.player.finished && this.opponent.finished) this.resolveRace();
-      else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) {
-        // A finisher still beats a car that ran out of time.
-        if (this.player.finished) this.resolveRace();
-        else this.finishRace("ЛИМИТ ВРЕМЕНИ ЗАЕЗДА ИСЧЕРПАН");
-      }
+      return;
     }
 
-    if (this.noticeSeconds > 0) {
-      this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
-      if (this.noticeSeconds === 0) this.restoreStatusAfterNotice();
+    this.raceElapsedSeconds += dt;
+    this.recordSplits(this.player);
+    this.recordSplits(this.opponent);
+    if (this.player.finished && this.opponent.finished) this.resolveRace();
+    else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) {
+      // A finisher still beats a car that ran out of time.
+      if (this.player.finished) this.resolveRace();
+      else this.finishRace("Время заезда вышло");
     }
-
-    this.updateCarPositions();
-    this.updateHud();
-    this.renderTelemetry();
-    this.drawLights();
-    this.pressedCodes.clear();
-    this.touchPressed.clear();
   }
 
   private playerControls(): PowertrainControls {
@@ -279,22 +230,16 @@ export class RacingScene extends Phaser.Scene {
 
   private opponentControls(): PowertrainControls {
     const launchRpm = this.opponent.vehicle.engine.ecu.launchControlRpm;
-    const sinceReaction = this.phase === "countdown" ? -1 : this.greenElapsedSeconds - AI_REACTION_S;
-    if (sinceReaction < 0) {
-      return { throttle: 1, brake: 1, clutchEngagement: 0, launchRpmLimit: launchRpm };
-    }
+    const sinceReaction = this.phase === "countdown" ? -1 : this.raceElapsedSeconds - AI_REACTION_S;
+    if (sinceReaction < 0) return { throttle: 1, brake: 1, clutchEngagement: 0, launchRpmLimit: launchRpm };
     return { throttle: 1, brake: 0, clutchEngagement: Math.min(1, sinceReaction / AI_CLUTCH_RELEASE_S) };
   }
 
   private advanceCar(car: SimCar, controls: PowertrainControls, dt: number): void {
-    if (car.finished) return;
-    stepPowertrain(
-      car.vehicle,
-      car.powertrain,
-      controls,
-      { roadSurface: ROAD_SURFACE, ambientTemperatureC: AMBIENT_TEMPERATURE_C },
-      dt,
-    );
+    // A finished car keeps rolling past the line off the throttle.
+    const coasting = car.finished ? { throttle: 0, brake: 0.3, clutchEngagement: 0 } : controls;
+    stepPowertrain(car.vehicle, car.powertrain, coasting,
+      { roadSurface: ROAD_SURFACE, ambientTemperatureC: AMBIENT_TEMPERATURE_C }, dt);
   }
 
   private handleManualShifting(): void {
@@ -303,372 +248,201 @@ export class RacingScene extends Phaser.Scene {
   }
 
   private tryManualShift(direction: 1 | -1): void {
-    if (!this.isActionDown("clutch")) {
-      this.showNotice("ВЫЖМИ СЦЕПЛЕНИЕ ДЛЯ ПЕРЕКЛЮЧЕНИЯ");
-      return;
-    }
+    if (!this.isActionDown("clutch")) return this.showNotice("Выжмите сцепление, чтобы переключить");
     const { vehicle, powertrain } = this.player;
     const next = powertrain.gearIndex + direction;
     if (next < 0 || next >= vehicle.transmission.gearRatios.length) return;
-    if (!requestShift(vehicle, powertrain, direction)) this.showNotice("ПОНИЖЕНИЕ ПЕРЕДАЧИ ЗАВЫСИТ ОБОРОТЫ");
+    if (!requestShift(vehicle, powertrain, direction)) this.showNotice("Понижение перекрутит двигатель");
   }
 
-  private checkFinish(car: SimCar): void {
+  private recordSplits(car: SimCar): void {
+    if (car.finished) return;
     const { distanceM, speedMps } = car.powertrain.dynamics;
-    if (car.finished || distanceM < this.targetDistanceM) return;
+    const speedKph = speedMps * 3.6;
+    const time = this.raceElapsedSeconds;
+    if (car.reactionS === null && distanceM > 0.1) car.reactionS = time;
+    if (car.sixtyFootS === null && distanceM >= SIXTY_FEET_M) car.sixtyFootS = time;
+    if (car.hundredS === null && speedKph >= 100) car.hundredS = time;
+    if (distanceM < this.targetDistanceM) return;
     car.finished = true;
+    car.trapKph = speedKph;
     // Subtract the time spent past the line so results do not depend on frame rate.
-    const overshootSeconds = speedMps > 0 ? (distanceM - this.targetDistanceM) / speedMps : 0;
-    car.finishTimeSeconds = this.raceElapsedSeconds - overshootSeconds;
+    car.finishTimeSeconds = time - (speedMps > 0 ? (distanceM - this.targetDistanceM) / speedMps : 0);
   }
 
   private resolveRace(): void {
     const playerTime = this.player.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
     const aiTime = this.opponent.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
-    if (Math.abs(playerTime - aiTime) < 0.001) {
-      this.finishRace(`НИЧЬЯ · ${playerTime.toFixed(3)} С`, "draw");
-    } else if (playerTime < aiTime) {
-      this.finishRace(`ПОБЕДА · ${playerTime.toFixed(3)} С`, "win");
-    } else {
-      this.finishRace(`ПОРАЖЕНИЕ · ${playerTime.toFixed(3)} С`, "loss");
-    }
+    if (Math.abs(playerTime - aiTime) < 0.001) this.finishRace("Ничья", "draw");
+    else if (playerTime < aiTime) this.finishRace("Победа", "win");
+    else this.finishRace("Поражение", "loss");
   }
 
-  private finishRace(message: string, outcome?: RaceOutcome): void {
+  private finishRace(title: string, outcome?: RaceOutcome): void {
     if (this.phase === "finished") return;
     this.phase = "finished";
-    this.resultMessage = message;
-
-    const settlement = outcome
-      ? recordRaceResult(this.targetDistanceM, outcome)
-      : null;
-    const economy = settlement?.state ?? loadCareerEconomy();
-    this.resultEconomyLine = settlement
-      ? `НАГРАДА +${formatRuNumber(settlement.rewardCredits)} КРЕД.   ·   БАЛАНС ${formatRuNumber(economy.credits)}`
-      : `БАЛАНС ${formatRuNumber(economy.credits)} КРЕД.   ·   НАГРАДА НЕ НАЧИСЛЕНА`;
-
-    this.statusText.setText(message);
-    this.showResultOverlay();
+    const settlement = outcome ? recordRaceResult(this.targetDistanceM, outcome) : null;
+    const credits = formatNumber((settlement?.state ?? loadCareerEconomy()).credits);
+    const footer = settlement
+      ? `Награда ${formatNumber(settlement.rewardCredits)} кр. Баланс ${credits} кр.`
+      : `Награда не начислена. Баланс ${credits} кр.`;
+    const value = (number: number | null, digits: number, unit: string): string =>
+      number === null ? "—" : `${formatNumber(number, digits)} ${unit}`;
+    const row = (label: string, pick: (car: SimCar) => number | null, digits = 3, unit = "с"): SlipRow =>
+      ({ label, player: value(pick(this.player), digits, unit), opponent: value(pick(this.opponent), digits, unit) });
+    this.hud.showResult(title, [
+      row("Реакция", (car) => car.reactionS),
+      row("18 метров", (car) => car.sixtyFootS),
+      row("0–100 км/ч", (car) => car.hundredS),
+      row(`${formatNumber(this.targetDistanceM)} метров`, (car) => car.finishTimeSeconds),
+      row("Скорость на финише", (car) => car.trapKph, 1, "км/ч"),
+    ], footer, () => this.restart(), () => this.scene.start("GarageScene"));
   }
 
-  /** (Re)creates every display object; safe to call again after a resize. */
-  private buildLayout(): void {
-    this.children.removeAll(true);
-    this.telemetryText = undefined;
-    this.resultObjects = [];
-    this.pauseObjects = [];
-    this.touchHeld.clear();
-    this.touchControlsVisible = this.scale.width < 760 || this.sys.game.device.input.touch;
-
-    drawRothmansBackground(this);
-    drawRothmansHeader(this, "ДРЭГ-РЕЙСИНГ", this.scale.width, this.scale.height,
-      this.touchControlsVisible ? undefined : `${formatRuNumber(this.targetDistanceM)} М`);
-    this.trackGraphics = this.add.graphics();
-    this.lightGraphics = this.add.graphics().setDepth(6);
-    this.createHud();
-    this.createCarSprites();
-    if (this.touchControlsVisible) this.createTouchControls();
-    this.drawTrack();
-    this.updateCarPositions();
-    this.updateHud();
-    this.renderTelemetry();
-    if (this.phase === "finished") this.showResultOverlay();
-    if (this.paused) this.showPauseOverlay();
-  }
-
-  private createHud(): void {
-    const { width } = this.scale;
-    const narrow = width < 620;
-    drawRothmansPanel(this, 12, 92, width - 24, 76, 0xe32636);
-    this.playerSpeedText = this.add.text(28, 102, "0 км/ч", {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: narrow ? "18px" : "23px",
-      fontStyle: "bold", color: "#f3f0e7",
-    });
-    this.opponentSpeedText = this.add.text(width - 28, 102, "", {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: narrow ? "10px" : "14px",
-      color: "#c4cbd0", align: "right",
-    }).setOrigin(1, 0);
-    this.rpmText = this.add.text(28, 137, "0 RPM", {
-      fontFamily: "monospace", fontSize: narrow ? "10px" : "12px", color: "#d6b879",
-    });
-    this.gearText = this.add.text(width / 2, 142, "1", {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: "19px", fontStyle: "bold",
-      color: "#ff3949", align: "center",
-    }).setOrigin(0.5);
-    this.distanceText = this.add.text(width / 2, narrow ? 122 : 103, "", {
-      fontFamily: "monospace", fontSize: narrow ? "10px" : "13px",
-      color: "#f3f0e7", align: "center",
-    }).setOrigin(0.5, 0);
-    this.timerText = this.add.text(width - 28, 139, "0.000 с", {
-      fontFamily: "monospace", fontSize: narrow ? "10px" : "12px",
-      color: "#d6b879",
-    }).setOrigin(1, 0);
-    this.statusText = this.add.text(width / 2, 184, "ПРИГОТОВЬСЯ К СТАРТУ", {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: narrow ? "11px" : "14px",
-      fontStyle: "bold", color: "#ff3949", align: "center",
-      wordWrap: { width: width - 24 },
-    }).setOrigin(0.5);
-  }
-
-  private createCarSprites(): void {
-    const { width, height } = this.scale;
-    const maxHeight = Phaser.Math.Clamp((height - 290) / 2.4, 34, 92);
-    this.playerSprite = addVehicleSprite(this, this.player.vehicle.id, 0, 0,
-      Math.min(210, width * 0.30), maxHeight) ?? undefined;
-    this.opponentSprite = addVehicleSprite(this, this.opponent.vehicle.id, 0, 0,
-      Math.min(210, width * 0.30), maxHeight) ?? undefined;
-    this.playerSprite?.setDepth(5);
-    this.opponentSprite?.setDepth(5);
-  }
-
-  private createTouchControls(): void {
-    const { width, height } = this.scale;
-    const automatic = this.player.vehicle.transmissionType === "automatic";
-    const controls: Array<{ action: RaceAction; label: string }> = [
-      { action: "brake", label: "ТОРМ" },
-      ...(automatic ? [] : [
-        { action: "clutch" as const, label: "СЦЕП" },
-        { action: "gearDown" as const, label: "−" },
-        { action: "gearUp" as const, label: "+" },
-      ]),
-      { action: "launchHold", label: "СТАРТ" },
-      { action: "throttle", label: "ГАЗ" },
-    ];
-    const gap = 4;
-    const buttonW = Math.min(120, (width - 16 - gap * (controls.length - 1)) / controls.length);
-    const buttonY = height - 36;
-    controls.forEach(({ action, label }, index) => {
-      // Throttle sits under the right thumb; the other buttons fill from the left.
-      const x = action === "throttle"
-        ? width - 8 - buttonW / 2
-        : 8 + buttonW / 2 + index * (buttonW + gap);
-      const primary = action === "throttle";
-      const hit = this.add.rectangle(x, buttonY, buttonW, 56, primary ? 0xe32636 : 0x262626, 0.95)
-        .setStrokeStyle(1, primary ? 0xff5260 : 0x777777, 0.9)
-        .setInteractive({ useHandCursor: false });
-      this.add.text(x, buttonY, label, {
-        fontFamily: "Arial, Helvetica, sans-serif", fontSize: "11px", fontStyle: "bold",
-        color: "#f3f0e7", align: "center",
-      }).setOrigin(0.5);
-      hit.on("pointerdown", () => {
-        this.touchHeld.add(action);
-        this.touchPressed.add(action);
-      });
-      const release = (): void => { this.touchHeld.delete(action); };
-      hit.on("pointerup", release);
-      hit.on("pointerupoutside", release);
-      hit.on("pointerout", release);
-    });
-    this.createTouchSystemButton(width - 34, 40, "II", "pause");
-    this.createTouchSystemButton(width - 84, 40, "ТЛМ", "telemetry");
-  }
-
-  private createTouchSystemButton(x: number, y: number, label: string, action: RaceAction): void {
-    const button = this.add.rectangle(x, y, 44, 40, 0x262626, 0.95)
-      .setStrokeStyle(1, 0x777777, 0.9).setInteractive().setDepth(60);
-    this.add.text(x, y, label, {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: "11px", fontStyle: "bold", color: "#f3f0e7",
-    }).setOrigin(0.5).setDepth(61);
-    button.on("pointerdown", () => this.touchPressed.add(action));
-  }
-
-  private drawTrack(): void {
-    const { width, height } = this.scale;
-    this.startLineX = Math.max(58, width * 0.13);
-    this.finishLineX = width - Math.max(44, width * 0.09);
-    // The track fills the space between the status line and the touch controls.
-    this.laneStartY = 202;
-    this.laneEndY = Math.max(this.laneStartY + 110,
-      Math.min(this.laneStartY + 320, height - (this.touchControlsVisible ? 72 : 16)));
-    const laneHeight = (this.laneEndY - this.laneStartY) / 2;
-    this.playerLaneY = this.laneStartY + laneHeight * 0.58;
-    this.opponentLaneY = this.playerLaneY + laneHeight;
-
-    this.trackGraphics.clear();
-    this.trackGraphics.fillStyle(0x111111, 0.96).fillRect(0, this.laneStartY, width, this.laneEndY - this.laneStartY);
-    this.trackGraphics.fillStyle(0x2d2d2d, 0.85).fillRect(0, this.laneStartY, width, 2);
-    this.trackGraphics.fillStyle(0x2d2d2d, 0.85).fillRect(0, this.laneEndY - 2, width, 2);
-    this.trackGraphics.lineStyle(1, 0x777777, 0.58);
-    this.trackGraphics.lineBetween(0, (this.playerLaneY + this.opponentLaneY) / 2, width,
-      (this.playerLaneY + this.opponentLaneY) / 2);
-    for (let x = 0; x < width; x += 42) {
-      this.trackGraphics.fillStyle(0xc4c4c4, 0.32).fillRect(x, this.playerLaneY + 20, 20, 2);
-      this.trackGraphics.fillStyle(0xc4c4c4, 0.32).fillRect(x, this.opponentLaneY + 20, 20, 2);
-    }
-    this.trackGraphics.fillStyle(0xe32636, 0.95).fillRect(this.startLineX, this.laneStartY, 3, this.laneEndY - this.laneStartY);
-    this.trackGraphics.fillStyle(0xf3f0e7, 0.96).fillRect(this.finishLineX, this.laneStartY, 5, this.laneEndY - this.laneStartY);
-    this.trackGraphics.fillStyle(0xe32636, 0.35).fillRect(this.finishLineX + 6, this.laneStartY, 2, this.laneEndY - this.laneStartY);
-    this.drawLights();
-  }
-
-  private drawLights(): void {
-    if (!this.lightGraphics) return;
-    const x = this.startLineX - 22;
-    const y = this.laneStartY + 8;
-    this.lightGraphics.clear();
-    this.lightGraphics.fillStyle(0x141414, 0.98).fillRoundedRect(x - 8, y, 16, 68, 5);
-    const lights = this.phase === "racing" || this.phase === "finished"
-      ? [0x343434, 0x343434, 0x2ee58a]
-      : this.countdownSeconds < 2.2
-        ? [0xe32636, 0xe32636, 0x343434]
-        : [0xe32636, 0x343434, 0x343434];
-    lights.forEach((color, index) => {
-      this.lightGraphics.fillStyle(color, 1).fillCircle(x, y + 13 + index * 21, 5);
-    });
-  }
-
-  private updateCarPositions(): void {
-    const trackWidth = Math.max(1, this.finishLineX - this.startLineX);
-    const playerProgress = Phaser.Math.Clamp(this.player.powertrain.dynamics.distanceM / this.targetDistanceM, 0, 1);
-    const aiProgress = Phaser.Math.Clamp(this.opponent.powertrain.dynamics.distanceM / this.targetDistanceM, 0, 1);
-    const playerX = this.startLineX + playerProgress * trackWidth;
-    const aiX = this.startLineX + aiProgress * trackWidth;
-    this.playerSprite?.setPosition(playerX, this.playerLaneY - 12);
-    this.opponentSprite?.setPosition(aiX, this.opponentLaneY - 12);
-    if (this.playerSprite) this.playerSprite.setAlpha(this.player.finished ? 0.72 : 1);
-    if (this.opponentSprite) this.opponentSprite.setAlpha(this.opponent.finished ? 0.72 : 1);
-  }
-
-  private updateHud(): void {
-    if (!this.player) return;
-    const { powertrain, vehicle } = this.player;
-    const narrow = this.scale.width < 620;
-    const speed = powertrain.dynamics.speedMps * 3.6;
-    const opponentSpeed = this.opponent.powertrain.dynamics.speedMps * 3.6;
-    this.playerSpeedText.setText(`${formatRuNumber(speed)} км/ч`);
-    this.opponentSpeedText.setText(narrow
-      ? `СОПЕРНИК\n${formatRuNumber(opponentSpeed)} км/ч`
-      : `${this.opponent.vehicle.displayName}  ·  ${formatRuNumber(opponentSpeed)} км/ч`);
-    this.rpmText.setText(`${formatRuNumber(powertrain.engineRpm)} RPM`);
-    const auto = vehicle.transmissionType === "automatic";
-    this.gearText.setText(auto ? `D${powertrain.gearIndex + 1}` : String(powertrain.gearIndex + 1));
-    this.distanceText.setText(`${formatRuNumber(powertrain.dynamics.distanceM)} / ${formatRuNumber(this.targetDistanceM)} м`);
-    this.timerText.setText(`${this.raceElapsedSeconds.toFixed(3)} с`);
-  }
-
-  private renderTelemetry(): void {
-    if (!this.telemetryVisible || !this.player) {
-      this.telemetryText?.destroy();
-      this.telemetryText = undefined;
-      return;
-    }
-    if (!this.telemetryText) {
-      // Below the track when there is room, otherwise overlaid above the touch controls.
-      const bottomLimit = this.scale.height - (this.touchControlsVisible ? 72 : 8);
-      this.telemetryText = this.add.text(12, Math.min(this.laneEndY + 6, bottomLimit - 122), "", {
-        fontFamily: "monospace", fontSize: this.scale.width < 620 ? "9px" : "11px",
-        color: "#d6b879", backgroundColor: "#101010dd", padding: { x: 8, y: 6 },
-        lineSpacing: 3,
-      }).setDepth(TELEMETRY_DEPTH);
-    }
-    const { powertrain, vehicle } = this.player;
-    const dynamics = powertrain.dynamics;
-    const crankTorque = powertrain.engineTorqueNm;
-    const boost = calculateEnginePoint(vehicle.engine, powertrain.engineRpm).boostBar;
-    this.telemetryText.setText([
-      `ОБОРОТЫ ${formatRuNumber(powertrain.engineRpm)}  ПЕРЕДАЧА ${powertrain.gearIndex + 1}`,
-      `СКОРОСТЬ ${formatRuNumber(dynamics.speedMps * 3.6, 1)} км/ч  УСКОРЕНИЕ ${formatRuNumber(powertrain.accelerationG, 2)} G`,
-      `МОМЕНТ ${formatRuNumber(crankTorque)} Н·м  НАДДУВ ${formatRuNumber(boost, 2)} бар`,
-      `УСИЛИЕ НА КОЛЁСАХ ${formatRuNumber(powertrain.wheelForceN)} Н`,
-      `СЦЕПЛЕНИЕ ${formatRuNumber(powertrain.clutchEngagement * 100)} %  ${formatRuNumber(dynamics.clutchTemperatureC, 1)} °C`,
-      `ПРОБУКСОВКА ${formatRuNumber(powertrain.wheelSpinRisk * 100)} %`,
-      `ШИНЫ П ${formatRuNumber(dynamics.frontTireTemperatureC, 1)} °C  З ${formatRuNumber(dynamics.rearTireTemperatureC, 1)} °C`,
-    ]);
-  }
-
-  private restoreStatusAfterNotice(): void {
-    if (this.phase === "finished") return;
-    this.statusText.setText(this.phase === "countdown" ? "ПРИГОТОВЬСЯ К СТАРТУ" : "ЗАЕЗД ИДЁТ");
-  }
-
-  private showNotice(message: string): void {
-    this.noticeSeconds = 1.2;
-    this.statusText.setText(message);
-  }
-
-  private showResultOverlay(): void {
-    this.resultObjects.forEach((object) => object.destroy());
-    this.resultObjects = [];
-    const { width, height } = this.scale;
-    const panelW = Math.min(470, width - 32);
-    const panelH = 220;
-    const x = (width - panelW) / 2;
-    const y = (height - panelH) / 2;
-    const panel = this.add.graphics().setDepth(40);
-    panel.fillStyle(0x050505, 0.88).fillRect(0, 0, width, height);
-    panel.fillStyle(0x1b1b1b, 1).fillRoundedRect(x, y, panelW, panelH, 8);
-    panel.lineStyle(1, 0xe32636, 1).strokeRoundedRect(x, y, panelW, panelH, 8);
-    const title = this.add.text(width / 2, y + 34, this.resultMessage, {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: width < 620 ? "15px" : "19px",
-      fontStyle: "bold", color: "#f3f0e7", align: "center",
-      wordWrap: { width: panelW - 30 },
-    }).setOrigin(0.5).setDepth(41);
-    const playerTime = this.player.finishTimeSeconds === null ? "—" : `${this.player.finishTimeSeconds.toFixed(3)} с`;
-    const aiTime = this.opponent.finishTimeSeconds === null ? "—" : `${this.opponent.finishTimeSeconds.toFixed(3)} с`;
-    const summary = this.add.text(width / 2, y + 78,
-      `ТЫ: ${playerTime}     СОПЕРНИК: ${aiTime}`,
-      { fontFamily: "monospace", fontSize: "12px", color: "#d6b879" }).setOrigin(0.5).setDepth(41);
-    const economyLine = this.add.text(width / 2, y + 112, this.resultEconomyLine, {
-      fontFamily: "monospace", fontSize: width < 620 ? "8px" : "10px",
-      color: "#c4cbd0", align: "center",
-      wordWrap: { width: panelW - 24 },
-    }).setOrigin(0.5).setDepth(41);
-    const retry = createRothmansButton(this, {
-      x: width / 2 - 154, y: y + 163, width: 142, height: 36,
-      label: "ПОВТОРИТЬ", primary: true, baseFontSize: 13,
-      onClick: () => this.scene.restart({ distanceM: this.targetDistanceM }),
-    }).setDepth(42);
-    const garage = createRothmansButton(this, {
-      x: width / 2 + 12, y: y + 163, width: 142, height: 36,
-      label: "В ГАРАЖ", primary: false, baseFontSize: 13,
-      onClick: () => this.scene.start("GarageScene"),
-    }).setDepth(42);
-    this.resultObjects.push(panel, title, summary, economyLine, retry, garage);
+  private restart(): void {
+    this.scene.restart({ distanceM: this.targetDistanceM });
   }
 
   private togglePause(): void {
+    if (this.phase === "finished") return;
     this.paused = !this.paused;
-    this.pauseObjects.forEach((object) => object.destroy());
-    this.pauseObjects = [];
-    if (this.paused) this.showPauseOverlay();
+    this.releaseAll();
+    if (!this.paused) return this.hud.closeDialog();
+    this.hud.showPause(() => this.togglePause(), () => this.restart(), () => this.scene.start("GarageScene"));
   }
 
-  private showPauseOverlay(): void {
+  private toggleTelemetry(): void {
+    this.telemetryVisible = !this.telemetryVisible;
+  }
+
+  private showNotice(message: string): void {
+    this.noticeSeconds = 1.4;
+    this.notice = message;
+  }
+
+  private statusLine(): string {
+    if (this.phase === "finished") return "";
+    if (this.noticeSeconds > 0) return this.notice;
+    if (this.phase === "racing") return this.raceElapsedSeconds < 1.5 ? "Старт!" : "";
+    return this.player.vehicle.transmissionType === "automatic"
+      ? "Держите «Старт» и газ"
+      : "Выжмите сцепление и дайте газ";
+  }
+
+  private render(): void {
+    const { powertrain } = this.player;
+    const distance = powertrain.dynamics.distanceM;
+    const opponentDistance = this.opponent.powertrain.dynamics.distanceM;
+    this.hud.update({
+      speedKph: powertrain.dynamics.speedMps * 3.6,
+      rpm: powertrain.engineRpm,
+      revLimitRpm: getRevLimitRpm(this.player.vehicle),
+      upshiftRpm: this.player.upshiftRpm,
+      gear: this.player.vehicle.transmissionType === "automatic"
+        ? `D${powertrain.gearIndex + 1}` : String(powertrain.gearIndex + 1),
+      elapsedS: this.player.finishTimeSeconds ?? this.raceElapsedSeconds,
+      playerProgress: distance / this.targetDistanceM,
+      opponentProgress: opponentDistance / this.targetDistanceM,
+      gapM: distance - opponentDistance,
+    });
+    this.hud.setStatus(this.statusLine());
+    this.hud.setLights(this.phase === "countdown" ? (this.countdownSeconds > 2.1 ? 0 : this.countdownSeconds > 1 ? 1 : 2)
+      : this.raceElapsedSeconds < 1.5 ? 3 : 0);
+    this.hud.setTelemetry(this.telemetryVisible ? this.telemetryLines() : null);
+    this.drawWorld(distance, opponentDistance);
+  }
+
+  private telemetryLines(): string[] {
+    const { powertrain, vehicle } = this.player;
+    const d = powertrain.dynamics;
+    const boost = calculateEnginePoint(vehicle.engine, powertrain.engineRpm).boostBar;
+    return [
+      `Ускорение     ${formatNumber(powertrain.accelerationG, 2)} g`,
+      `Момент        ${formatNumber(powertrain.engineTorqueNm)} Н·м`,
+      `Наддув        ${formatNumber(boost, 2)} бар`,
+      `Тяга          ${formatNumber(powertrain.wheelForceN)} Н`,
+      `Сцепление     ${formatNumber(powertrain.clutchEngagement * 100)} %, ${formatNumber(d.clutchTemperatureC)} °C`,
+      `Пробуксовка   ${formatNumber(powertrain.wheelSpinRisk * 100)} %`,
+      `Шины          ${formatNumber(d.frontTireTemperatureC)} / ${formatNumber(d.rearTireTemperatureC)} °C`,
+    ];
+  }
+
+  /** Side view that follows the player's car; the strip scrolls underneath. */
+  private drawWorld(distance: number, opponentDistance: number): void {
     const { width, height } = this.scale;
-    const panel = this.add.graphics().setDepth(50);
-    panel.fillStyle(0x050505, 0.72).fillRect(0, 0, width, height);
-    panel.fillStyle(0x1b1b1b, 1).fillRoundedRect(width / 2 - 150, height / 2 - 66, 300, 132, 8);
-    panel.lineStyle(1, 0xe32636, 1).strokeRoundedRect(width / 2 - 150, height / 2 - 66, 300, 132, 8);
-    const label = this.add.text(width / 2, height / 2 - 18, "ПАУЗА", {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: "22px", fontStyle: "bold",
-      color: "#f3f0e7",
-    }).setOrigin(0.5).setDepth(51);
-    const hint = this.add.text(width / 2, height / 2 + 24, this.touchControlsVisible ? "КНОПКА II — ПРОДОЛЖИТЬ" : "НАЖМИ ESC, ЧТОБЫ ПРОДОЛЖИТЬ", {
-      fontFamily: "Arial, Helvetica, sans-serif", fontSize: "10px", color: "#d6b879",
-    }).setOrigin(0.5).setDepth(51);
-    this.pauseObjects.push(panel, label, hint);
+    const topEdge = this.hud.top.offsetHeight + 8;
+    const bottomEdge = height - this.hud.bottom.offsetHeight - 12;
+    const space = Math.max(150, bottomEdge - topEdge);
+    const laneHeight = Math.min(130, space * 0.3);
+    const roadTop = topEdge + Math.max(space * 0.34, (space - laneHeight * 2) * 0.62);
+    const pxPerM = Math.min(Phaser.Math.Clamp(width * 0.24, 180, 300) / 4.5, laneHeight * 1.5 / 4.5 + 12);
+    const originX = width * 0.3;
+    const screenX = (metres: number): number => originX + (metres - distance) * pxPerM;
+    const g = this.world;
+    g.clear();
+
+    // Sky, barrier wall and asphalt.
+    g.fillStyle(0x14161a, 1).fillRect(0, 0, width, height);
+    g.fillStyle(0x1d2025, 1).fillRect(0, roadTop - 46, width, 46);
+    g.fillStyle(0xe0202f, 1).fillRect(0, roadTop - 8, width, 4);
+    g.fillStyle(0x24262a, 1).fillRect(0, roadTop, width, laneHeight * 2);
+    g.fillStyle(0x0f1012, 1).fillRect(0, roadTop + laneHeight * 2, width, height);
+
+    // Barrier posts every 10 m and lane dashes every 9 m give a sense of speed.
+    const repeat = (spacingM: number, draw: (x: number) => void): void => {
+      const step = spacingM * pxPerM;
+      for (let x = ((screenX(0) % step) + step) % step - step; x < width + step; x += step) draw(x);
+    };
+    repeat(10, (x) => g.fillStyle(0x30343b, 1).fillRect(x, roadTop - 46, 5, 38));
+    repeat(9, (x) => g.fillStyle(0xf2efe8, 0.4).fillRect(x, roadTop + laneHeight - 2, pxPerM * 3, 4));
+
+    g.fillStyle(0xf2efe8, 0.9).fillRect(screenX(0) - 3, roadTop, 6, laneHeight * 2);
+    const finishX = screenX(this.targetDistanceM);
+    for (let row = 0; row * 14 < laneHeight * 2 - 13; row += 1) {
+      for (let col = 0; col < 2; col += 1) {
+        g.fillStyle((row + col) % 2 ? 0x0f1012 : 0xf2efe8, 1).fillRect(finishX + col * 14, roadTop + row * 14, 14, 14);
+      }
+    }
+    this.markers.forEach((marker, i) => {
+      const x = screenX(i * MARKER_STEP_M);
+      marker.setPosition(x, roadTop - 50).setVisible(height > 520 && x > -60 && x < width + 60);
+    });
+
+    // Opponent in the far lane; pinned to the edge (and faded) when out of view.
+    const place = (sprite: Phaser.GameObjects.Image, car: SimCar, x: number, wheelsY: number): void => {
+      const size = VEHICLE_INFO[car.vehicle.id]!.lengthM * pxPerM;
+      sprite.setScale(size / sprite.width).setPosition(x, wheelsY);
+      // Squat under acceleration.
+      sprite.setAngle(-Phaser.Math.Clamp(car.powertrain.accelerationG, -0.6, 0.6) * 1.6);
+      g.fillStyle(0x000000, 0.4).fillEllipse(x, wheelsY - 2, size * 0.9, 10);
+    };
+    const rivalX = screenX(opponentDistance);
+    const margin = VEHICLE_INFO[this.opponent.vehicle.id]!.lengthM * pxPerM * 0.3;
+    place(this.opponentSprite, this.opponent, Phaser.Math.Clamp(rivalX, margin, width - margin), roadTop + laneHeight * 0.72);
+    this.opponentSprite.setAlpha(rivalX < 0 || rivalX > width ? 0.35 : 1);
+    place(this.playerSprite, this.player, originX, roadTop + laneHeight * 1.8);
   }
 
   private isActionDown(action: RaceAction): boolean {
-    const binding = this.bindings[action];
-    if (this.heldCodes.has(binding) || this.touchHeld.has(action)) return true;
+    if (this.heldCodes.has(this.bindings[action]) || this.touchHeld.has(action)) return true;
     if (action === "throttle" && this.heldCodes.has("ArrowUp")) return true;
-    if (action === "brake" && this.heldCodes.has("ArrowDown")) return true;
-    return false;
+    return action === "brake" && this.heldCodes.has("ArrowDown");
   }
 
   private consumeAction(action: RaceAction): boolean {
     const binding = this.bindings[action];
-    const keyboardPressed = this.pressedCodes.has(binding);
-    const touchPressed = this.touchPressed.has(action);
-    if (keyboardPressed) this.pressedCodes.delete(binding);
-    if (touchPressed) this.touchPressed.delete(action);
-    return keyboardPressed || touchPressed;
+    const pressed = this.pressedCodes.has(binding) || this.touchPressed.has(action);
+    this.pressedCodes.delete(binding);
+    this.touchPressed.delete(action);
+    return pressed;
   }
 
   private handleKeyDown = (event: KeyboardEvent): void => {
     if (!event.code) return;
-    if (["Space", "Tab", "ArrowUp", "ArrowDown"].includes(event.code)) event.preventDefault();
+    // Stop keys from scrolling the page or clicking a focused HUD button.
+    if (["Space", "Tab", "ArrowUp", "ArrowDown", "Enter"].includes(event.code) && this.phase !== "finished" && !this.paused) {
+      event.preventDefault();
+    }
     if (!this.heldCodes.has(event.code) && !event.repeat) this.pressedCodes.add(event.code);
     this.heldCodes.add(event.code);
   };
@@ -677,14 +451,10 @@ export class RacingScene extends Phaser.Scene {
     this.heldCodes.delete(event.code);
   };
 
-  private handleBlur = (): void => {
+  private releaseAll = (): void => {
     this.heldCodes.clear();
     this.pressedCodes.clear();
     this.touchHeld.clear();
     this.touchPressed.clear();
   };
-
-  private handleResize(): void {
-    this.buildLayout();
-  }
 }

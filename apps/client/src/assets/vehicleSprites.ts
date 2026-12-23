@@ -60,3 +60,8 @@ export function addVehicleSprite(
   sprite.setScale(fitScale).setOrigin(0.5, 0.5);
   return sprite;
 }
+
+export function vehicleSpriteUrl(vehicleId: string): string {
+  const asset = VEHICLE_SPRITE_ASSETS[vehicleId as VehicleSpriteId];
+  return asset ? `/assets/vehicles/racing/${asset.file}` : "";
+}

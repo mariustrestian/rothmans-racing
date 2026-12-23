@@ -1,139 +1,63 @@
-import Phaser from "phaser";
 import {
   DEFAULT_CONTROL_BINDINGS,
-  formatKeyCode,
-  loadControlBindings,
   RACE_ACTIONS,
   RACE_ACTION_LABELS,
+  formatKeyCode,
+  loadControlBindings,
   saveControlBindings,
-  type ControlBindings,
   type RaceAction,
 } from "../state/controlBindings";
-import { createRothmansButton, drawRothmansBackground, drawRothmansHeader, drawRothmansPanel } from "../ui/theme";
+import { h } from "../ui/dom";
+import { DomScene, type NavKey } from "../ui/screen";
+import { button, pageTitle, panel } from "../ui/widgets";
 
-export class ControlsScene extends Phaser.Scene {
-  private bindings: ControlBindings = { ...DEFAULT_CONTROL_BINDINGS };
-  private capturingAction: RaceAction | null = null;
-  private hintText?: Phaser.GameObjects.Text;
+const sentence = (text: string): string => text.charAt(0) + text.slice(1).toLowerCase();
 
-  constructor() {
-    super("ControlsScene");
+export class ControlsScene extends DomScene {
+  protected readonly navKey: NavKey = "controls";
+  private capturing: RaceAction | null = null;
+
+  constructor() { super("ControlsScene"); }
+
+  override create(): void {
+    this.capturing = null;
+    window.addEventListener("keydown", this.capture, true);
+    super.create();
   }
 
-  create(): void {
-    this.bindings = loadControlBindings();
-    this.renderLayout();
-    window.addEventListener("keydown", this.handleCaptureKey, true);
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      window.removeEventListener("keydown", this.handleCaptureKey, true);
-      this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
-    });
+  protected override dispose(): void {
+    window.removeEventListener("keydown", this.capture, true);
   }
 
-  private renderLayout(): void {
-    this.children.removeAll(true);
-    const { width, height } = this.scale;
-    drawRothmansBackground(this);
-    drawRothmansHeader(this, "НАСТРОЙКА УПРАВЛЕНИЯ", width, height, "КЛАВИАТУРА ПК");
-
-    const panelX = Math.max(12, width * 0.08);
-    const panelW = width - panelX * 2;
-    const top = 104;
-    const rowH = Math.max(31, Math.min(48, (height - 194) / RACE_ACTIONS.length));
-    const panelH = RACE_ACTIONS.length * rowH + 24;
-    drawRothmansPanel(this, panelX, top, panelW, panelH, 0xe32636);
-
-    this.hintText = this.add.text(width / 2, top - 8,
-      this.capturingAction
-        ? `НАЖМИ КЛАВИШУ ДЛЯ ДЕЙСТВИЯ «${RACE_ACTION_LABELS[this.capturingAction]}»`
-        : "ВЫБЕРИ ДЕЙСТВИЕ, ЗАТЕМ НАЖМИ НОВУЮ КЛАВИШУ",
-      {
-        fontFamily: "Arial, Helvetica, sans-serif",
-        fontSize: width < 620 ? "9px" : "11px",
-        fontStyle: "bold",
-        color: this.capturingAction ? "#ff6974" : "#d6b879",
-        align: "center",
-        wordWrap: { width: panelW - 20 },
-      }).setOrigin(0.5, 1);
-
-    RACE_ACTIONS.forEach((action, index) => {
-      const y = top + 12 + index * rowH;
-      const labelX = panelX + 18;
-      const buttonW = Math.min(150, Math.max(100, panelW * 0.27));
-      const buttonX = panelX + panelW - buttonW - 14;
-      this.add.text(labelX, y + rowH / 2, RACE_ACTION_LABELS[action], {
-        fontFamily: "Arial, Helvetica, sans-serif",
-        fontSize: width < 620 ? "10px" : "12px",
-        fontStyle: "bold",
-        color: "#f3f0e7",
-        wordWrap: { width: Math.max(100, buttonX - labelX - 12) },
-      }).setOrigin(0, 0.5);
-
-      const active = this.capturingAction === action;
-      createRothmansButton(this, {
-        x: buttonX,
-        y: y + 2,
-        width: buttonW,
-        height: Math.max(27, rowH - 4),
-        label: active ? "НАЖМИ КЛАВИШУ…" : formatKeyCode(this.bindings[action]),
-        primary: active,
-        baseFontSize: 13,
-        family: "sans",
-        onClick: () => {
-          this.capturingAction = action;
-          this.renderLayout();
-        },
-      });
-    });
-
-    const footerY = Math.min(height - 48, top + panelH + 14);
-    createRothmansButton(this, {
-      x: panelX,
-      y: footerY,
-      width: Math.min(190, panelW * 0.44),
-      height: 34,
-      label: "СБРОСИТЬ",
-      primary: false,
-      baseFontSize: 13,
-      onClick: () => {
-        this.bindings = { ...DEFAULT_CONTROL_BINDINGS };
-        this.capturingAction = null;
-        saveControlBindings(this.bindings);
-        this.renderLayout();
-      },
-    });
-    createRothmansButton(this, {
-      x: panelX + panelW - Math.min(190, panelW * 0.44),
-      y: footerY,
-      width: Math.min(190, panelW * 0.44),
-      height: 34,
-      label: "НАЗАД",
-      primary: true,
-      baseFontSize: 13,
-      onClick: () => this.scene.start("GarageScene"),
-    });
+  protected build(): HTMLElement[] {
+    const bindings = loadControlBindings();
+    return [
+      pageTitle("Управление", "Нажмите на клавишу в списке, затем новую клавишу на клавиатуре.",
+        button("Сбросить", () => { saveControlBindings({ ...DEFAULT_CONTROL_BINDINGS }); this.capturing = null; this.refresh(); }, "ghost")),
+      panel("", h("ul", { class: "keys" }, RACE_ACTIONS.map((action) => h("li", {},
+        h("span", {}, sentence(RACE_ACTION_LABELS[action])),
+        h("button", {
+          type: "button", class: "key-btn", "data-focus": action, "aria-pressed": String(this.capturing === action),
+          onclick: () => { this.capturing = action; this.refresh(); },
+        }, this.capturing === action ? "Нажмите клавишу…" : formatKeyCode(bindings[action])))))),
+      panel("Как стартовать", h("ol", { class: "steps" },
+        h("li", {}, "Механика: выжмите сцепление и дайте газ. На зелёный отпустите сцепление."),
+        h("li", {}, "Автомат: держите «Старт» и газ. На зелёный отпустите «Старт»."),
+        h("li", {}, "Переключайте вверх, когда загорится индикатор на тахометре."))),
+    ];
   }
 
-  private handleCaptureKey = (event: KeyboardEvent): void => {
-    if (!this.capturingAction || !event.code) return;
+  private capture = (event: KeyboardEvent): void => {
+    if (!this.capturing || !event.code) return;
     event.preventDefault();
     event.stopPropagation();
-
-    const action = this.capturingAction;
-    const previousCode = this.bindings[action];
-    const conflictingAction = RACE_ACTIONS.find(
-      (candidate) => candidate !== action && this.bindings[candidate] === event.code,
-    );
-
-    this.bindings[action] = event.code;
-    if (conflictingAction) this.bindings[conflictingAction] = previousCode;
-    this.capturingAction = null;
-    saveControlBindings(this.bindings);
-    this.renderLayout();
+    const bindings = loadControlBindings();
+    const previous = bindings[this.capturing];
+    const conflict = RACE_ACTIONS.find((action) => action !== this.capturing && bindings[action] === event.code);
+    bindings[this.capturing] = event.code;
+    if (conflict) bindings[conflict] = previous;
+    saveControlBindings(bindings);
+    this.capturing = null;
+    this.refresh();
   };
-
-  private handleResize(): void {
-    this.renderLayout();
-  }
 }

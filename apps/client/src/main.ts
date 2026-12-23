@@ -6,7 +6,6 @@ import { PartsCatalogScene } from "./scenes/PartsCatalogScene";
 import { EngineTuningScene } from "./scenes/EngineTuningScene";
 import { TransmissionTuningScene } from "./scenes/TransmissionTuningScene";
 import { VehicleDynamicsScene } from "./scenes/VehicleDynamicsScene";
-import { VehicleSpritePreviewScene } from "./scenes/VehicleSpritePreviewScene";
 import { ControlsScene } from "./scenes/ControlsScene";
 import { RacingScene } from "./scenes/RacingScene";
 import "./style.css";
@@ -40,7 +39,8 @@ try {
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game-root",
-    backgroundColor: "#07131e",
+    backgroundColor: "#14161a",
+    input: { windowEvents: false },
     scale: { mode: Phaser.Scale.RESIZE, width: 1280, height: 720 },
     render: { antialias: true, roundPixels: false },
     scene: [
@@ -54,7 +54,6 @@ try {
       EngineTuningScene,
       TransmissionTuningScene,
       VehicleDynamicsScene,
-      VehicleSpritePreviewScene,
       ControlsScene,
       RacingScene,
     ],

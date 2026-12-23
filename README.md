@@ -222,3 +222,12 @@ The earlier +35 % low-speed torque multiplier has been removed. The K9K and M54 
 Race controls: hold the clutch (manual) or START (automatic) with throttle before the green light. With no throttle input the car is held on the line during the countdown. The time limit is 60 s.
 
 **Limitations:** engine, wheel and converter inertia/capacity values are estimates; wheel angular speed is not simulated, so wheelspin clips tyre force without flaring engine RPM; turbo shaft lag, gearbox inertia and differential behaviour are not modelled. Clutch temperature is not yet persisted as wear.
+
+## Current milestone: Interface redesign v0.8
+
+- Menu, garage and tuning screens are HTML/CSS (`apps/client/src/ui/`) over the Phaser canvas; Phaser scene keys still handle routing.
+- Shared top navigation with balance; tuning tabs for overview, parts, ECU, gearbox and clutch bench.
+- Parts show their effect on power and torque before buying, and a purchase needs a second click.
+- ECU and gearbox use sliders with live charts and can be reset to factory values.
+- Race screen: progress strip, tachometer with shift zone, start lights, timing slip, side view that follows the player, touch pedals.
+- The developer-only sprite preview screen was removed; the vehicle PNG assets are unchanged.
