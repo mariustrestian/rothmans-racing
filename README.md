@@ -181,3 +181,27 @@ A small-timestep runtime integrator advances speed, distance and elapsed time an
 **Model limitation:** tyre friction factors are provisional gameplay/engineering approximations. They are not calibrated Pacejka coefficients or real tyre test data. The current model is suitable for prototyping and comparative tuning; it must be calibrated against measured vehicle and tyre data before being described as a high-fidelity simulator.
 
 Validation: `npm run test:shared` currently runs 36 tests across engine, component, ECU, transmission and vehicle dynamics systems.
+
+## Current milestone: Single-player race rewards & local parts economy v0.6
+
+The first drag-racing scene now closes a basic single-player progression loop:
+
+- Completing a 500 m event awards 350 credits; a win adds a 250-credit bonus and a draw adds 125.
+- Completing a 1,000 m event awards 600 credits; a win adds a 400-credit bonus and a draw adds 200.
+- False starts and timed-out races do not award completion credits.
+- A new local career wallet starts with 1,000 credits and tracks completed races, wins, draws and losses.
+- Engine parts must be purchased once. Purchased parts remain in inventory when removed and can be fitted to compatible cars without paying again.
+- Existing installed parts are grandfathered into inventory when the parts catalogue is opened, preserving pre-economy builds.
+- The garage and parts catalogue display the current balance; the parts catalogue disables purchases that the player cannot afford.
+
+This is local browser persistence for the current single-player prototype. It is not authoritative for multiplayer, does not use a server-side account, and can be reset by clearing browser storage. Online currency, inventory validation and race rewards remain server responsibilities.
+
+Validation commands:
+
+```bash
+npm run typecheck
+npm run test:shared
+npm run build
+```
+
+The browser-side economy and Phaser result flow should additionally be verified in a manual playtest: complete a win, loss and draw, reload the page, purchase a part, remove it, and fit it to another compatible car.
