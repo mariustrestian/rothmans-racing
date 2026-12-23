@@ -3,6 +3,7 @@ import { VEHICLE_CATALOG } from "@rothmans/shared";
 import { saveSelectedVehicleId, loadSelectedVehicleId } from "../state/selectedVehicle";
 import { drawRothmansBackground, drawRothmansHeader, drawRothmansPanel, createRothmansButton } from "../ui/theme";
 import { addVehicleSprite, preloadVehicleSprites } from "../assets/vehicleSprites";
+import { loadCareerEconomy } from "../state/careerEconomyStorage";
 
 type VehicleDetails = {
   engine: string;
@@ -79,6 +80,14 @@ export class GarageScene extends Phaser.Scene {
     const availableCardHeight = (height - top - 66 - gap * (compact ? 3 : 1)) / (compact ? 4 : 2);
     const cardH = Math.max(compact ? 142 : 176, Math.min(compact ? 180 : 245, availableCardHeight));
     const selected = loadSelectedVehicleId();
+    const career = loadCareerEconomy();
+    this.add.text(margin, 82,
+      `БАЛАНС ${career.credits.toLocaleString("ru-RU")} КРЕД.   ·   ЗАЕЗДЫ ${career.completedRaces}   ·   ПОБЕДЫ ${career.wins}`,
+      {
+        fontFamily: "monospace",
+        fontSize: compact ? "8px" : "10px",
+        color: "#c4cbd0",
+      });
 
     VEHICLE_CATALOG.forEach((vehicle, i) => {
       const col = i % columns;
