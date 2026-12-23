@@ -205,3 +205,20 @@ npm run build
 ```
 
 The browser-side economy and Phaser result flow should additionally be verified in a manual playtest: complete a win, loss and draw, reload the page, purchase a part, remove it, and fit it to another compatible car.
+
+## Current milestone: Transient Powertrain v0.7 (stage A — audit and stabilisation)
+
+The drag race now uses `packages/shared/src/vehicle/powertrain.ts`, integrated at 240 Hz:
+
+- engine rotational inertia, idle control and engine braking with a closed throttle;
+- slipping / locked clutch with heat and high-temperature fade, plus an anti-stall release;
+- rev limiter (torque is cut at the limit, so a car can no longer keep accelerating in first gear);
+- torque converter with lock-up for the BMW automatic;
+- shift interruption without teleporting engine speed;
+- ECU launch control while the START control is held (when enabled in engine tuning).
+
+The earlier +35 % low-speed torque multiplier has been removed. The K9K and M54 models were re-calibrated so that every catalogue engine is within 5 % of its stated factory power and torque.
+
+Race controls: hold the clutch (manual) or START (automatic) with throttle before the green light. With no throttle input the car is held on the line during the countdown. The time limit is 60 s.
+
+**Limitations:** engine, wheel and converter inertia/capacity values are estimates; wheel angular speed is not simulated, so wheelspin clips tyre force without flaring engine RPM; turbo shaft lag, gearbox inertia and differential behaviour are not modelled. Clutch temperature is not yet persisted as wear.
