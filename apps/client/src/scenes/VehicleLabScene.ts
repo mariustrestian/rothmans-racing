@@ -2,7 +2,7 @@ import { calculateGearSpeedTable, summarizeVehicle } from "@rothmans/shared";
 import { describeDriveline } from "../assets/vehicleInfo";
 import { loadCurrentVehicle } from "../state/currentBuild";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadInstalledPartIds } from "../state/vehicleBuildStorage";
+import { loadInstalledPartIds } from "../state/career";
 import { formatNumber, h } from "../ui/dom";
 import { dynoChart } from "../ui/dynoChart";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -28,7 +28,7 @@ export class VehicleLabScene extends DomScene {
         stat("Мощность", formatNumber(summary.peakPower.powerHp), "л.с.", delta(summary.peakPower.powerHp, stock.peakPower.powerHp)),
         stat("Крутящий момент", formatNumber(summary.peakTorque.torqueNm), "Н·м", delta(summary.peakTorque.torqueNm, stock.peakTorque.torqueNm)),
         stat("Масса с водителем", formatNumber(summary.totalMassKg), "кг", delta(summary.totalMassKg, stock.totalMassKg)),
-        stat("Установлено деталей", formatNumber(loadInstalledPartIds().length))),
+        stat("Установлено деталей", formatNumber(loadInstalledPartIds(vehicle.id).length))),
       panel("Моторный стенд", dynoChart(summary.curve, stock.curve),
         h("p", { class: "hint" }, "Расчётная модель, по реальному стенду не откалибрована.")),
       panel("Скорость на отсечке по передачам", h("dl", { class: "spec" },

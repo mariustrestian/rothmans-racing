@@ -1,6 +1,5 @@
 import Phaser from "phaser";
 import {
-  VEHICLE_CATALOG,
   calculateEnginePoint,
   createPowertrainState,
   getRevLimitRpm,
@@ -12,9 +11,10 @@ import {
 import type { PowertrainControls, PowertrainState, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
-import { loadCareerEconomy, recordRaceResult, type RaceOutcome } from "../state/careerEconomyStorage";
+import { loadCareer, recordRaceResult, type RaceOutcome } from "../state/career";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { loadCurrentVehicle } from "../state/currentBuild";
+import { buildOpponent, getEvent, type CareerEvent } from "../state/events";
 import { CarVisual } from "../race/carVisual";
 import { TyreEffects } from "../race/tyreEffects";
 import { formatNumber } from "../ui/dom";
@@ -42,7 +42,6 @@ const COUNTDOWN_S = 3.2;
 const RACE_TIME_LIMIT_S = 60;
 const FALSE_START_DISTANCE_M = 0.5;
 const SIXTY_FEET_M = 18.288;
-const AI_REACTION_S = 0.28;
 const AI_CLUTCH_RELEASE_S = 0.5;
 /** Pedal travel per second for the on/off clutch key. */
 const CLUTCH_PRESS_RATE = 8;
@@ -65,23 +64,9 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
   };
 }
 
-function powerToWeight(vehicle: VehicleSpec): number {
-  const point = calculateEnginePoint(vehicle.engine, vehicle.engine.peakVolumetricEfficiencyRpm);
-  const mass = vehicle.chassis.curbMassKg + vehicle.chassis.driverMassKg + vehicle.chassis.fuelMassKg;
-  return point.powerHp / Math.max(0.5, mass / 1_000);
-}
-
-/** Baseline opponent: the other catalogue car closest in power to weight. */
-function chooseOpponent(player: VehicleSpec): VehicleSpec {
-  const target = powerToWeight(player);
-  const [closest] = VEHICLE_CATALOG
-    .filter((vehicle) => vehicle.id !== player.id)
-    .sort((a, b) => Math.abs(powerToWeight(a) - target) - Math.abs(powerToWeight(b) - target));
-  return structuredClone(closest ?? VEHICLE_CATALOG[0]!);
-}
-
 export class RacingScene extends Phaser.Scene {
   private targetDistanceM = 500;
+  private event!: CareerEvent;
   private phase: RacePhase = "countdown";
   private countdownSeconds = COUNTDOWN_S;
   private raceElapsedSeconds = 0;
@@ -99,6 +84,7 @@ export class RacingScene extends Phaser.Scene {
   private notice = "";
   private hud!: RaceHud;
   private world!: Phaser.GameObjects.Graphics;
+  private flames!: Phaser.GameObjects.Graphics;
   private playerCar!: CarVisual;
   private opponentCar!: CarVisual;
   private effects!: TyreEffects;
@@ -108,8 +94,9 @@ export class RacingScene extends Phaser.Scene {
     super("RacingScene");
   }
 
-  init(data: { distanceM?: number }): void {
-    this.targetDistanceM = data.distanceM === 1_000 ? 1_000 : 500;
+  init(data: { eventId?: string }): void {
+    this.event = getEvent(data.eventId);
+    this.targetDistanceM = this.event.distanceM;
   }
 
   preload(): void {
@@ -118,7 +105,7 @@ export class RacingScene extends Phaser.Scene {
 
   create(): void {
     this.player = makeSimCar(loadCurrentVehicle());
-    this.opponent = makeSimCar(chooseOpponent(this.player.vehicle));
+    this.opponent = makeSimCar(buildOpponent(this.event, this.player.vehicle.id));
     this.playerClutchEngagement = 1;
     this.bindings = loadControlBindings();
     this.phase = "countdown";
@@ -130,6 +117,7 @@ export class RacingScene extends Phaser.Scene {
     this.releaseAll();
 
     this.world = this.add.graphics();
+    this.flames = this.add.graphics().setDepth(5);
     this.opponentCar = new CarVisual(this, this.opponent.vehicle.id, 2, this.opponent.vehicle.drivetrain);
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
     this.effects = new TyreEffects(this);
@@ -147,6 +135,7 @@ export class RacingScene extends Phaser.Scene {
       touch: this.sys.game.device.input.touch || window.innerWidth < 760,
       onPress: (action) => { this.touchHeld.add(action); this.touchPressed.add(action); },
       onRelease: (action) => this.touchHeld.delete(action),
+      nitrous: Boolean(this.player.vehicle.nitrous),
       onPause: () => this.togglePause(),
       onTelemetry: () => this.toggleTelemetry(),
     });
@@ -234,15 +223,19 @@ export class RacingScene extends Phaser.Scene {
       throttle,
       brake: this.isActionDown("brake") || lineLock || held ? 1 : 0,
       clutchEngagement: this.playerClutchEngagement,
+      nitrous: this.phase === "racing" && this.isActionDown("nitrous"),
       launchRpmLimit: lineLock && ecu.launchControlEnabled ? ecu.launchControlRpm : undefined,
     };
   }
 
   private opponentControls(): PowertrainControls {
     const launchRpm = this.opponent.vehicle.engine.ecu.launchControlRpm;
-    const sinceReaction = this.phase === "countdown" ? -1 : this.raceElapsedSeconds - AI_REACTION_S;
+    const sinceReaction = this.phase === "countdown" ? -1 : this.raceElapsedSeconds - this.event.reactionS;
     if (sinceReaction < 0) return { throttle: 1, brake: 1, clutchEngagement: 0, launchRpmLimit: launchRpm };
-    return { throttle: 1, brake: 0, clutchEngagement: Math.min(1, sinceReaction / AI_CLUTCH_RELEASE_S) };
+    return {
+      throttle: 1, brake: 0, clutchEngagement: Math.min(1, sinceReaction / AI_CLUTCH_RELEASE_S),
+      nitrous: this.opponent.powertrain.gearIndex >= 1,
+    };
   }
 
   private advanceCar(car: SimCar, controls: PowertrainControls, dt: number): void {
@@ -291,11 +284,10 @@ export class RacingScene extends Phaser.Scene {
   private finishRace(title: string, outcome?: RaceOutcome): void {
     if (this.phase === "finished") return;
     this.phase = "finished";
-    const settlement = outcome ? recordRaceResult(this.targetDistanceM, outcome) : null;
-    const credits = formatNumber((settlement?.state ?? loadCareerEconomy()).credits);
+    const settlement = outcome ? recordRaceResult(this.event.id, outcome, this.event) : null;
     const footer = settlement
-      ? `Награда ${formatNumber(settlement.rewardCredits)} кр. Баланс ${credits} кр.`
-      : `Награда не начислена. Баланс ${credits} кр.`;
+      ? `Награда ${formatNumber(settlement.rewardCredits)} кр. Баланс: было ${formatNumber(settlement.before)}, стало ${formatNumber(settlement.after)} кр.`
+      : `Награда не начислена. Баланс ${formatNumber(loadCareer()?.credits ?? 0)} кр.`;
     const value = (number: number | null, digits: number, unit: string): string =>
       number === null ? "—" : `${formatNumber(number, digits)} ${unit}`;
     const row = (label: string, pick: (car: SimCar) => number | null, digits = 3, unit = "с"): SlipRow =>
@@ -306,11 +298,11 @@ export class RacingScene extends Phaser.Scene {
       row("0–100 км/ч", (car) => car.hundredS),
       row(`${formatNumber(this.targetDistanceM)} метров`, (car) => car.finishTimeSeconds),
       row("Скорость на финише", (car) => car.trapKph, 1, "км/ч"),
-    ], footer, () => this.restart(), () => this.scene.start("GarageScene"));
+    ], footer, () => this.restart(), () => this.scene.start("MainMenuScene"));
   }
 
   private restart(): void {
-    this.scene.restart({ distanceM: this.targetDistanceM });
+    this.scene.restart({ eventId: this.event.id });
   }
 
   private togglePause(): void {
@@ -318,7 +310,7 @@ export class RacingScene extends Phaser.Scene {
     this.paused = !this.paused;
     this.releaseAll();
     if (!this.paused) return this.hud.closeDialog();
-    this.hud.showPause(() => this.togglePause(), () => this.restart(), () => this.scene.start("GarageScene"));
+    this.hud.showPause(() => this.togglePause(), () => this.restart(), () => this.scene.start("MainMenuScene"));
   }
 
   private toggleTelemetry(): void {
@@ -354,6 +346,8 @@ export class RacingScene extends Phaser.Scene {
       playerProgress: distance / this.targetDistanceM,
       opponentProgress: opponentDistance / this.targetDistanceM,
       gapM: distance - opponentDistance,
+      nitrous: this.player.vehicle.nitrous
+        ? powertrain.nitrousRemainingS / this.player.vehicle.nitrous.durationS : null,
     });
     this.hud.setStatus(this.statusLine());
     this.hud.setLights(this.phase === "countdown" ? (this.countdownSeconds > 2.1 ? 0 : this.countdownSeconds > 1 ? 1 : 2)
@@ -390,6 +384,7 @@ export class RacingScene extends Phaser.Scene {
     const screenX = (metres: number): number => originX + (metres - distance) * pxPerM;
     const g = this.world;
     g.clear();
+    this.flames.clear();
 
     // Sky, barrier wall and asphalt.
     g.fillStyle(0x14161a, 1).fillRect(0, 0, width, height);
@@ -445,6 +440,16 @@ export class RacingScene extends Phaser.Scene {
       drivenSpeedMps: speedMps + slip,
       accelerationG: powertrain.accelerationG,
     });
+    if (powertrain.nitrousActive && dt > 0) {
+      const tail = x - lengthM * pxPerM * 0.49;
+      const height = groundY - pxPerM * 0.36;
+      const flame = (length: number, half: number, color: number): void => {
+        this.flames.fillStyle(color, 0.85 * alpha).fillTriangle(tail, height - half, tail, height + half, tail - length, height);
+      };
+      const flicker = 0.75 + Math.random() * 0.5;
+      flame(pxPerM * 1.1 * flicker, pxPerM * 0.11, 0x2f7dff);
+      flame(pxPerM * 0.55 * flicker, pxPerM * 0.06, 0xd8ecff);
+    }
     if (dt <= 0 || alpha < 1) return;
     for (const wheel of visual.drivenWheels()) {
       const contact = visual.contact(wheel);

@@ -47,6 +47,8 @@ export interface PowertrainControls {
   clutchEngagement: number;
   /** Temporary lower rev limit used by launch control. */
   launchRpmLimit?: number;
+  /** Opens the nitrous bottle, if one is fitted. */
+  nitrous?: boolean;
 }
 
 export interface PowertrainEnvironment {
@@ -68,6 +70,8 @@ export interface PowertrainState {
   clutchEngagement: number;
   /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
   wheelSlipMps: number;
+  nitrousRemainingS: number;
+  nitrousActive: boolean;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -87,6 +91,8 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
     wheelSpinRisk: 0,
     clutchEngagement: 0,
     wheelSlipMps: 0,
+    nitrousRemainingS: vehicle.nitrous?.durationS ?? 0,
+    nitrousActive: false,
   };
 }
 
@@ -113,7 +119,8 @@ export function requestShift(vehicle: VehicleSpec, state: PowertrainState, direc
   if (next < 0 || next >= vehicle.transmission.gearRatios.length) return false;
   if (getRoadRpm(vehicle, next, state.dynamics.speedMps) > getRevLimitRpm(vehicle) * 1.02) return false;
   state.gearIndex = next;
-  state.shiftRemainingS = vehicle.transmissionType === "automatic" ? AUTOMATIC_SHIFT_S : MANUAL_SHIFT_S;
+  state.shiftRemainingS = (vehicle.transmissionType === "automatic" ? AUTOMATIC_SHIFT_S : MANUAL_SHIFT_S)
+    * (vehicle.transmission.shiftTimeMultiplier ?? 1);
   state.clutchLocked = false;
   return true;
 }
@@ -163,7 +170,11 @@ function substep(
   const combustionRange = fullTorque + frictionTorque;
   const idleThrottle = clamp(frictionTorque / combustionRange + (idleRpm - state.engineRpm) / 300, 0, 1);
   const throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
-  const engineTorque = throttle * combustionRange - frictionTorque;
+  // The bottle only opens at full throttle above 2000 RPM, and never on the limiter.
+  const spraying = Boolean(controls.nitrous) && Boolean(vehicle.nitrous) && state.nitrousRemainingS > 0
+    && !shifting && controls.throttle > 0.9 && state.engineRpm > 2_000 && state.engineRpm < revLimit;
+  const nitrousTorque = spraying ? vehicle.nitrous!.powerKw * 1_000 / (state.engineRpm * RPM_TO_RAD_S) : 0;
+  const engineTorque = throttle * combustionRange - frictionTorque + nitrousTorque;
 
   const radius = getDrivenTireRadiusM(vehicle);
   const ratio = transmission.gearRatios[state.gearIndex]! * transmission.finalDriveRatio;
@@ -321,5 +332,7 @@ function substep(
   state.accelerationG = (nextSpeed - speed) / dt / 9.80665;
   state.wheelSpinRisk = spinRisk;
   state.wheelSlipMps = nextSlip;
+  state.nitrousActive = spraying;
+  if (spraying) state.nitrousRemainingS = Math.max(0, state.nitrousRemainingS - dt);
   state.clutchEngagement = pedal;
 }

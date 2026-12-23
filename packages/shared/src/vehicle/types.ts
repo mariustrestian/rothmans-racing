@@ -32,6 +32,19 @@ export interface TurbochargerSpec {
   fullBoostRpm: number;
   compressorEfficiency: number;
   intercoolerEffectiveness: number;
+  /**
+   * How boost builds with engine speed. Turbochargers (default) spool; a Roots
+   * supercharger is on from idle and a centrifugal one rises with RPM squared.
+   * Superchargers are belt driven and cost crankshaft torque.
+   */
+  compressor?: "turbo" | "roots" | "centrifugal";
+}
+
+export interface NitrousSpec {
+  /** Extra crankshaft power while the bottle is open. */
+  powerKw: number;
+  /** Total spray time per run. */
+  durationS: number;
 }
 
 export interface FuelSystemSpec {
@@ -103,6 +116,8 @@ export interface TransmissionSpec {
   drivetrainEfficiency: number;
   clutchTorqueCapacityNm: number;
   clutchHealth: number;
+  /** Scales gear-change time; 1 (default) is the factory gearbox. */
+  shiftTimeMultiplier?: number;
   transmissionHealth: number;
   /** Fitted to conventional automatics only. */
   torqueConverter?: {
@@ -145,6 +160,7 @@ export interface VehicleSpec {
   transmission: TransmissionSpec;
   frontTires: TireSpec;
   rearTires: TireSpec;
+  nitrous?: NitrousSpec;
 }
 
 export type EngineLimitReason = "mechanical" | "fuel-system" | "cylinder-head" | "knock" | null;

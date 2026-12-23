@@ -25,8 +25,11 @@ function calculateBoostBar(engine: EngineSpec, rpm: number): number {
   const turbo = engine.turbocharger;
   if (engine.induction !== "turbocharged" || !turbo) return 0;
 
-  const spoolProgress = (rpm - turbo.boostStartRpm) / (turbo.fullBoostRpm - turbo.boostStartRpm);
   const hardwareAndEcuLimit = Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar);
+  if (turbo.compressor === "centrifugal") {
+    return hardwareAndEcuLimit * clamp(rpm / engine.geometry.redlineRpm, 0, 1) ** 2;
+  }
+  const spoolProgress = (rpm - turbo.boostStartRpm) / (turbo.fullBoostRpm - turbo.boostStartRpm);
   return hardwareAndEcuLimit * smoothStep(spoolProgress);
 }
 
@@ -149,7 +152,10 @@ export function calculateEnginePoint(
     ? clamp(maximumFuelMassFlowKgS / requiredFuelMassFlowKgS, 0, 1)
     : 1;
 
-  const frictionMepBar = calculateFrictionMepBar(engine, rpm);
+  // Superchargers take their drive power from the crankshaft.
+  const driveLossBar = turbo?.compressor === "roots" ? 0.9 * boostBar
+    : turbo?.compressor === "centrifugal" ? 0.6 * boostBar : 0;
+  const frictionMepBar = calculateFrictionMepBar(engine, rpm) + driveLossBar;
   const oilTemperaturePenalty = engine.condition.oilTemperatureC > 125
     ? clamp(1 - (engine.condition.oilTemperatureC - 125) * 0.0015, 0.8, 1)
     : 1;

@@ -1,121 +1,198 @@
 import {
   ENGINE_PART_CATALOG,
   buildVehicleWithParts,
-  checkEnginePartCompatibility,
+  estimateDragRun,
   installEnginePart,
   removeEnginePart,
+  pruneIncompatibleParts,
   summarizeVehicle,
 } from "@rothmans/shared";
-import type { EnginePartDefinition } from "@rothmans/shared";
-import { ensureOwnedEngineParts, loadCareerEconomy, purchaseEnginePart } from "../state/careerEconomyStorage";
-import { loadEngineECUSettings } from "../state/ecuStorage";
+import type { EnginePartCategory, EnginePartDefinition, VehicleSpec } from "@rothmans/shared";
+import { VEHICLE_INFO } from "../assets/vehicleInfo";
+import { vehicleSpriteUrl } from "../assets/vehicleSprites";
+import { loadCareer, togglePart } from "../state/career";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadInstalledPartIds, saveInstalledPartIds } from "../state/vehicleBuildStorage";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
 import { button, pageTitle } from "../ui/widgets";
 
-const CATEGORY: Record<EnginePartDefinition["category"], string> = {
-  turbocharger: "Наддув",
-  "fuel-system": "Топливная система",
-  intercooler: "Охлаждение наддува",
-  camshaft: "Газораспределение",
-  "cylinder-head": "Головка блока",
-  "bottom-end": "Поршневая группа",
+const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
+  { label: "Наддув", categories: ["induction", "intercooler"] },
+  { label: "Закись азота", categories: ["nitrous"] },
+  { label: "Двигатель", categories: ["intake", "exhaust", "camshaft", "cylinder-head", "fuel-system", "bottom-end", "flywheel"] },
+  { label: "Трансмиссия", categories: ["clutch", "gearbox"] },
+  { label: "Шины и вес", categories: ["tyres", "weight"] },
+];
+
+const SLOT: Record<EnginePartCategory, string> = {
+  induction: "Наддув", intercooler: "Интеркулер", nitrous: "Закись азота", intake: "Впуск", exhaust: "Выпуск",
+  camshaft: "Распредвалы", "cylinder-head": "Головка блока", "fuel-system": "Форсунки", "bottom-end": "Поршни и шатуны",
+  flywheel: "Маховик", clutch: "Сцепление", gearbox: "Коробка передач", tyres: "Шины", weight: "Облегчение",
 };
 
-const TEXT: Record<string, { name: string; description: string }> = {
-  "turbo-gtx2867r": { name: "Турбокомпрессор GTX2867R", description: "Больше воздуха на средних и высоких оборотах, но наддув приходит позже." },
-  "injectors-750cc": { name: "Форсунки 750 см³/мин", description: "Запас по топливу для высокого наддува и обогащённой смеси." },
-  "front-mount-intercooler": { name: "Фронтальный интеркулер", description: "Лучше охлаждает воздух под нагрузкой. Сам наддув не создаёт." },
-  "stage-2-camshafts": { name: "Распредвалы Stage 2", description: "Сдвигают тягу к высоким оборотам за счёт низов." },
-  "ported-cylinder-head": { name: "Доработанная ГБЦ", description: "Увеличивает пропускную способность впуска и выпуска." },
-  "forged-bottom-end": { name: "Кованые поршни и шатуны", description: "Поднимают расчётный предел механической нагрузки." },
+/** Display name and a plain description for every catalogue part. */
+const TEXT: Record<string, [string, string]> = {
+  "turbo-kit-street": ["Уличный турбокит", "Наддув 0,55 бар с ранним выходом. Ставится на атмосферный мотор."],
+  "turbo-kit-race": ["Гоночный турбокит", "Наддув 1,0 бар: сильный, но приходит поздно."],
+  "supercharger-roots": ["Компрессор Roots", "Тяга с самых низов. Часть мощности уходит на привод."],
+  "supercharger-centrifugal": ["Центробежный нагнетатель", "Наддув растёт вместе с оборотами, лучше всего на верхах."],
+  "turbo-stage-1": ["Турбина Stage 1", "Увеличенное колесо компрессора, наддув 1,6 бар."],
+  "turbo-stage-2": ["Турбина Stage 2", "Гибридная турбина, наддув 2,1 бар."],
+  "turbo-gtx2867r": ["Турбокомпрессор GTX2867R", "Много воздуха на верхах ценой отклика."],
+  "front-mount-intercooler": ["Фронтальный интеркулер", "Охлаждает воздух после наддува."],
+  "nitrous-shot-50": ["Закись азота, 35 кВт", "Баллон на 5 секунд. Включается при полном газе."],
+  "nitrous-shot-100": ["Закись азота, 60 кВт", "Баллон на 7 секунд. Нужно крепкое сцепление."],
+  "nitrous-shot-150": ["Закись азота, 90 кВт", "Баллон на 9 секунд. Нужно очень крепкое сцепление."],
+  "cold-air-intake": ["Холодный впуск", "Свободнее дышит холодным воздухом."],
+  "sport-exhaust": ["Спортивный выхлоп", "Меньше противодавление и вес."],
+  "stage-2-camshafts": ["Распредвалы Stage 2", "Сдвигают тягу к высоким оборотам."],
+  "ported-cylinder-head": ["Доработанная ГБЦ", "Увеличенные каналы впуска и выпуска."],
+  "injectors-750cc": ["Форсунки 750 см³/мин", "Запас топлива для сильного наддува."],
+  "forged-bottom-end": ["Кованые поршни и шатуны", "Позволяют поднять давление в цилиндрах."],
+  "forged-race-internals": ["Гоночный нижний конец", "Выдерживает экстремальный наддув."],
+  "light-flywheel": ["Облегчённый маховик", "Мотор быстрее набирает и сбрасывает обороты."],
+  "clutch-sport": ["Спортивное сцепление", "Держит в полтора раза больший момент."],
+  "clutch-race": ["Двухдисковое сцепление", "Держит в 2,4 раза больший момент."],
+  "short-shifter": ["Спортивная коробка", "Передачи переключаются быстрее."],
+  "sequential-gearbox": ["Секвентальная коробка", "Переключения почти мгновенные."],
+  "tyres-sport": ["Полуслики", "Больше сцепления с дорогой."],
+  "tyres-drag": ["Драговые шины", "Максимальный зацеп на старте."],
+  "weight-stage-1": ["Облегчение Stage 1", "Убраны лишние детали салона, −55 кг."],
+  "weight-stage-2": ["Облегчение Stage 2", "Композитные панели и ковши, −130 кг."],
 };
+
+interface Measure { hp: number; nm: number; kg: number; time: number }
 
 export class PartsCatalogScene extends DomScene {
   protected readonly navKey: NavKey = "parts";
+  private group = 0;
   /** Part awaiting a second click to confirm the purchase. */
   private confirmingId: string | null = null;
+  private readonly measures = new Map<string, Measure>();
 
   constructor() { super("PartsCatalogScene"); }
 
   override create(): void {
     this.confirmingId = null;
-    ensureOwnedEngineParts(loadInstalledPartIds());
+    this.measures.clear();
     super.create();
   }
 
-  private measure(partIds: string[]): { hp: number; nm: number } {
-    const vehicle = buildVehicleWithParts(getSelectedVehicle(), partIds).vehicle;
-    vehicle.engine.ecu = loadEngineECUSettings(vehicle.engine);
-    const summary = summarizeVehicle(vehicle);
-    return { hp: summary.peakPower.powerHp, nm: summary.peakTorque.torqueNm };
+  /** Factory gearing and ECU base map, so parts are compared like for like. */
+  private measure(base: VehicleSpec, partIds: string[]): Measure {
+    const key = `${base.id}|${[...partIds].sort().join()}`;
+    let result = this.measures.get(key);
+    if (!result) {
+      const vehicle = buildVehicleWithParts(base, partIds).vehicle;
+      const summary = summarizeVehicle(vehicle);
+      result = {
+        hp: summary.peakPower.powerHp, nm: summary.peakTorque.torqueNm, kg: summary.totalMassKg,
+        time: estimateDragRun(vehicle, 500).timeS,
+      };
+      this.measures.set(key, result);
+    }
+    return result;
   }
 
   protected build(): HTMLElement[] {
-    const installed = loadInstalledPartIds();
-    const economy = loadCareerEconomy();
-    const current = this.measure(installed);
+    const base = getSelectedVehicle();
+    const career = loadCareer()!;
+    const car = career.cars[base.id]!;
+    const stock = this.measure(base, []);
+    const now = this.measure(base, car.installed);
+    const meter = (label: string, value: string, fill: number, baseFill: number): HTMLElement =>
+      h("div", { class: "meter" },
+        h("span", {}, label),
+        h("i", { style: `--fill:${Math.min(1, fill)};--base:${Math.min(1, baseFill)}` }),
+        h("b", {}, value));
+    const available = (part: EnginePartDefinition): boolean => {
+      if (car.installed.includes(part.id)) return true;
+      try {
+        installEnginePart(base, car.installed, part.id);
+        return true;
+      } catch { return false; }
+    };
+    const group = GROUPS[this.group]!;
+    const sections = group.categories.map((category) => {
+      const parts = ENGINE_PART_CATALOG.filter((part) => part.category === category && available(part))
+        .sort((a, b) => a.referencePriceCredits - b.referencePriceCredits);
+      return h("section", { class: "slot" },
+        h("h2", {}, SLOT[category]),
+        parts.length > 0
+          ? h("div", { class: "grid cards" }, parts.map((part) => this.card(base, part, car, career.credits, now)))
+          : h("p", { class: "hint" }, this.emptySlot(base, category)));
+    });
+
     return [
-      pageTitle("Детали двигателя",
-        `Сейчас ${formatNumber(current.hp)} л.с. и ${formatNumber(current.nm)} Н·м. Снятые детали остаются у вас.`),
-      h("div", { class: "grid cards" }, ENGINE_PART_CATALOG.map((part) => this.card(part, installed, economy, current))),
+      pageTitle("Тюнинг", base.displayName),
+      h("section", { class: "panel build" },
+        h("div", { class: "stage" },
+          h("img", { src: vehicleSpriteUrl(base.id), alt: "", style: `--car:${VEHICLE_INFO[base.id]!.lengthM}` })),
+        h("div", { class: "meters" },
+          meter("Мощность", `${formatNumber(now.hp)} л.с.`, now.hp / 450, stock.hp / 450),
+          meter("Момент", `${formatNumber(now.nm)} Н·м`, now.nm / 600, stock.nm / 600),
+          meter("Лёгкость", `${formatNumber(now.kg)} кг`, (1800 - now.kg) / 700, (1800 - stock.kg) / 700),
+          meter("500 метров", `${formatNumber(now.time, 2)} с`, (26 - now.time) / 12, (26 - stock.time) / 12))),
+      h("div", { class: "tabs", role: "group", "aria-label": "Разделы тюнинга" }, GROUPS.map((item, index) =>
+        h("button", {
+          type: "button", "aria-pressed": String(index === this.group), "data-focus": `group-${index}`,
+          onclick: () => { this.group = index; this.confirmingId = null; this.refresh(); },
+        }, item.label))),
+      ...sections,
     ];
   }
 
-  private card(part: EnginePartDefinition, installed: string[], economy: { credits: number; ownedPartIds: string[] },
-    current: { hp: number; nm: number }): HTMLElement {
-    const fitted = installed.includes(part.id);
-    const owned = economy.ownedPartIds.includes(part.id);
-    const compatible = checkEnginePartCompatibility(getSelectedVehicle(), part).compatible;
+  private emptySlot(base: VehicleSpec, category: EnginePartCategory): string {
+    if (category === "intercooler" && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
+    return "Для этого двигателя деталей нет.";
+  }
+
+  private card(base: VehicleSpec, part: EnginePartDefinition, car: { owned: string[]; installed: string[] },
+    credits: number, now: Measure): HTMLElement {
+    const fitted = car.installed.includes(part.id);
+    const owned = car.owned.includes(part.id);
     const price = part.referencePriceCredits;
-    const text = TEXT[part.id] ?? { name: part.name, description: part.description };
+    const [name, description] = TEXT[part.id] ?? [part.name, part.description];
+    const next = this.measure(base, fitted
+      ? pruneIncompatibleParts(base, removeEnginePart(car.installed, part.id))
+      : installEnginePart(base, car.installed, part.id));
 
-    const effect = (diff: number, unit: string): HTMLElement => {
-      const rounded = Math.round(diff);
-      const tone = rounded > 0 ? "up" : rounded < 0 ? "down" : "same";
-      return h("span", { class: `delta ${tone}` }, `${rounded > 0 ? "+" : rounded < 0 ? "−" : "±"}${Math.abs(rounded)} ${unit}`);
+    const delta = (diff: number, unit: string, digits: number, lowerIsBetter = false): HTMLElement | false => {
+      if (Math.abs(diff) < (digits ? 0.03 : 0.5)) return false;
+      const good = lowerIsBetter ? diff < 0 : diff > 0;
+      return h("span", { class: `delta ${good ? "up" : "down"}` },
+        `${diff > 0 ? "+" : "−"}${formatNumber(Math.abs(diff), digits)} ${unit}`);
     };
-    let preview: HTMLElement | false = false;
-    if (compatible) {
-      const next = this.measure(fitted ? removeEnginePart(installed, part.id)
-        : installEnginePart(getSelectedVehicle(), installed, part.id));
-      preview = h("p", { class: "effect" }, fitted ? "Если снять: " : "Даст: ",
-        effect(next.hp - current.hp, "л.с."), effect(next.nm - current.nm, "Н·м"));
-    }
+    const deltas = [
+      delta(next.hp - now.hp, "л.с.", 0), delta(next.nm - now.nm, "Н·м", 0),
+      delta(next.kg - now.kg, "кг", 0, true), delta(next.time - now.time, "с на 500 м", 2, true),
+    ].filter((node): node is HTMLElement => node !== false);
 
+    const affordable = owned || credits >= price;
+    const label = fitted ? "Снять"
+      : owned ? "Установить"
+        : !affordable ? `Не хватает ${formatNumber(price - credits)} кр.`
+          : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} кр.`;
     const apply = (): void => {
-      if (fitted) {
-        saveInstalledPartIds(removeEnginePart(installed, part.id));
+      if (!fitted && !owned && this.confirmingId !== part.id) {
+        this.confirmingId = part.id;
       } else {
-        if (!owned && this.confirmingId !== part.id) {
-          this.confirmingId = part.id;
-          this.refresh();
-          return;
-        }
-        if (!owned && !purchaseEnginePart(part.id).success) return this.refresh();
-        saveInstalledPartIds(installEnginePart(getSelectedVehicle(), installed, part.id));
+        togglePart(base.id, part.id);
+        this.confirmingId = null;
       }
-      this.confirmingId = null;
       this.refresh();
     };
 
-    const affordable = economy.credits >= price;
-    const label = !compatible ? "Не подходит этой машине"
-      : fitted ? "Снять"
-        : owned ? "Установить"
-          : !affordable ? `Не хватает ${formatNumber(price - economy.credits)} кр.`
-            : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} кр.`;
-
     return h("article", { class: `panel part${fitted ? " fitted" : ""}` },
       h("div", { class: "part-head" },
-        h("h2", {}, text.name),
-        fitted ? h("span", { class: "tag on" }, "Установлено") : owned && h("span", { class: "tag" }, "В наличии")),
-      h("p", { class: "hint" }, `${CATEGORY[part.category]}, +${formatNumber(part.weightDeltaKg, 1)} кг`),
-      h("p", {}, text.description),
-      preview,
+        h("h3", {}, name),
+        fitted ? h("span", { class: "tag on" }, "Стоит") : owned && h("span", { class: "tag" }, "В наличии")),
+      h("p", {}, description),
+      h("p", { class: "effect" }, fitted ? "Если снять:" : "Даст:",
+        deltas.length > 0 ? deltas : h("span", { class: "delta same" }, "без изменений")),
+      !fitted && !owned && h("p", { class: "hint" }, `Цена ${formatNumber(price)} кр.`),
       button(label, apply, fitted ? "ghost" : "primary",
-        { disabled: !compatible || (!owned && !fitted && !affordable), "data-focus": part.id }));
+        { disabled: !fitted && !affordable, "data-focus": part.id }));
   }
 }
+

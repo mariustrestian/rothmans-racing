@@ -5,6 +5,7 @@ export type RaceAction =
   | "gearUp"
   | "gearDown"
   | "launchHold"
+  | "nitrous"
   | "restart"
   | "pause"
   | "telemetry";
@@ -18,6 +19,7 @@ export const DEFAULT_CONTROL_BINDINGS: ControlBindings = {
   gearUp: "KeyE",
   gearDown: "KeyQ",
   launchHold: "Space",
+  nitrous: "KeyF",
   restart: "KeyR",
   pause: "Escape",
   telemetry: "Tab",
@@ -30,6 +32,7 @@ export const RACE_ACTION_LABELS: Record<RaceAction, string> = {
   gearUp: "ПОВЫСИТЬ ПЕРЕДАЧУ",
   gearDown: "ПОНИЗИТЬ ПЕРЕДАЧУ",
   launchHold: "УДЕРЖАНИЕ СТАРТА",
+  nitrous: "ЗАКИСЬ АЗОТА",
   restart: "ПЕРЕЗАПУСК ЗАЕЗДА",
   pause: "ПАУЗА",
   telemetry: "ТЕЛЕМЕТРИЯ",
@@ -37,7 +40,7 @@ export const RACE_ACTION_LABELS: Record<RaceAction, string> = {
 
 export const RACE_ACTIONS: readonly RaceAction[] = [
   "throttle", "brake", "clutch", "gearUp", "gearDown",
-  "launchHold", "restart", "pause", "telemetry",
+  "launchHold", "nitrous", "restart", "pause", "telemetry",
 ];
 
 const STORAGE_KEY = "rothmans-racing:controls:v1";

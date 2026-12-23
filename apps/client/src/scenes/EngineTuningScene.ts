@@ -2,7 +2,7 @@ import { buildVehicleWithParts, normalizeEngineECUSettings, summarizeVehicle } f
 import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { loadEngineECUSettings, saveEngineECUSettings } from "../state/ecuStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadInstalledPartIds } from "../state/vehicleBuildStorage";
+import { loadInstalledPartIds } from "../state/career";
 import { formatNumber, h } from "../ui/dom";
 import { dynoChart } from "../ui/dynoChart";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -16,7 +16,8 @@ export class EngineTuningScene extends DomScene {
   constructor() { super("EngineTuningScene"); }
 
   private engine(): EngineSpec {
-    return buildVehicleWithParts(getSelectedVehicle(), loadInstalledPartIds()).vehicle.engine;
+    const base = getSelectedVehicle();
+    return buildVehicleWithParts(base, loadInstalledPartIds(base.id)).vehicle.engine;
   }
 
   protected build(): HTMLElement[] {
@@ -24,7 +25,8 @@ export class EngineTuningScene extends DomScene {
     let settings = loadEngineECUSettings(engine);
     const results = h("div", { class: "results" });
     const showResults = (): void => {
-      const tuned = { ...getSelectedVehicle(), ...buildVehicleWithParts(getSelectedVehicle(), loadInstalledPartIds()).vehicle };
+      const base = getSelectedVehicle();
+      const tuned = buildVehicleWithParts(base, loadInstalledPartIds(base.id)).vehicle;
       const factory = summarizeVehicle(tuned);
       tuned.engine = { ...tuned.engine, ecu: settings };
       const summary = summarizeVehicle(tuned);

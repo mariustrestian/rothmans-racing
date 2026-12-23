@@ -12,6 +12,8 @@ export interface HudValues {
   opponentProgress: number;
   /** Positive when the player leads. */
   gapM: number;
+  /** Remaining share of the bottle, or null without nitrous. */
+  nitrous: number | null;
 }
 
 export interface SlipRow { label: string; player: string; opponent: string }
@@ -22,6 +24,7 @@ export interface RaceHudOptions {
   opponentName: string;
   automatic: boolean;
   touch: boolean;
+  nitrous: boolean;
   onPress: (action: RaceAction) => void;
   onRelease: (action: RaceAction) => void;
   onPause: () => void;
@@ -37,6 +40,7 @@ export class RaceHud {
   private readonly gear = h("div", { class: "gear" }, "1");
   private readonly rpm = h("span", {}, "0");
   private readonly revBar = h("div", { class: "rev-bar" }, h("i", {}));
+  private readonly bottle = h("div", { class: "bottle" }, h("i", {}));
   private readonly timer = h("b", { class: "timer" }, "0,000");
   private readonly gap = h("span", { class: "gap" });
   private readonly playerDot = h("i", { class: "dot you" });
@@ -77,6 +81,7 @@ export class RaceHud {
       this.gear,
       h("div", { class: "cluster-main" },
         this.revBar,
+        options.nitrous && this.bottle,
         h("div", { class: "cluster-row" },
           h("p", { class: "speed" }, this.speed, " км/ч"),
           h("p", { class: "rpm" }, this.rpm, " об/мин"))));
@@ -84,7 +89,8 @@ export class RaceHud {
       options.touch && h("div", { class: "pedals left" },
         pedal("brake", "Тормоз"),
         !options.automatic && pedal("clutch", "Сцепл."),
-        pedal("launchHold", "Старт")),
+        pedal("launchHold", "Старт"),
+        options.nitrous && pedal("nitrous", "N₂O", "nos")),
       cluster,
       options.touch && h("div", { class: "pedals right" },
         !options.automatic && pedal("gearDown", "−"),
@@ -96,6 +102,7 @@ export class RaceHud {
 
   update(v: HudValues): void {
     this.speed.textContent = formatNumber(v.speedKph);
+    if (v.nitrous !== null) this.bottle.style.setProperty("--left", String(v.nitrous));
     this.rpm.textContent = formatNumber(v.rpm);
     this.gear.textContent = v.gear;
     this.timer.textContent = formatNumber(v.elapsedS, 3);

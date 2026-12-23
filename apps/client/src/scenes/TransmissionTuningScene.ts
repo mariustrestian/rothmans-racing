@@ -1,15 +1,12 @@
 import {
   applyTransmissionTuning,
-  buildVehicleWithParts,
   calculateGearSpeedTable,
   getDefaultTransmissionTuning,
   normalizeTransmissionTuning,
 } from "@rothmans/shared";
-import type { TransmissionTuningSettings, VehicleSpec } from "@rothmans/shared";
-import { loadEngineECUSettings } from "../state/ecuStorage";
-import { getSelectedVehicle } from "../state/selectedVehicle";
+import type { TransmissionTuningSettings } from "@rothmans/shared";
+import { loadBuiltVehicle } from "../state/currentBuild";
 import { loadTransmissionTuning, saveTransmissionTuning } from "../state/transmissionStorage";
-import { loadInstalledPartIds } from "../state/vehicleBuildStorage";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
 import { button, pageTitle, panel, slider } from "../ui/widgets";
@@ -22,14 +19,8 @@ export class TransmissionTuningScene extends DomScene {
 
   constructor() { super("TransmissionTuningScene"); }
 
-  private vehicle(): VehicleSpec {
-    const vehicle = buildVehicleWithParts(getSelectedVehicle(), loadInstalledPartIds()).vehicle;
-    vehicle.engine.ecu = loadEngineECUSettings(vehicle.engine);
-    return vehicle;
-  }
-
   protected build(): HTMLElement[] {
-    const vehicle = this.vehicle();
+    const vehicle = loadBuiltVehicle();
     let settings = loadTransmissionTuning(vehicle);
     const speeds = h("div", { class: "bars" });
     const showSpeeds = (): void => {
@@ -72,8 +63,6 @@ export class TransmissionTuningScene extends DomScene {
         panel("Настройка",
           slider({ id: "final", label: "Главная пара", min: 2, max: 6, step: 0.05, value: settings.finalDriveRatio,
             format: (v) => formatNumber(v, 2), onInput: (finalDriveRatio) => save({ ...settings, finalDriveRatio }) }),
-          slider({ id: "clutch", label: "Сцепление держит", min: 150, max: 800, step: 10, value: settings.clutchTorqueCapacityNm,
-            format: (v) => `${formatNumber(v)} Н·м`, onInput: (clutchTorqueCapacityNm) => save({ ...settings, clutchTorqueCapacityNm }) }),
           ...gears),
         panel("Скорость на отсечке", speeds)),
     ];

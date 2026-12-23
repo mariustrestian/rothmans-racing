@@ -239,3 +239,12 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - The body is sprung over the wheels: squat on launch, dive under braking, a jolt on gear changes. The motion is exaggerated for readability.
 - Wheels are cut from the side-view PNGs at runtime; the asset files are unchanged.
 - Not modelled: brake lock-up.
+
+## Current milestone: Career and upgrade tuning v1.0
+
+- A new career starts with one free stock car (player's choice) and 0 credits. Other cars are bought in the garage.
+- Six events unlock in order; rewards accumulate in `rothmans-racing:career:v2`. Earlier v1 saves are left in storage but not imported.
+- Upgrade slots: forced induction (turbo stages, turbo kits, Roots and centrifugal superchargers), nitrous, intake, exhaust, cams, head, injectors, intercooler, internals, flywheel, clutch, gearbox, tyres, weight.
+- Every part changes the simulation; the tuning screen previews power, torque, mass and estimated 500 m time (`estimateDragRun`).
+- Nitrous key: `F` (rebindable) or the `N₂O` touch button.
+- Part figures and prices are game-balance estimates, not manufacturer data.

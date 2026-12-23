@@ -4,17 +4,19 @@ import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { getVehicleStorageKey } from "./selectedVehicle";
 
 export function loadEngineECUSettings(engine: EngineSpec): EngineECUSettings {
+  // Launch control starts enabled so holding "Старт" keeps sensible revs.
+  const defaults = { ...engine.ecu, launchControlEnabled: true };
   try {
     const raw = window.localStorage.getItem(getVehicleStorageKey("ecu"));
-    if (!raw) return { ...engine.ecu };
+    if (!raw) return defaults;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { ...engine.ecu };
+      return defaults;
     }
     return normalizeEngineECUSettings(engine, parsed as Partial<EngineECUSettings>);
   } catch (error) {
     console.warn("[Rothmans Racing] Could not load ECU calibration:", error);
-    return { ...engine.ecu };
+    return defaults;
   }
 }
 

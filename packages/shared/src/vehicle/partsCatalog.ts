@@ -1,6 +1,9 @@
 import type {
   CamshaftSpec,
   CylinderHeadSpec,
+  EngineECUSettings,
+  NitrousSpec,
+  TireSpec,
   EngineSpec,
   FuelSystemSpec,
   InductionType,
@@ -9,13 +12,22 @@ import type {
 } from "./types.js";
 import { validateVehicleSpec } from "./validation.js";
 
+/** One slot per category: fitting a part replaces whatever occupied the slot. */
 export type EnginePartCategory =
-  | "turbocharger"
+  | "induction"
+  | "nitrous"
+  | "intake"
+  | "exhaust"
   | "fuel-system"
   | "intercooler"
   | "camshaft"
   | "cylinder-head"
-  | "bottom-end";
+  | "bottom-end"
+  | "flywheel"
+  | "clutch"
+  | "gearbox"
+  | "tyres"
+  | "weight";
 
 export interface EnginePartCompatibility {
   induction?: InductionType[];
@@ -34,6 +46,16 @@ export interface EnginePartEffects {
   camshaft?: Partial<CamshaftSpec>;
   fuelSystem?: Partial<FuelSystemSpec>;
   turbocharger?: Partial<TurbochargerSpec>;
+  /** Fits forced induction to a naturally aspirated engine. */
+  forcedInduction?: TurbochargerSpec;
+  /** ECU base map shipped with the part. */
+  ecu?: Partial<EngineECUSettings>;
+  flowMultiplier?: number;
+  inertiaMultiplier?: number;
+  nitrous?: NitrousSpec;
+  clutchCapacityMultiplier?: number;
+  shiftTimeMultiplier?: number;
+  tyres?: Pick<TireSpec, "compound" | "frictionCoefficient" | "pressureKpa">;
 }
 
 export interface EnginePartDefinition {
@@ -71,6 +93,8 @@ const TURBO_ONLY: EnginePartCompatibility = {
   minCylinders: 4,
   maxCylinders: 8,
 };
+const NA_ONLY: EnginePartCompatibility = { induction: ["naturally-aspirated"] };
+const ANY: EnginePartCompatibility = {};
 const INLINE_FOUR_OR_SIX: EnginePartCompatibility = {
   minDisplacementCc: 1_400,
   maxDisplacementCc: 4_000,
@@ -83,12 +107,12 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "turbo-gtx2867r",
     name: "GTX2867R Turbocharger",
     manufacturer: "Garrett-style performance unit",
-    category: "turbocharger",
+    category: "induction",
     description: "A larger ball-bearing turbocharger aimed at strong mid- and high-rpm airflow. It trades some response for a higher airflow ceiling.",
     technicalEffect: "1.25 bar target boost · 0.77 compressor efficiency · later spool",
     weightDeltaKg: 3.8,
     referencePriceCredits: 5_200,
-    compatibility: TURBO_ONLY,
+    compatibility: { ...TURBO_ONLY, minDisplacementCc: 1_800 },
     effects: {
       turbocharger: {
         maxBoostBar: 1.25,
@@ -175,6 +199,166 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     compatibility: INLINE_FOUR_OR_SIX,
     effects: { maximumBMEPBar: 24 },
   },
+  {
+    id: "turbo-stage-1", name: "Stage 1 Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Bigger compressor wheel for the factory turbo engine", technicalEffect: "Bigger compressor wheel for the factory turbo engine",
+    weightDeltaKg: 1.5, referencePriceCredits: 2200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
+    effects: {
+      turbocharger: { maxBoostBar: 1.6, boostStartRpm: 1400, fullBoostRpm: 2100, compressorEfficiency: 0.73 },
+      fuelSystem: { injectorFlowCcMin: 360 },
+      ecu: { boostTargetBar: 1.6, targetLambda: 1.05 },
+      maximumBMEPBar: 27,
+    },
+  },
+  {
+    id: "turbo-stage-2", name: "Stage 2 Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Hybrid turbo with a high boost ceiling", technicalEffect: "Hybrid turbo with a high boost ceiling",
+    weightDeltaKg: 3, referencePriceCredits: 5200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
+    effects: {
+      turbocharger: { maxBoostBar: 2.1, boostStartRpm: 1700, fullBoostRpm: 2600, compressorEfficiency: 0.73 },
+      fuelSystem: { injectorFlowCcMin: 460 },
+      ecu: { boostTargetBar: 2.1, targetLambda: 1.05 },
+      maximumBMEPBar: 32,
+    },
+  },
+  {
+    id: "turbo-kit-street", name: "Street Turbo Kit", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Turbo conversion with a modest spool", technicalEffect: "Turbo conversion with a modest spool",
+    weightDeltaKg: 18, referencePriceCredits: 4200, compatibility: NA_ONLY,
+    effects: {
+      forcedInduction: { maxBoostBar: 0.55, boostStartRpm: 2200, fullBoostRpm: 3600,
+        compressorEfficiency: 0.72, intercoolerEffectiveness: 0.6 },
+      fuelSystem: { injectorFlowCcMin: 360 },
+      ecu: { boostTargetBar: 0.55, targetLambda: 0.82, highLoadIgnitionAdvanceDeg: 21 },
+      maximumBMEPBar: 19,
+    },
+  },
+  {
+    id: "turbo-kit-race", name: "Race Turbo Kit", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Large turbo, late but violent boost", technicalEffect: "Large turbo, late but violent boost",
+    weightDeltaKg: 24, referencePriceCredits: 9500, compatibility: NA_ONLY,
+    effects: {
+      forcedInduction: { maxBoostBar: 1.0, boostStartRpm: 3000, fullBoostRpm: 4600,
+        compressorEfficiency: 0.75, intercoolerEffectiveness: 0.7 },
+      fuelSystem: { injectorFlowCcMin: 560 },
+      ecu: { boostTargetBar: 1.0, targetLambda: 0.8, highLoadIgnitionAdvanceDeg: 18 },
+      maximumBMEPBar: 24,
+    },
+  },
+  {
+    id: "supercharger-roots", name: "Roots Supercharger", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Instant boost from idle", technicalEffect: "Instant boost from idle",
+    weightDeltaKg: 26, referencePriceCredits: 5200, compatibility: NA_ONLY,
+    effects: {
+      forcedInduction: { maxBoostBar: 0.5, boostStartRpm: 800, fullBoostRpm: 1500,
+        compressorEfficiency: 0.62, intercoolerEffectiveness: 0.5, compressor: "roots" },
+      fuelSystem: { injectorFlowCcMin: 380 },
+      ecu: { boostTargetBar: 0.5, targetLambda: 0.82, highLoadIgnitionAdvanceDeg: 21 },
+      maximumBMEPBar: 19,
+    },
+  },
+  {
+    id: "supercharger-centrifugal", name: "Centrifugal Supercharger", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Boost climbs with engine speed", technicalEffect: "Boost climbs with engine speed",
+    weightDeltaKg: 16, referencePriceCredits: 6500, compatibility: NA_ONLY,
+    effects: {
+      forcedInduction: { maxBoostBar: 0.85, boostStartRpm: 800, fullBoostRpm: 6000,
+        compressorEfficiency: 0.74, intercoolerEffectiveness: 0.65, compressor: "centrifugal" },
+      fuelSystem: { injectorFlowCcMin: 480 },
+      ecu: { boostTargetBar: 0.85, targetLambda: 0.8, highLoadIgnitionAdvanceDeg: 19 },
+      maximumBMEPBar: 21,
+    },
+  },
+  {
+    id: "nitrous-shot-50", name: "Nitrous 50", manufacturer: "Rothmans Parts Lab", category: "nitrous",
+    description: "35 kW shot, 5 seconds", technicalEffect: "35 kW shot, 5 seconds",
+    weightDeltaKg: 9, referencePriceCredits: 1500, compatibility: ANY,
+    effects: { nitrous: { powerKw: 35, durationS: 5 } },
+  },
+  {
+    id: "nitrous-shot-100", name: "Nitrous 100", manufacturer: "Rothmans Parts Lab", category: "nitrous",
+    description: "60 kW shot, 7 seconds", technicalEffect: "60 kW shot, 7 seconds",
+    weightDeltaKg: 13, referencePriceCredits: 3400, compatibility: ANY,
+    effects: { nitrous: { powerKw: 60, durationS: 7 } },
+  },
+  {
+    id: "nitrous-shot-150", name: "Nitrous 150", manufacturer: "Rothmans Parts Lab", category: "nitrous",
+    description: "90 kW shot, 9 seconds", technicalEffect: "90 kW shot, 9 seconds",
+    weightDeltaKg: 17, referencePriceCredits: 6500, compatibility: ANY,
+    effects: { nitrous: { powerKw: 90, durationS: 9 } },
+  },
+  {
+    id: "cold-air-intake", name: "Cold Air Intake", manufacturer: "Rothmans Parts Lab", category: "intake",
+    description: "Cooler, freer intake", technicalEffect: "Cooler, freer intake",
+    weightDeltaKg: -1, referencePriceCredits: 500, compatibility: ANY,
+    effects: { peakVolumetricEfficiencyMultiplier: 1.035 },
+  },
+  {
+    id: "sport-exhaust", name: "Sport Exhaust", manufacturer: "Rothmans Parts Lab", category: "exhaust",
+    description: "Less back pressure", technicalEffect: "Less back pressure",
+    weightDeltaKg: -6, referencePriceCredits: 900, compatibility: ANY,
+    effects: { peakVolumetricEfficiencyMultiplier: 1.03, flowMultiplier: 1.05 },
+  },
+  {
+    id: "forged-race-internals", name: "Race Internals", manufacturer: "Rothmans Parts Lab", category: "bottom-end",
+    description: "Survives extreme boost", technicalEffect: "Survives extreme boost",
+    weightDeltaKg: 0.5, referencePriceCredits: 5200, compatibility: INLINE_FOUR_OR_SIX,
+    effects: { maximumBMEPBar: 34 },
+  },
+  {
+    id: "light-flywheel", name: "Light Flywheel", manufacturer: "Rothmans Parts Lab", category: "flywheel",
+    description: "Engine revs faster", technicalEffect: "Engine revs faster",
+    weightDeltaKg: -4, referencePriceCredits: 700, compatibility: ANY,
+    effects: { inertiaMultiplier: 0.7 },
+  },
+  {
+    id: "clutch-sport", name: "Sport Clutch", manufacturer: "Rothmans Parts Lab", category: "clutch",
+    description: "Holds 50 percent more torque", technicalEffect: "Holds 50 percent more torque",
+    weightDeltaKg: 0.5, referencePriceCredits: 700, compatibility: ANY,
+    effects: { clutchCapacityMultiplier: 1.5 },
+  },
+  {
+    id: "clutch-race", name: "Twin Plate Clutch", manufacturer: "Rothmans Parts Lab", category: "clutch",
+    description: "Holds extreme torque", technicalEffect: "Holds extreme torque",
+    weightDeltaKg: 1.5, referencePriceCredits: 1800, compatibility: ANY,
+    effects: { clutchCapacityMultiplier: 2.4 },
+  },
+  {
+    id: "short-shifter", name: "Sport Gearbox", manufacturer: "Rothmans Parts Lab", category: "gearbox",
+    description: "Faster gear changes", technicalEffect: "Faster gear changes",
+    weightDeltaKg: 0, referencePriceCredits: 900, compatibility: ANY,
+    effects: { shiftTimeMultiplier: 0.7 },
+  },
+  {
+    id: "sequential-gearbox", name: "Sequential Gearbox", manufacturer: "Rothmans Parts Lab", category: "gearbox",
+    description: "Near-instant gear changes", technicalEffect: "Near-instant gear changes",
+    weightDeltaKg: -8, referencePriceCredits: 3800, compatibility: ANY,
+    effects: { shiftTimeMultiplier: 0.35 },
+  },
+  {
+    id: "tyres-sport", name: "Semi Slick Tyres", manufacturer: "Rothmans Parts Lab", category: "tyres",
+    description: "More grip", technicalEffect: "More grip",
+    weightDeltaKg: 0, referencePriceCredits: 800, compatibility: ANY,
+    effects: { tyres: { compound: "semi-slick", frictionCoefficient: 1.02, pressureKpa: 195 } },
+  },
+  {
+    id: "tyres-drag", name: "Drag Radials", manufacturer: "Rothmans Parts Lab", category: "tyres",
+    description: "Maximum launch grip", technicalEffect: "Maximum launch grip",
+    weightDeltaKg: 2, referencePriceCredits: 2400, compatibility: ANY,
+    effects: { tyres: { compound: "drag-radial", frictionCoefficient: 1.18, pressureKpa: 165 } },
+  },
+  {
+    id: "weight-stage-1", name: "Weight Reduction 1", manufacturer: "Rothmans Parts Lab", category: "weight",
+    description: "Interior strip-out", technicalEffect: "Interior strip-out",
+    weightDeltaKg: -55, referencePriceCredits: 900, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "weight-stage-2", name: "Weight Reduction 2", manufacturer: "Rothmans Parts Lab", category: "weight",
+    description: "Composite panels and bucket seats", technicalEffect: "Composite panels and bucket seats",
+    weightDeltaKg: -130, referencePriceCredits: 2800, compatibility: ANY,
+    effects: {},
+  },
 ] as const;
 
 const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));
@@ -215,14 +399,13 @@ export function installEnginePart(
 ): string[] {
   const part = getEnginePart(partId);
   if (!part) throw new Error(`Unknown engine part: ${partId}`);
-  const compatibility = checkEnginePartCompatibility(baseVehicle, part);
+  // Each category is a single replacement slot: fitting a new turbo replaces the old turbo.
+  const others = installedPartIds.filter((installedId) => getEnginePart(installedId)?.category !== part.category);
+  const target = part.category === "induction" ? baseVehicle : buildVehicleWithParts(baseVehicle, others).vehicle;
+  const compatibility = checkEnginePartCompatibility(target, part);
   if (!compatibility.compatible) throw new Error(compatibility.reason ?? "Part is not compatible.");
 
-  // Each category is a single replacement slot: fitting a new turbo replaces the old turbo.
-  return [
-    ...installedPartIds.filter((installedId) => getEnginePart(installedId)?.category !== part.category),
-    part.id,
-  ];
+  return pruneIncompatibleParts(baseVehicle, [...others, part.id]);
 }
 
 export function removeEnginePart(
@@ -256,51 +439,79 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   if (effects.peakVolumetricEfficiencyRpm !== undefined) {
     engine.peakVolumetricEfficiencyRpm = effects.peakVolumetricEfficiencyRpm;
   }
+  if (effects.forcedInduction) {
+    engine.induction = "turbocharged";
+    engine.turbocharger = { ...effects.forcedInduction };
+  }
+  if (effects.ecu) Object.assign(engine.ecu, effects.ecu);
   if (effects.cylinderHead) Object.assign(engine.cylinderHead, effects.cylinderHead);
   if (effects.camshaft) Object.assign(engine.camshaft, effects.camshaft);
   if (effects.fuelSystem) Object.assign(engine.fuelSystem, effects.fuelSystem);
+  if (effects.flowMultiplier !== undefined) engine.cylinderHead.maxFlowCfmPerCylinder *= effects.flowMultiplier;
+  if (effects.inertiaMultiplier !== undefined) {
+    engine.rotationalInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * effects.inertiaMultiplier;
+  }
   if (effects.turbocharger) {
     if (!engine.turbocharger) throw new Error("This part requires an existing turbocharger system.");
     Object.assign(engine.turbocharger, effects.turbocharger);
   }
 }
 
+/** Parts are applied in slot order, so the result does not depend on purchase order. */
+const APPLY_ORDER: readonly EnginePartCategory[] = [
+  "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "intercooler",
+  "bottom-end", "flywheel", "clutch", "gearbox", "tyres", "weight", "nitrous",
+];
+
 export function buildVehicleWithParts(
   baseVehicle: VehicleSpec,
   installedPartIds: readonly string[],
 ): VehicleBuildResult {
-  const engine = cloneEngine(baseVehicle.engine);
+  const vehicle: VehicleSpec = {
+    ...baseVehicle,
+    chassis: { ...baseVehicle.chassis },
+    engine: cloneEngine(baseVehicle.engine),
+    transmission: { ...baseVehicle.transmission, gearRatios: [...baseVehicle.transmission.gearRatios] },
+    frontTires: { ...baseVehicle.frontTires },
+    rearTires: { ...baseVehicle.rearTires },
+  };
+  const installedParts = installedPartIds.map((partId) => {
+    const part = getEnginePart(partId);
+    if (!part) throw new Error(`Unknown installed engine part: ${partId}`);
+    return part;
+  }).sort((a, b) => APPLY_ORDER.indexOf(a.category) - APPLY_ORDER.indexOf(b.category));
+
   const seenCategories = new Set<EnginePartCategory>();
-  const installedParts: EnginePartDefinition[] = [];
   let addedMassKg = 0;
   let referencePartsValueCredits = 0;
 
-  for (const partId of installedPartIds) {
-    const part = getEnginePart(partId);
-    if (!part) throw new Error(`Unknown installed engine part: ${partId}`);
-    const compatibility = checkEnginePartCompatibility(baseVehicle, part);
+  for (const part of installedParts) {
+    // Induction kits are judged against the factory engine; everything else
+    // against the engine as built, so an intercooler fits a supercharged car.
+    const compatibility = checkEnginePartCompatibility(part.category === "induction" ? baseVehicle : vehicle, part);
     if (!compatibility.compatible) throw new Error(compatibility.reason ?? `${part.name} is incompatible.`);
     if (seenCategories.has(part.category)) {
       throw new Error(`Only one installed part is allowed in the ${part.category} category.`);
     }
     seenCategories.add(part.category);
-    applyPartEffects(engine, part.effects);
-    installedParts.push(part);
+
+    const { effects } = part;
+    applyPartEffects(vehicle.engine, effects);
+    if (effects.nitrous) vehicle.nitrous = { ...effects.nitrous };
+    if (effects.clutchCapacityMultiplier !== undefined) {
+      vehicle.transmission.clutchTorqueCapacityNm *= effects.clutchCapacityMultiplier;
+    }
+    if (effects.shiftTimeMultiplier !== undefined) {
+      vehicle.transmission.shiftTimeMultiplier = effects.shiftTimeMultiplier;
+    }
+    if (effects.tyres) {
+      Object.assign(vehicle.frontTires, effects.tyres);
+      Object.assign(vehicle.rearTires, effects.tyres);
+    }
     addedMassKg += part.weightDeltaKg;
     referencePartsValueCredits += part.referencePriceCredits;
   }
-
-  const vehicle: VehicleSpec = {
-    ...baseVehicle,
-    chassis: {
-      ...baseVehicle.chassis,
-      curbMassKg: baseVehicle.chassis.curbMassKg + addedMassKg,
-    },
-    engine,
-    transmission: { ...baseVehicle.transmission, gearRatios: [...baseVehicle.transmission.gearRatios] },
-    frontTires: { ...baseVehicle.frontTires },
-    rearTires: { ...baseVehicle.rearTires },
-  };
+  vehicle.chassis.curbMassKg += addedMassKg;
   validateVehicleSpec(vehicle);
 
   return {
@@ -310,4 +521,18 @@ export function buildVehicleWithParts(
     addedMassKg,
     referencePartsValueCredits,
   };
+}
+
+/** Parts that only make sense with forced induction are dropped when it is removed. */
+export function pruneIncompatibleParts(
+  baseVehicle: VehicleSpec,
+  installedPartIds: readonly string[],
+): string[] {
+  const induction = installedPartIds.filter((id) => getEnginePart(id)?.category === "induction");
+  const engine = buildVehicleWithParts(baseVehicle, induction).vehicle;
+  return installedPartIds.filter((id) => {
+    const part = getEnginePart(id);
+    return part !== undefined
+      && checkEnginePartCompatibility(part.category === "induction" ? baseVehicle : engine, part).compatible;
+  });
 }

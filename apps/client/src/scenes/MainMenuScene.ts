@@ -1,11 +1,12 @@
 import type { Room } from "@colyseus/sdk";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { loadCareerEconomy } from "../state/careerEconomyStorage";
+import { loadCareer } from "../state/career";
+import { CAREER_EVENTS, buildOpponent, isUnlocked, type CareerEvent } from "../state/events";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
-import { button, panel, stat } from "../ui/widgets";
+import { button, pageTitle, panel, stat } from "../ui/widgets";
 
 type LobbyStateView = { players: Map<string, { displayName: string }>; maxPlayers: number };
 
@@ -13,6 +14,7 @@ const SERVER_URL = import.meta.env.VITE_GAME_SERVER_URL || "http://localhost:256
 
 export class MainMenuScene extends DomScene {
   protected readonly navKey: NavKey = "home";
+  private confirmingReset = false;
   private room: Room | null = null;
   private connecting = false;
   private lobbyStatus = "Локальный сервер не подключён. Комнаты пока только показывают участников.";
@@ -22,6 +24,7 @@ export class MainMenuScene extends DomScene {
   }
 
   override create(): void {
+    this.confirmingReset = false;
     super.create();
     this.onMenuReady();
   }
@@ -35,29 +38,54 @@ export class MainMenuScene extends DomScene {
   protected build(): HTMLElement[] {
     const vehicle = getSelectedVehicle();
     const info = VEHICLE_INFO[vehicle.id]!;
-    const career = loadCareerEconomy();
+    const career = loadCareer()!;
     return [
-      h("section", { class: "hero" },
-        h("div", { class: "hero-copy" },
-          h("h1", {}, "Собери, настрой и выйди на старт"),
-          h("p", {}, `Сейчас в боксе ${vehicle.displayName}.`),
-          h("div", { class: "actions" },
-            button("Заезд на 500 м", () => this.go("RacingScene", { distanceM: 500 }), "primary"),
-            button("Заезд на 1000 м", () => this.go("RacingScene", { distanceM: 1000 }), "primary"),
-            button("Открыть гараж", () => this.go("GarageScene"), "ghost"))),
+      pageTitle("Карьера", "Победа открывает следующий заезд. Пройденные можно повторять ради денег."),
+      h("section", { class: "panel current-car" },
         h("div", { class: "stage" },
-          h("img", { src: vehicleSpriteUrl(vehicle.id), alt: info.short, style: `--car:${info.lengthM}` }))),
+          h("img", { src: vehicleSpriteUrl(vehicle.id), alt: "", style: `--car:${info.lengthM}` })),
+        h("div", {},
+          h("h2", {}, vehicle.displayName),
+          h("p", { class: "hint" }, "На этой машине вы выйдете на старт.")),
+        h("div", { class: "actions" },
+          button("Тюнинг", () => this.go("PartsCatalogScene"), "primary"),
+          button("Сменить машину", () => this.go("GarageScene"), "ghost"))),
+      h("ol", { class: "events" }, CAREER_EVENTS.map((event) => this.eventRow(event, vehicle.id, career.wonEventIds))),
       h("div", { class: "grid two" },
-        panel("Карьера", h("dl", { class: "stats" },
+        panel("Статистика", h("dl", { class: "stats" },
           stat("Заездов", formatNumber(career.completedRaces)),
           stat("Побед", formatNumber(career.wins)),
           stat("Поражений", formatNumber(career.losses)),
-          stat("Ничьих", formatNumber(career.draws)))),
+          stat("Ничьих", formatNumber(career.draws))),
+          h("div", { class: "actions reset" }, button(
+            this.confirmingReset ? "Да, стереть карьеру и начать заново" : "Начать карьеру заново",
+            () => {
+              if (this.confirmingReset) return this.go("StarterScene");
+              this.confirmingReset = true;
+              this.refresh();
+            }, "ghost", { "data-focus": "reset" }))),
         panel("Сетевая комната",
           h("p", { class: "hint", role: "status" }, this.lobbyStatus),
           button(this.room ? "Подключено" : this.connecting ? "Подключение…" : "Подключиться к комнате",
             () => void this.connect(), "ghost", { disabled: Boolean(this.room) || this.connecting }))),
     ];
+  }
+
+  private eventRow(event: CareerEvent, playerId: string, won: string[]): HTMLElement {
+    const open = isUnlocked(event, won);
+    const rival = buildOpponent(event, playerId);
+    const tuned = event.parts.length > 0;
+    return h("li", { class: `event${open ? "" : " locked"}` },
+      h("div", {},
+        h("h2", {}, event.title),
+        h("p", { class: "hint" }, open
+          ? `${formatNumber(event.distanceM)} м против ${VEHICLE_INFO[rival.id]!.short}${tuned ? " с тюнингом" : " в стоке"}`
+          : "Откроется после победы в предыдущем заезде")),
+      h("p", { class: "reward" }, `Победа ${formatNumber(event.win)} кр.`,
+        h("small", {}, `участие ${formatNumber(event.loss)} кр.`)),
+      won.includes(event.id) && h("span", { class: "tag on" }, "Пройден"),
+      button(open ? "На старт" : "Закрыт", () => this.go("RacingScene", { eventId: event.id }),
+        open && !won.includes(event.id) ? "primary" : "ghost", { disabled: !open }));
   }
 
   private setStatus(message: string): void {
