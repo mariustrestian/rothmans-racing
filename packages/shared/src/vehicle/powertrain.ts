@@ -5,8 +5,8 @@
  *
  * Known limitations (engineering estimates, not measured data):
  * - engine, wheel and converter parameters are not calibrated against telemetry;
- * - wheel angular speed is not simulated, so wheelspin only clips tyre force
- *   (engine RPM does not flare while the tyres spin);
+ * - wheelspin is one lumped slip speed for the driven axle with a constant
+ *   kinetic grip factor, not a tyre slip-ratio curve; brake lock-up is not modelled;
  * - gearbox shaft inertia, differential behaviour and turbo shaft lag are ignored.
  */
 import { calculateEngineFrictionTorqueNm, calculateEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
@@ -30,6 +30,9 @@ const WHEEL_INERTIA_KG_M2 = 0.9;
 const CLUTCH_HEAT_CAPACITY_J_K = 4_000;
 const CLUTCH_COOLING_PER_S = 0.02;
 const CLUTCH_FADE_START_C = 250;
+/** Sliding rubber grips a little less than rubber at the limit. */
+const KINETIC_GRIP_FACTOR = 0.93;
+const MAX_WHEEL_SLIP_MPS = 30;
 const MANUAL_SHIFT_S = 0.15;
 const AUTOMATIC_SHIFT_S = 0.25;
 const CONVERTER_COUPLING_SPEED_RATIO = 0.85;
@@ -63,6 +66,8 @@ export interface PowertrainState {
   accelerationG: number;
   wheelSpinRisk: number;
   clutchEngagement: number;
+  /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
+  wheelSlipMps: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -81,6 +86,7 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
     accelerationG: 0,
     wheelSpinRisk: 0,
     clutchEngagement: 0,
+    wheelSlipMps: 0,
   };
 }
 
@@ -164,7 +170,8 @@ function substep(
   const efficiency = transmission.drivetrainEfficiency * (0.75 + 0.25 * transmission.transmissionHealth);
   const inertia = engine.rotationalInertiaKgM2 ?? DEFAULT_ENGINE_INERTIA_KG_M2;
   const speed = state.dynamics.speedMps;
-  const clutchSpeed = speed / radius * ratio;
+  const slipSpeed = state.wheelSlipMps;
+  const clutchSpeed = (speed + slipSpeed) / radius * ratio;
   const engineSpeed = state.engineRpm * RPM_TO_RAD_S;
   const lockableSpeed = idleRpm * 0.9 * RPM_TO_RAD_S;
 
@@ -206,6 +213,28 @@ function substep(
   let slipPowerW = 0;
   let locked = false;
 
+  // Brakes hold the driven wheels too while the car is standing on them.
+  const wheelsHeld = controls.brake > 0.5 && speed < 0.5;
+  const drivenWheelMass = (vehicle.drivetrain === "awd" ? 4 : 2) * WHEEL_INERTIA_KG_M2 / radius ** 2;
+  let nextSlip = 0;
+  /**
+   * Applies a requested tyre force. Beyond the grip limit the tyres spin: the car
+   * only receives kinetic grip and the surplus speeds up the wheels.
+   */
+  const drive = (requestedN: number, rotatingMass: number): { forces: VehicleDynamicsResult; spinning: boolean } => {
+    const gripped = balance(requestedN);
+    if (wheelsHeld || (slipSpeed <= 0 && !(requestedN > gripped.drivenAxleGripLimitN + 1))) {
+      return { forces: gripped, spinning: false };
+    }
+    const kineticN = KINETIC_GRIP_FACTOR * gripped.drivenAxleGripLimitN;
+    const sliding = balance(kineticN);
+    const wheelAcceleration = (requestedN - kineticN) / rotatingMass;
+    const slip = slipSpeed + (wheelAcceleration - accelerationOf(sliding)) * dt;
+    if (slip <= 0) return { forces: gripped, spinning: false };
+    nextSlip = Math.min(MAX_WHEEL_SLIP_MPS, slip);
+    return { forces: sliding, spinning: true };
+  };
+
   if (converter && !shifting && !lockup) {
     const stallSpeed = 2_000 * RPM_TO_RAD_S;
     const capacityFactor = converter.pumpTorqueAt2000RpmNm / stallSpeed ** 2;
@@ -215,7 +244,7 @@ function substep(
     const multiplication = pumpTorque > 0 && speedRatio < CONVERTER_COUPLING_SPEED_RATIO
       ? converter.stallTorqueRatio - (converter.stallTorqueRatio - 1) * speedRatio / CONVERTER_COUPLING_SPEED_RATIO
       : 1;
-    forces = balance(forceFromTorque(pumpTorque * multiplication));
+    forces = drive(forceFromTorque(pumpTorque * multiplication), drivenWheelMass).forces;
     nextEngineSpeed += (engineTorque - pumpTorque) / inertia * dt;
   } else {
     // Solve the rigidly coupled case: the engine inertia is geared up to the road.
@@ -228,21 +257,32 @@ function substep(
       const clutchTorque = engineTorque - inertia * lockedAcceleration * ratio / radius;
       return { clutchTorque, forces: balance(forceFromTorque(clutchTorque)) };
     };
-    const coupled = capacity > 0 && state.clutchLocked && clutchSpeed >= lockableSpeed
+    const coupled = slipSpeed <= 0 && capacity > 0 && state.clutchLocked && clutchSpeed >= lockableSpeed
       ? solveLocked()
       : null;
 
-    if (coupled && Math.abs(coupled.clutchTorque) <= capacity) {
+    // Spinning wheels with the clutch home: engine and wheels turn as one mass.
+    const engineMass = inertia * ratio ** 2 / radius ** 2;
+    const spun = state.clutchLocked && capacity > 0 && (slipSpeed > 0 || coupled?.forces.tractionLimited)
+      && Math.abs(engineTorque) <= capacity && clutchSpeed >= lockableSpeed
+      ? drive(forceFromTorque(engineTorque), drivenWheelMass + engineMass)
+      : null;
+
+    if (spun?.spinning) {
+      locked = true;
+      forces = spun.forces;
+      nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
+    } else if (coupled && Math.abs(coupled.clutchTorque) <= capacity) {
       locked = true;
       forces = coupled.forces;
       nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt) / radius * ratio;
     } else {
       const slip = engineSpeed - clutchSpeed;
       const clutchTorque = capacity * (slip >= 0 ? 1 : -1);
-      forces = balance(forceFromTorque(clutchTorque));
+      forces = drive(forceFromTorque(clutchTorque), drivenWheelMass).forces;
       nextEngineSpeed += (engineTorque - clutchTorque) / inertia * dt;
       slipPowerW = Math.abs(clutchTorque * slip);
-      const nextClutchSpeed = Math.max(0, speed + accelerationOf(forces) * dt) / radius * ratio;
+      const nextClutchSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
       if (capacity > 0 && nextClutchSpeed >= lockableSpeed
         && (nextEngineSpeed - nextClutchSpeed) * slip <= 0) {
         locked = true;
@@ -256,11 +296,12 @@ function substep(
   const clutchTemperatureC = state.dynamics.clutchTemperatureC
     + (slipPowerW / CLUTCH_HEAT_CAPACITY_J_K
       - (state.dynamics.clutchTemperatureC - environment.ambientTemperatureC) * CLUTCH_COOLING_PER_S) * dt;
+  const spinRisk = Math.max(forces.wheelSpinRisk, clamp(nextSlip / 6, 0, 1));
   const tyres = advanceTireTemperatures(
     vehicle,
     state.dynamics,
     Math.max(0, engineTorque) * engineSpeed / 1_000,
-    forces.wheelSpinRisk,
+    spinRisk,
     environment.ambientTemperatureC,
     dt,
   );
@@ -278,6 +319,7 @@ function substep(
   state.engineTorqueNm = engineTorque;
   state.wheelForceN = forces.appliedDriveForceN;
   state.accelerationG = (nextSpeed - speed) / dt / 9.80665;
-  state.wheelSpinRisk = forces.wheelSpinRisk;
+  state.wheelSpinRisk = spinRisk;
+  state.wheelSlipMps = nextSlip;
   state.clutchEngagement = pedal;
 }

@@ -231,3 +231,11 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - ECU and gearbox use sliders with live charts and can be reset to factory values.
 - Race screen: progress strip, tachometer with shift zone, start lights, timing slip, side view that follows the player, touch pedals.
 - The developer-only sprite preview screen was removed; the vehicle PNG assets are unchanged.
+
+## Current milestone: Wheels, wheelspin and body motion v0.9
+
+- The powertrain simulates a slip speed for the driven axle: the engine revs up while the tyres spin and the car gets reduced kinetic grip. Times change slightly compared with v0.7.
+- Wheels rotate (with a blurred rim at speed), spinning tyres leave smoke and rubber marks.
+- The body is sprung over the wheels: squat on launch, dive under braking, a jolt on gear changes. The motion is exaggerated for readability.
+- Wheels are cut from the side-view PNGs at runtime; the asset files are unchanged.
+- Not modelled: brake lock-up.

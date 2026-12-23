@@ -11,10 +11,12 @@ import {
 } from "@rothmans/shared";
 import type { PowertrainControls, PowertrainState, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
-import { addVehicleSprite, preloadVehicleSprites } from "../assets/vehicleSprites";
+import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { loadCareerEconomy, recordRaceResult, type RaceOutcome } from "../state/careerEconomyStorage";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { loadCurrentVehicle } from "../state/currentBuild";
+import { CarVisual } from "../race/carVisual";
+import { TyreEffects } from "../race/tyreEffects";
 import { formatNumber } from "../ui/dom";
 import { RaceHud, type SlipRow } from "../ui/raceHud";
 
@@ -25,6 +27,7 @@ interface SimCar {
   powertrain: PowertrainState;
   upshiftRpm: number;
   finished: boolean;
+  wasShifting: boolean;
   finishTimeSeconds: number | null;
   /** Timing-slip splits, filled as the car passes them. */
   reactionS: number | null;
@@ -53,6 +56,7 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
     powertrain: createPowertrainState(vehicle, AMBIENT_TEMPERATURE_C),
     upshiftRpm: recommendedUpshiftRpm(vehicle),
     finished: false,
+    wasShifting: false,
     finishTimeSeconds: null,
     reactionS: null,
     sixtyFootS: null,
@@ -95,8 +99,9 @@ export class RacingScene extends Phaser.Scene {
   private notice = "";
   private hud!: RaceHud;
   private world!: Phaser.GameObjects.Graphics;
-  private playerSprite!: Phaser.GameObjects.Image;
-  private opponentSprite!: Phaser.GameObjects.Image;
+  private playerCar!: CarVisual;
+  private opponentCar!: CarVisual;
+  private effects!: TyreEffects;
   private markers: Phaser.GameObjects.Text[] = [];
 
   constructor() {
@@ -125,10 +130,9 @@ export class RacingScene extends Phaser.Scene {
     this.releaseAll();
 
     this.world = this.add.graphics();
-    this.playerSprite = addVehicleSprite(this, this.player.vehicle.id, 0, 0, 100, 100)!;
-    this.opponentSprite = addVehicleSprite(this, this.opponent.vehicle.id, 0, 0, 100, 100)!;
-    this.playerSprite.setOrigin(0.5, 1).setDepth(3);
-    this.opponentSprite.setOrigin(0.5, 1).setDepth(2);
+    this.opponentCar = new CarVisual(this, this.opponent.vehicle.id, 2, this.opponent.vehicle.drivetrain);
+    this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
+    this.effects = new TyreEffects(this);
     this.markers = Array.from({ length: this.targetDistanceM / MARKER_STEP_M + 1 }, (_, i) =>
       this.add.text(0, 0, i === 0 ? "Старт" : i * MARKER_STEP_M === this.targetDistanceM ? "Финиш" : `${i * MARKER_STEP_M} м`, {
         fontFamily: "system-ui, Arial, sans-serif", fontSize: "14px", fontStyle: "bold",
@@ -157,7 +161,7 @@ export class RacingScene extends Phaser.Scene {
       window.removeEventListener("blur", this.releaseAll);
       this.hud.root.remove();
     });
-    this.render();
+    this.render(0);
   }
 
   override update(_time: number, deltaMs: number): void {
@@ -168,8 +172,14 @@ export class RacingScene extends Phaser.Scene {
       return;
     }
     if (this.consumeAction("telemetry")) this.toggleTelemetry();
-    if (!this.paused && dt > 0 && this.phase !== "finished") this.simulate(dt);
-    this.render();
+    // Cars keep rolling behind the timing slip; only pause freezes the picture.
+    const step = this.paused ? 0 : dt;
+    if (step > 0 && this.phase !== "finished") this.simulate(step);
+    else if (step > 0) {
+      this.advanceCar(this.player, { throttle: 0, brake: 0.3, clutchEngagement: 0 }, step);
+      this.advanceCar(this.opponent, { throttle: 0, brake: 0.3, clutchEngagement: 0 }, step);
+    }
+    this.render(step);
     this.pressedCodes.clear();
     this.touchPressed.clear();
   }
@@ -329,7 +339,7 @@ export class RacingScene extends Phaser.Scene {
       : "Выжмите сцепление и дайте газ";
   }
 
-  private render(): void {
+  private render(dt: number): void {
     const { powertrain } = this.player;
     const distance = powertrain.dynamics.distanceM;
     const opponentDistance = this.opponent.powertrain.dynamics.distanceM;
@@ -349,7 +359,7 @@ export class RacingScene extends Phaser.Scene {
     this.hud.setLights(this.phase === "countdown" ? (this.countdownSeconds > 2.1 ? 0 : this.countdownSeconds > 1 ? 1 : 2)
       : this.raceElapsedSeconds < 1.5 ? 3 : 0);
     this.hud.setTelemetry(this.telemetryVisible ? this.telemetryLines() : null);
-    this.drawWorld(distance, opponentDistance);
+    this.drawWorld(dt, distance, opponentDistance);
   }
 
   private telemetryLines(): string[] {
@@ -362,13 +372,13 @@ export class RacingScene extends Phaser.Scene {
       `Наддув        ${formatNumber(boost, 2)} бар`,
       `Тяга          ${formatNumber(powertrain.wheelForceN)} Н`,
       `Сцепление     ${formatNumber(powertrain.clutchEngagement * 100)} %, ${formatNumber(d.clutchTemperatureC)} °C`,
-      `Пробуксовка   ${formatNumber(powertrain.wheelSpinRisk * 100)} %`,
+      `Пробуксовка   ${formatNumber(powertrain.wheelSlipMps * 3.6)} км/ч`,
       `Шины          ${formatNumber(d.frontTireTemperatureC)} / ${formatNumber(d.rearTireTemperatureC)} °C`,
     ];
   }
 
   /** Side view that follows the player's car; the strip scrolls underneath. */
-  private drawWorld(distance: number, opponentDistance: number): void {
+  private drawWorld(dt: number, distance: number, opponentDistance: number): void {
     const { width, height } = this.scale;
     const topEdge = this.hud.top.offsetHeight + 8;
     const bottomEdge = height - this.hud.bottom.offsetHeight - 12;
@@ -408,19 +418,40 @@ export class RacingScene extends Phaser.Scene {
       marker.setPosition(x, roadTop - 50).setVisible(height > 520 && x > -60 && x < width + 60);
     });
 
+    this.effects.drawMarks(g, screenX, width);
+
     // Opponent in the far lane; pinned to the edge (and faded) when out of view.
-    const place = (sprite: Phaser.GameObjects.Image, car: SimCar, x: number, wheelsY: number): void => {
-      const size = VEHICLE_INFO[car.vehicle.id]!.lengthM * pxPerM;
-      sprite.setScale(size / sprite.width).setPosition(x, wheelsY);
-      // Squat under acceleration.
-      sprite.setAngle(-Phaser.Math.Clamp(car.powertrain.accelerationG, -0.6, 0.6) * 1.6);
-      g.fillStyle(0x000000, 0.4).fillEllipse(x, wheelsY - 2, size * 0.9, 10);
-    };
     const rivalX = screenX(opponentDistance);
     const margin = VEHICLE_INFO[this.opponent.vehicle.id]!.lengthM * pxPerM * 0.3;
-    place(this.opponentSprite, this.opponent, Phaser.Math.Clamp(rivalX, margin, width - margin), roadTop + laneHeight * 0.72);
-    this.opponentSprite.setAlpha(rivalX < 0 || rivalX > width ? 0.35 : 1);
-    place(this.playerSprite, this.player, originX, roadTop + laneHeight * 1.8);
+    const offScreen = rivalX < 0 || rivalX > width;
+    this.drawCar(dt, this.opponentCar, this.opponent, Phaser.Math.Clamp(rivalX, margin, width - margin),
+      roadTop + laneHeight * 0.72, pxPerM, offScreen ? 0.35 : 1);
+    this.drawCar(dt, this.playerCar, this.player, originX, roadTop + laneHeight * 1.8, pxPerM, 1);
+    this.effects.update(dt, screenX, pxPerM);
+  }
+
+  private drawCar(dt: number, visual: CarVisual, car: SimCar, x: number, groundY: number,
+    pxPerM: number, alpha: number): void {
+    const { powertrain, vehicle } = car;
+    const { speedMps, distanceM } = powertrain.dynamics;
+    const lengthM = VEHICLE_INFO[vehicle.id]!.lengthM;
+    const slip = powertrain.wheelSlipMps;
+    // A gear has just engaged or disengaged: give the body a jolt.
+    const shifting = powertrain.shiftRemainingS > 0;
+    if (shifting !== car.wasShifting) visual.kick(shifting ? 0.5 : -0.35);
+    car.wasShifting = shifting;
+    visual.update(dt, {
+      x, groundY, width: lengthM * pxPerM, lengthM, alpha, speedMps,
+      drivenSpeedMps: speedMps + slip,
+      accelerationG: powertrain.accelerationG,
+    });
+    if (dt <= 0 || alpha < 1) return;
+    for (const wheel of visual.drivenWheels()) {
+      const contact = visual.contact(wheel);
+      const metres = distanceM + (contact.x - x) / pxPerM;
+      this.effects.emit(`${vehicle.id}:${wheel}`, dt, metres, metres - speedMps * dt, contact.y,
+        slip, speedMps, car === this.player ? 4.5 : 2.5);
+    }
   }
 
   private isActionDown(action: RaceAction): boolean {
