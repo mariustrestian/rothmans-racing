@@ -285,8 +285,8 @@ export class PartsCatalogScene extends Phaser.Scene {
       },
       installed !== undefined || canUseButton,
     );
-    if (!canUseButton) {
-      button.setAlpha(0.45);
+    if (!canUseButton) button.setAlpha(0.45);
+    if (!compatibility.compatible) {
       this.add.text(x + width - 14, y + 12, "НЕСОВМЕСТИМО", {
         fontFamily: "monospace",
         fontSize: "8px",
@@ -298,7 +298,7 @@ export class PartsCatalogScene extends Phaser.Scene {
         fontSize: "8px",
         color: "#c7b77e",
       }).setOrigin(1, 0);
-    } else if (!canUseButton && compatibility.compatible) {
+    } else if (!owned && !canAfford) {
       this.add.text(x + width - 14, y + 12, "НЕ ХВАТАЕТ КРЕДИТОВ", {
         fontFamily: "monospace",
         fontSize: "8px",
