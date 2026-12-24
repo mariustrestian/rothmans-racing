@@ -1,7 +1,8 @@
 import type { Room } from "@colyseus/sdk";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { loadCareer } from "../state/career";
+import { hasFuel, loadCareer } from "../state/career";
+import { carWarnings } from "../state/warnings";
 import { CAREER_EVENTS, buildOpponent, isUnlocked, type CareerEvent } from "../state/events";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
@@ -46,9 +47,11 @@ export class MainMenuScene extends DomScene {
           h("img", { src: vehicleSpriteUrl(vehicle.id), alt: "", style: `--car:${info.lengthM}` })),
         h("div", {},
           h("h2", {}, vehicle.displayName),
-          h("p", { class: "hint" }, "На этой машине вы выйдете на старт.")),
+          h("p", { class: "hint" }, "На этой машине вы выйдете на старт."),
+          carWarnings(career.cars[vehicle.id]!.condition).map((warning) => h("p", { class: "warning" }, warning))),
         h("div", { class: "actions" },
           button("Тюнинг", () => this.go("PartsCatalogScene"), "primary"),
+          button("Сервис", () => this.go("ServiceScene"), "ghost"),
           button("Сменить машину", () => this.go("GarageScene"), "ghost"))),
       h("ol", { class: "events" }, CAREER_EVENTS.map((event) => this.eventRow(event, vehicle.id, career.wonEventIds))),
       h("div", { class: "grid two" },
@@ -81,11 +84,13 @@ export class MainMenuScene extends DomScene {
         h("p", { class: "hint" }, open
           ? `${formatNumber(event.distanceM)} м против ${VEHICLE_INFO[rival.id]!.short}${tuned ? " с тюнингом" : " в стоке"}`
           : "Откроется после победы в предыдущем заезде")),
-      h("p", { class: "reward" }, `Победа ${formatNumber(event.win)} кр.`,
-        h("small", {}, `участие ${formatNumber(event.loss)} кр.`)),
+      h("p", { class: "reward" }, `Победа ${formatNumber(event.win)} RC`,
+        h("small", {}, `участие ${formatNumber(event.loss)} RC`)),
       won.includes(event.id) && h("span", { class: "tag on" }, "Пройден"),
-      button(open ? "На старт" : "Закрыт", () => this.go("RacingScene", { eventId: event.id }),
-        open && !won.includes(event.id) ? "primary" : "ghost", { disabled: !open }));
+      open && !hasFuel(loadCareer()!.cars[playerId]!, event.distanceM)
+        ? button("Заправиться", () => this.go("ServiceScene"), "ghost")
+        : button(open ? "На старт" : "Закрыт", () => this.go("RacingScene", { eventId: event.id }),
+          open && !won.includes(event.id) ? "primary" : "ghost", { disabled: !open }));
   }
 
   private setStatus(message: string): void {

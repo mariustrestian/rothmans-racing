@@ -8,10 +8,11 @@ import {
   stepPowertrain,
   updateAutomaticShifting,
 } from "@rothmans/shared";
-import type { PowertrainControls, PowertrainState, VehicleSpec } from "@rothmans/shared";
+import type { PowertrainControls, PowertrainState, RunReport, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
-import { loadCareer, recordRaceResult, type RaceOutcome } from "../state/career";
+import { hasFuel, loadCareer, recordRaceResult, recordWear, type RaceOutcome } from "../state/career";
+import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { loadCurrentVehicle } from "../state/currentBuild";
 import { buildOpponent, getEvent, type CareerEvent } from "../state/events";
@@ -67,6 +68,10 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
 export class RacingScene extends Phaser.Scene {
   private targetDistanceM = 500;
   private event!: CareerEvent;
+  private run!: RunReport;
+  private warning = "";
+  /** False while create() is redirecting elsewhere instead of building a race. */
+  private ready = false;
   private phase: RacePhase = "countdown";
   private countdownSeconds = COUNTDOWN_S;
   private raceElapsedSeconds = 0;
@@ -104,7 +109,19 @@ export class RacingScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.player = makeSimCar(loadCurrentVehicle());
+    this.ready = false;
+    const vehicle = loadCurrentVehicle();
+    const car = loadCareer()?.cars[vehicle.id];
+    if (!car || !hasFuel(car, this.targetDistanceM)) {
+      this.scene.start(car ? "ServiceScene" : "StarterScene");
+      return;
+    }
+    this.run = {
+      distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
+      throttleShifts: 0, maxClutchTemperatureC: 0,
+    };
+    this.warning = carWarnings(car.condition)[0] ?? "";
+    this.player = makeSimCar(vehicle);
     this.opponent = makeSimCar(buildOpponent(this.event, this.player.vehicle.id));
     this.playerClutchEngagement = 1;
     this.bindings = loadControlBindings();
@@ -150,10 +167,12 @@ export class RacingScene extends Phaser.Scene {
       window.removeEventListener("blur", this.releaseAll);
       this.hud.root.remove();
     });
+    this.ready = true;
     this.render(0);
   }
 
   override update(_time: number, deltaMs: number): void {
+    if (!this.ready) return;
     const dt = Math.min(0.05, Math.max(0, deltaMs / 1_000));
     if (this.consumeAction("pause")) this.togglePause();
     if (this.consumeAction("restart")) {
@@ -191,6 +210,7 @@ export class RacingScene extends Phaser.Scene {
     this.advanceCar(this.player, this.playerControls(), dt);
     this.advanceCar(this.opponent, this.opponentControls(), dt);
     this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
+    this.trackAbuse(dt);
 
     if (this.phase === "countdown") {
       this.countdownSeconds -= dt;
@@ -211,6 +231,16 @@ export class RacingScene extends Phaser.Scene {
       if (this.player.finished) this.resolveRace();
       else this.finishRace("Время заезда вышло");
     }
+  }
+
+  /** Notes what will wear the car once the run is over. */
+  private trackAbuse(dt: number): void {
+    if (this.player.finished) return;
+    const state = this.player.powertrain;
+    if (state.engineRpm >= getRevLimitRpm(this.player.vehicle) * 0.99) this.run.limiterS += dt;
+    if (state.wheelSlipMps > 1) this.run.wheelspinS += dt;
+    if (state.nitrousActive) this.run.nitrousS += dt;
+    this.run.maxClutchTemperatureC = Math.max(this.run.maxClutchTemperatureC, state.dynamics.clutchTemperatureC);
   }
 
   private playerControls(): PowertrainControls {
@@ -255,7 +285,11 @@ export class RacingScene extends Phaser.Scene {
     const { vehicle, powertrain } = this.player;
     const next = powertrain.gearIndex + direction;
     if (next < 0 || next >= vehicle.transmission.gearRatios.length) return;
-    if (!requestShift(vehicle, powertrain, direction)) this.showNotice("Понижение перекрутит двигатель");
+    if (!requestShift(vehicle, powertrain, direction)) return this.showNotice("Понижение перекрутит двигатель");
+    if (this.isActionDown("throttle")) {
+      this.run.throttleShifts += 1;
+      this.showNotice("Отпускайте газ при переключении: горит сцепление");
+    }
   }
 
   private recordSplits(car: SimCar): void {
@@ -286,8 +320,13 @@ export class RacingScene extends Phaser.Scene {
     this.phase = "finished";
     const settlement = outcome ? recordRaceResult(this.event.id, outcome, this.event) : null;
     const footer = settlement
-      ? `Награда ${formatNumber(settlement.rewardCredits)} кр. Баланс: было ${formatNumber(settlement.before)}, стало ${formatNumber(settlement.after)} кр.`
-      : `Награда не начислена. Баланс ${formatNumber(loadCareer()?.credits ?? 0)} кр.`;
+      ? `Награда ${formatNumber(settlement.rewardCredits)} RC. Баланс: было ${formatNumber(settlement.before)}, стало ${formatNumber(settlement.after)} RC.`
+      : `Награда не начислена. Баланс ${formatNumber(loadCareer()?.credits ?? 0)} RC.`;
+    const fault = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+    const notes = [
+      fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "",
+      this.run.throttleShifts > 0 ? `Переключений с нажатым газом: ${this.run.throttleShifts}.` : "",
+    ].filter(Boolean).join(" ");
     const value = (number: number | null, digits: number, unit: string): string =>
       number === null ? "—" : `${formatNumber(number, digits)} ${unit}`;
     const row = (label: string, pick: (car: SimCar) => number | null, digits = 3, unit = "с"): SlipRow =>
@@ -298,7 +337,7 @@ export class RacingScene extends Phaser.Scene {
       row("0–100 км/ч", (car) => car.hundredS),
       row(`${formatNumber(this.targetDistanceM)} метров`, (car) => car.finishTimeSeconds),
       row("Скорость на финише", (car) => car.trapKph, 1, "км/ч"),
-    ], footer, () => this.restart(), () => this.scene.start("MainMenuScene"));
+    ], notes ? `${footer} ${notes}` : footer, () => this.restart(), () => this.scene.start("MainMenuScene"));
   }
 
   private restart(): void {
@@ -326,6 +365,7 @@ export class RacingScene extends Phaser.Scene {
     if (this.phase === "finished") return "";
     if (this.noticeSeconds > 0) return this.notice;
     if (this.phase === "racing") return this.raceElapsedSeconds < 1.5 ? "Старт!" : "";
+    if (this.warning && this.countdownSeconds > 1.8) return this.warning;
     return this.player.vehicle.transmissionType === "automatic"
       ? "Держите «Старт» и газ"
       : "Выжмите сцепление и дайте газ";

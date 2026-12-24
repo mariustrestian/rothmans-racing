@@ -171,8 +171,7 @@ export class PartsCatalogScene extends DomScene {
     const affordable = owned || credits >= price;
     const label = fitted ? "Снять"
       : owned ? "Установить"
-        : !affordable ? `Не хватает ${formatNumber(price - credits)} кр.`
-          : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} кр.`;
+        : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} RC`;
     const apply = (): void => {
       if (!fitted && !owned && this.confirmingId !== part.id) {
         this.confirmingId = part.id;
@@ -190,7 +189,7 @@ export class PartsCatalogScene extends DomScene {
       h("p", {}, description),
       h("p", { class: "effect" }, fitted ? "Если снять:" : "Даст:",
         deltas.length > 0 ? deltas : h("span", { class: "delta same" }, "без изменений")),
-      !fitted && !owned && h("p", { class: "hint" }, `Цена ${formatNumber(price)} кр.`),
+      !fitted && !affordable && h("p", { class: "hint" }, `Не хватает ${formatNumber(price - credits)} RC`),
       button(label, apply, fitted ? "ghost" : "primary",
         { disabled: !fitted && !affordable, "data-focus": part.id }));
   }

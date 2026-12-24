@@ -248,3 +248,13 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - Every part changes the simulation; the tuning screen previews power, torque, mass and estimated 500 m time (`estimateDragRun`).
 - Nitrous key: `F` (rebindable) or the `N₂O` touch button.
 - Part figures and prices are game-balance estimates, not manufacturer data.
+
+## Current milestone: Wear, service and breakdowns v1.1
+
+- Currency is Rothmans Coin (RC).
+- Each owned car has an odometer, fuel, oil, coolant, tyre, clutch and engine condition; all of them affect the simulation (`packages/shared/src/vehicle/wear.ts`).
+- The Service screen refuels and replaces consumables. A free can of fuel is offered when the player cannot afford to refuel.
+- Manual shifting with the throttle held wears the clutch.
+- A breakdown occurs every 10–20 gentle races, sooner with abuse (limiter, wheelspin, nitrous, throttle shifts).
+- Wear is applied when a run ends; a run abandoned from the pause menu costs nothing.
+- Wear rates and prices are game-balance values.

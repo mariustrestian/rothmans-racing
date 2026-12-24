@@ -42,19 +42,23 @@ export class GarageScene extends DomScene {
         },
           h("img", { src: vehicleSpriteUrl(car.id), alt: "" }),
           h("b", {}, VEHICLE_INFO[car.id]!.short),
-          h("span", { class: "hint" }, career.cars[car.id] ? "В гараже" : `${formatNumber(CAR_PRICES[car.id]!)} кр.`)))),
+          h("span", { class: "hint" }, career.cars[car.id] ? "В гараже" : `${formatNumber(CAR_PRICES[car.id]!)} RC`)))),
       h("section", { class: "panel showcase" },
         h("div", { class: "stage" },
           h("img", { src: vehicleSpriteUrl(vehicle.id), alt: vehicle.displayName, style: `--car:${info.lengthM}` })),
         h("div", { class: "showcase-head" },
           h("div", {},
             h("h2", {}, vehicle.displayName),
-            h("p", {}, `${vehicle.modelYear} г., ${info.color.toLowerCase()}`)),
+            h("p", {}, `${vehicle.modelYear} г., ${info.color.toLowerCase()}`),
+            forSale
+              ? career.credits < price && h("p", { class: "hint" }, `Не хватает ${formatNumber(price - career.credits)} RC`)
+              : h("p", { class: "hint" }, `Пробег ${formatNumber(career.cars[vehicle.id]!.condition.odometerKm)} км`)),
           h("div", { class: "actions" }, forSale
-            ? button(career.credits >= price ? `Купить за ${formatNumber(price)} кр.` : `Не хватает ${formatNumber(price - career.credits)} кр.`,
+            ? button(`Купить за ${formatNumber(price)} RC`,
               () => { if (buyCar(vehicle.id)) this.previewId = null; this.refresh(); }, "primary", { disabled: career.credits < price })
             : [button("К заездам", () => this.go("MainMenuScene"), "primary"),
-              button("Тюнинговать", () => this.go("PartsCatalogScene"), "ghost")])),
+              button("Тюнинговать", () => this.go("PartsCatalogScene"), "ghost"),
+              button("Сервис", () => this.go("ServiceScene"), "ghost")])),
         h("dl", { class: "stats" },
           stat("Мощность", formatNumber(summary.peakPower.powerHp), "л.с."),
           stat("Крутящий момент", formatNumber(summary.peakTorque.torqueNm), "Н·м"),

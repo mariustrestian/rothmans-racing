@@ -9,6 +9,7 @@ import { VehicleDynamicsScene } from "./scenes/VehicleDynamicsScene";
 import { ControlsScene } from "./scenes/ControlsScene";
 import { RacingScene } from "./scenes/RacingScene";
 import { StarterScene } from "./scenes/StarterScene";
+import { ServiceScene } from "./scenes/ServiceScene";
 import "./style.css";
 
 const loadingElement = document.querySelector<HTMLDivElement>("#loading");
@@ -58,6 +59,7 @@ try {
       ControlsScene,
       RacingScene,
       StarterScene,
+      ServiceScene,
     ],
   });
 } catch (error) {

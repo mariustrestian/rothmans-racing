@@ -1,16 +1,22 @@
 import {
+  FAULTS,
   VEHICLE_CATALOG,
+  createCarCondition,
+  fuelForRun,
+  wearAfterRun,
   getEnginePart,
   getVehicleById,
   installEnginePart,
   pruneIncompatibleParts,
   removeEnginePart,
 } from "@rothmans/shared";
+import type { CarCondition, FaultId, RunReport, VehicleSpec } from "@rothmans/shared";
 import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
 
 export interface CarState {
   owned: string[];
   installed: string[];
+  condition: CarCondition;
 }
 
 export interface CareerState {
@@ -34,6 +40,39 @@ export const CAR_PRICES: Record<string, number> = {
 };
 
 const STORAGE_KEY = "rothmans-racing:career:v2";
+
+/** Odometer readings the cars arrive with, and tank sizes. */
+const ODOMETER_KM: Record<string, number> = {
+  "dacia-duster-i-k9k": 184_000,
+  "toyota-corolla-e120-3zzfe": 212_000,
+  "mercedes-w202-c180-m111": 268_000,
+  "bmw-e39-520i-m54b22": 241_000,
+};
+export const TANK_L: Record<string, number> = {
+  "dacia-duster-i-k9k": 50,
+  "toyota-corolla-e120-3zzfe": 55,
+  "mercedes-w202-c180-m111": 62,
+  "bmw-e39-520i-m54b22": 70,
+};
+
+function freshCar(vehicleId: string): CarState {
+  return {
+    owned: [], installed: [],
+    condition: createCarCondition(ODOMETER_KM[vehicleId] ?? 150_000, TANK_L[vehicleId] ?? 50),
+  };
+}
+
+/** Fills gaps in saves made before wear existed and discards corrupt numbers. */
+function readCondition(vehicleId: string, saved: unknown): CarCondition {
+  const result = freshCar(vehicleId).condition;
+  const source = (saved && typeof saved === "object" ? saved : {}) as Record<string, unknown>;
+  for (const key of ["odometerKm", "fuelL", "oil", "coolant", "tyres", "clutch", "engine", "faultClock", "faultAt"] as const) {
+    const value = source[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) result[key] = value;
+  }
+  if (typeof source.fault === "string" && source.fault in FAULTS) result.fault = source.fault as FaultId;
+  return result;
+}
 
 const count = (value: unknown): number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
@@ -61,7 +100,7 @@ export function loadCareer(): CareerState | null {
       if (!vehicle) continue;
       const owned = partIds(car?.owned);
       const installed = pruneIncompatibleParts(vehicle, partIds(car?.installed));
-      cars[id] = { owned, installed };
+      cars[id] = { owned, installed, condition: readCondition(id, car?.condition) };
     }
     if (Object.keys(cars).length === 0) return null;
     return {
@@ -90,7 +129,7 @@ export function startCareer(vehicleId: string): void {
     }
   } catch { /* storage unavailable: the write below reports it */ }
   write({
-    credits: 0, cars: { [vehicleId]: { owned: [], installed: [] } },
+    credits: 0, cars: { [vehicleId]: freshCar(vehicleId) },
     wonEventIds: [], completedRaces: 0, wins: 0, draws: 0, losses: 0,
   });
   saveSelectedVehicleId(vehicleId);
@@ -101,7 +140,7 @@ export function buyCar(vehicleId: string): boolean {
   const price = CAR_PRICES[vehicleId];
   if (!state || price === undefined || state.cars[vehicleId] || state.credits < price) return false;
   state.credits -= price;
-  state.cars[vehicleId] = { owned: [], installed: [] };
+  state.cars[vehicleId] = freshCar(vehicleId);
   write(state);
   saveSelectedVehicleId(vehicleId);
   return true;
@@ -129,6 +168,9 @@ export function togglePart(vehicleId: string, partId: string): boolean {
       if (state.credits < part.referencePriceCredits) return false;
       state.credits -= part.referencePriceCredits;
       car.owned.push(partId);
+      // A newly bought clutch or tyre set arrives unworn.
+      if (part.category === "clutch") car.condition.clutch = 1;
+      if (part.category === "tyres") car.condition.tyres = 1;
     }
     car.installed = installEnginePart(vehicle, before, partId);
   }
@@ -160,4 +202,76 @@ export function recordRaceResult(
   else state.losses += 1;
   write(state);
   return { rewardCredits, before, after: state.credits };
+}
+
+export type ServiceId = "fuel" | "oil" | "coolant" | "tyres" | "clutch" | "engine" | "fault";
+
+export interface ServiceQuote {
+  cost: number;
+  /** False when there is nothing to do. */
+  needed: boolean;
+}
+
+export function quoteService(vehicleId: string, car: CarState, service: ServiceId): ServiceQuote {
+  const c = car.condition;
+  const has = (category: string): number => {
+    const part = car.installed.map((id) => getEnginePart(id)).find((item) => item?.category === category);
+    return part?.referencePriceCredits ?? 0;
+  };
+  const worn = (value: number): boolean => value < 0.995;
+  switch (service) {
+    case "fuel": {
+      const litres = Math.max(0, (TANK_L[vehicleId] ?? 50) - c.fuelL);
+      return { cost: Math.ceil(litres * 6), needed: litres >= 0.5 };
+    }
+    case "oil": return { cost: 150, needed: worn(c.oil) };
+    case "coolant": return { cost: 90, needed: worn(c.coolant) };
+    // Replacements for upgraded hardware cost a share of the upgrade.
+    case "tyres": return { cost: 400 + Math.round(has("tyres") * 0.4), needed: worn(c.tyres) };
+    case "clutch": return { cost: 500 + Math.round(has("clutch") * 0.4), needed: worn(c.clutch) };
+    case "engine": return { cost: Math.ceil((1 - c.engine) * 4_000), needed: worn(c.engine) };
+    case "fault": return { cost: c.fault ? FAULTS[c.fault].repairCost : 0, needed: c.fault !== null };
+  }
+}
+
+export function performService(vehicleId: string, service: ServiceId): boolean {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car) return false;
+  const quote = quoteService(vehicleId, car, service);
+  if (!quote.needed || state.credits < quote.cost) return false;
+  state.credits -= quote.cost;
+  const c = car.condition;
+  if (service === "fuel") c.fuelL = TANK_L[vehicleId] ?? 50;
+  else if (service === "fault") {
+    if (c.fault === "oil-leak") c.oil = 1;
+    if (c.fault === "radiator") c.coolant = 1;
+    c.fault = null;
+  } else c[service] = 1;
+  write(state);
+  return true;
+}
+
+export function hasFuel(car: CarState, distanceM: number): boolean {
+  return car.condition.fuelL >= fuelForRun(distanceM);
+}
+
+/** A free can of fuel, offered only to a player who cannot afford to refuel. */
+export function emergencyFuel(vehicleId: string): void {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car) return;
+  car.condition.fuelL = Math.max(car.condition.fuelL, fuelForRun(1_000));
+  write(state);
+}
+
+/** Applies one run's wear and returns any new breakdown. */
+export function recordWear(vehicleId: string, vehicle: VehicleSpec, run: RunReport): FaultId | null {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car) return null;
+  const result = wearAfterRun(vehicle, car.condition, run);
+  car.condition = result.condition;
+  write(state);
+  return result.newFault;
 }

@@ -133,7 +133,7 @@ export class RaceHud {
     this.openDialog(h("h2", {}, "Пауза"), h("div", { class: "actions" },
       h("button", { type: "button", class: "btn primary", onclick: onResume }, "Продолжить"),
       h("button", { type: "button", class: "btn ghost", onclick: onRestart }, "Заново"),
-      h("button", { type: "button", class: "btn ghost", onclick: onExit }, "В гараж")));
+      h("button", { type: "button", class: "btn ghost", onclick: onExit }, "К заездам"));
   }
 
   /** Drag-strip timing slip. */
@@ -146,7 +146,7 @@ export class RaceHud {
       h("p", {}, footer),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "btn primary", onclick: onRestart }, "Ещё раз"),
-        h("button", { type: "button", class: "btn ghost", onclick: onExit }, "В гараж")));
+        h("button", { type: "button", class: "btn ghost", onclick: onExit }, "К заездам"));
     this.dialogHost.querySelector(".dialog")!.classList.add("slip");
   }
 

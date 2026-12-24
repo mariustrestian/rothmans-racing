@@ -3,12 +3,13 @@ import { loadCareer } from "../state/career";
 import { saveSelectedVehicleId, loadSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "./dom";
 
-export type NavKey = "starter" | "home" | "garage" | "lab" | "parts" | "ecu" | "gearbox" | "bench" | "controls";
+export type NavKey = "starter" | "home" | "garage" | "service" | "lab" | "parts" | "ecu" | "gearbox" | "bench" | "controls";
 
 const MAIN_NAV: Array<{ label: string; scene: string; keys: NavKey[] }> = [
   { label: "Карьера", scene: "MainMenuScene", keys: ["home"] },
   { label: "Гараж", scene: "GarageScene", keys: ["garage"] },
   { label: "Тюнинг", scene: "PartsCatalogScene", keys: ["lab", "parts", "ecu", "gearbox", "bench"] },
+  { label: "Сервис", scene: "ServiceScene", keys: ["service"] },
   { label: "Управление", scene: "ControlsScene", keys: ["controls"] },
 ];
 
@@ -79,8 +80,8 @@ export abstract class DomScene extends Phaser.Scene {
         h("button", { class: "brand", onclick: () => this.go("MainMenuScene") }, "Rothmans", h("span", {}, "Racing")),
         h("nav", { class: "main-nav", "aria-label": "Разделы" },
           MAIN_NAV.map((item) => link(item.label, item.scene, item.keys.includes(this.navKey)))),
-        h("div", { class: "wallet", title: "Баланс карьеры" },
-          h("b", {}, formatNumber(loadCareer()?.credits ?? 0)), " кр."),
+        h("div", { class: "wallet", title: "Баланс: Rothmans Coin" },
+          h("b", {}, formatNumber(loadCareer()?.credits ?? 0)), " RC"),
       ),
       tuning && h("nav", { class: "sub-nav", "aria-label": "Тюнинг" },
         TUNING_NAV.map((item) => link(item.label, item.scene, item.key === this.navKey))),
