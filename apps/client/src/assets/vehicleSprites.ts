@@ -27,7 +27,7 @@ export const VEHICLE_SPRITE_ASSETS = {
   },
   "lada-2114-21114": { key: "racing-sprite-lada-2114", file: "lada-2114.png", label: "Lada Samara 2114" },
   "lada-priora-21126": { key: "racing-sprite-lada-priora", file: "lada-priora.png", label: "Lada Priora" },
-  "opel-astra-f-c16se": { key: "racing-sprite-opel-astra-f", file: "opel-astra-f.png", label: "Opel Astra F Caravan" },
+  "opel-astra-f-c16se": { key: "racing-sprite-opel-astra-f", file: "opel-astra-f.png", label: "Opel Astra F Hatchback" },
 } as const;
 
 export type VehicleSpriteId = keyof typeof VEHICLE_SPRITE_ASSETS;

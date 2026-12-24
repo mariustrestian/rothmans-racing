@@ -13,10 +13,14 @@ export type RacePhaseName = "lobby" | "racing" | "results";
 export const MIN_STAKE_RC = 100;
 export const MAX_STAKE_RC = 5_000;
 
+/** "winner" gives the whole pot to first place, "balanced" shares it by finishing place. */
+export type PayoutMode = "winner" | "balanced";
+
 export interface RaceRules {
   distanceM: 500 | 1000;
   /** RC each pilot puts in. 0 is a friendly race: no money and no wear. */
   stakeRc: number;
+  payoutMode: PayoutMode;
 }
 
 export interface CarSnapshot {
@@ -122,21 +126,40 @@ export function normalizeStake(value: unknown): number {
 }
 
 /**
+ * Splits the pot between the finishers, in ranking order. In balanced mode a place weighs
+ * as many points as there are starters behind it (3:2:1:0 for four), so last place gets
+ * nothing. Shares of pilots who did not finish go to the finishers in the same proportion.
+ */
+export function splitPot(potRc: number, starters: number, finishers: number, mode: PayoutMode): number[] {
+  if (finishers === 0) return [];
+  const weights = Array.from({ length: finishers },
+    (_, place) => mode === "winner" ? Number(place === 0) : Math.max(0, starters - 1 - place));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  const shares = weights.map((weight) => Math.floor(potRc * weight / total));
+  // Rounding leftovers go to the winner, so no RC disappears.
+  shares[0]! += potRc - shares.reduce((sum, share) => sum + share, 0);
+  return shares;
+}
+
+/**
  * RC returned to a pilot when a money race ends; the stake was taken at the start.
- * The winner takes the pot. If nobody finished, everyone still here is refunded.
+ * If nobody finished, everyone still here is refunded.
  */
 export function payoutFor(view: RoomView, id: string): number {
   if (view.phase !== "results" || view.stakeRc === 0) return 0;
   const ranked = rankRacers(view.players);
-  const winner = ranked.find((racer) => racer.result?.finishS != null);
-  if (winner) return winner.id === id ? view.potRc : 0;
-  return ranked.some((racer) => racer.id === id) ? view.stakeRc : 0;
+  const finishers = ranked.filter((racer) => racer.result?.finishS != null);
+  if (finishers.length === 0) return ranked.some((racer) => racer.id === id) ? view.stakeRc : 0;
+  // Counted from the pot, so pilots who left still count as starters.
+  const starters = view.potRc / view.stakeRc;
+  const shares = splitPot(view.potRc, starters, finishers.length, view.payoutMode);
+  return shares[finishers.findIndex((racer) => racer.id === id)] ?? 0;
 }
 
 export class RaceSession {
   private phase: RacePhaseName = "lobby";
   private hostId = "";
-  private rules: RaceRules = { distanceM: 500, stakeRc: 0 };
+  private rules: RaceRules = { distanceM: 500, stakeRc: 0, payoutMode: "winner" };
   private raceNumber = 0;
   private potRc = 0;
   private readonly players = new Map<string, Racer>();
@@ -180,6 +203,7 @@ export class RaceSession {
     this.rules = {
       distanceM: source.distanceM === 1000 ? 1000 : 500,
       stakeRc: normalizeStake(source.stakeRc),
+      payoutMode: source.payoutMode === "balanced" ? "balanced" : "winner",
     };
     for (const racer of this.players.values()) racer.ready = false;
   }

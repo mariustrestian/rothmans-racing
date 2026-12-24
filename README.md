@@ -79,7 +79,7 @@ Use **GARAGE** from the main menu to open the Engineering Lab.
 
 - 2–4 игрока, только на своих машинах, с их деталями и состоянием.
 - Дружеский заезд: без денег, топлива и износа.
-- Заезд на деньги: ставка 100–5000 RC с каждого, победитель забирает всё. Ставка списывается на старте, машина тратит топливо и изнашивается. Если не финишировал никто, оставшиеся получают ставки назад. При обрыве связи ставка сгорает.
+- Заезд на деньги: ставка 100–5000 RC с каждого, призы на выбор хозяина комнаты: «победитель забирает всё» или «сбалансированный» (банк делится по местам: 2:1:0 на троих, 3:2:1:0 на четверых; вдвоём весь банк получает первый; доли не доехавших делятся между финишировавшими в той же пропорции). Ставка списывается на старте, машина тратит топливо и изнашивается. Если не финишировал никто, оставшиеся получают ставки назад. При обрыве связи ставка сгорает.
 - Карьера и баланс хранятся в браузере игрока, поэтому их можно подделать. Для честной экономики нужны аккаунты и хранение на сервере.
 
 ## Звук
@@ -300,7 +300,7 @@ Three more cars, drawn from the owner's side-view pictures (scaled to 640 px wid
 | Car | Engine | Model output | Factory | Dealer price |
 | --- | --- | --- | --- | --- |
 | Lada Samara 2114 | 1.6 8V VAZ-11183 | 78 hp, 124 Nm | 81 hp, 120 Nm | 4500 RC |
-| Opel Astra F Caravan | 1.6 C16SE | 98 hp, 138 Nm | 100 hp, 135 Nm | 5500 RC |
+| Opel Astra F Hatchback | 1.6 C16SE | 98 hp, 138 Nm | 100 hp, 135 Nm | 5500 RC |
 | Lada Priora | 1.6 16V VAZ-21126 | 98 hp, 146 Nm | 98 hp, 145 Nm | 6500 RC |
 
 Each has its own engine voice (`CHARACTER` in `apps/client/src/audio/engineAudio.ts`). Limitations: the 2114 torque peak sits near 4000 rpm in the model, higher than on the real engine; masses, gear ratios and drag figures are approximations; the wheels in a picture share one radius even where perspective makes the two differ slightly.

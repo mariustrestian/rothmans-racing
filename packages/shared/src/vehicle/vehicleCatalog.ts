@@ -103,8 +103,8 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
     frontTires: tire(185, 65, 14), rearTires: tire(185, 65, 14),
   },
   {
-    id: "opel-astra-f-c16se", displayName: "Opel Astra F Caravan 1.6 Si", modelYear: 1993, drivetrain: "fwd", transmissionType: "manual",
-    chassis: { curbMassKg: 1050, driverMassKg: 75, wheelbaseMm: 2517, centerOfGravityHeightMm: 540,
+    id: "opel-astra-f-c16se", displayName: "Opel Astra F Hatchback 1.6 Si", modelYear: 1993, drivetrain: "fwd", transmissionType: "manual",
+    chassis: { curbMassKg: 1015, driverMassKg: 75, wheelbaseMm: 2517, centerOfGravityHeightMm: 540,
       fuelMassKg: 40, frontWeightDistribution: 0.6, dragCoefficient: 0.32, frontalAreaM2: 2.02, rollingResistanceCoefficient: 0.014 },
     engine: engine({ id: "opel-c16se", name: "1.6 C16SE Naturally Aspirated", cc: 1598, bore: 79, stroke: 81.5,
       compression: 9.8, idle: 800, redline: 6200, inertia: 0.15, bmep: 10.6, peakRpm: 4200, ve: 0.91, flow: 160,

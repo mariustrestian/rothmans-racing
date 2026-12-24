@@ -1,7 +1,7 @@
 import {
-  MAX_STAKE_RC, MIN_STAKE_RC, ROOM_CODE_LENGTH, VEHICLE_CATALOG, normalizeStake,
+  MAX_STAKE_RC, MIN_STAKE_RC, ROOM_CODE_LENGTH, VEHICLE_CATALOG, normalizeStake, splitPot,
 } from "@rothmans/shared";
-import type { Racer, RoomView } from "@rothmans/shared";
+import type { RaceRules, Racer, RoomView } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { invitedRoomCode, netSession, setInviteInAddressBar } from "../net/session";
@@ -10,6 +10,18 @@ import { loadSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
 import { button, pageTitle, panel, segmented } from "../ui/widgets";
+
+const rulesOf = ({ distanceM, stakeRc, payoutMode }: RoomView): RaceRules => ({ distanceM, stakeRc, payoutMode });
+
+/** What each place gets if everyone now in the room starts and finishes. */
+function prizeText(view: RoomView): string {
+  const pilots = Math.max(2, view.players.length);
+  const shares = splitPot(view.stakeRc * pilots, pilots, pilots, view.payoutMode);
+  if (view.payoutMode === "winner") return `Победитель забирает все ставки: ${formatNumber(shares[0]!)} RC.`;
+  const places = shares.map((share, index) => `${index + 1}-е место: ${formatNumber(share)} RC`).join(", ");
+  return `Банк ${formatNumber(view.stakeRc * pilots)} RC делится по местам (${places}).${
+    pilots === 2 ? " Вдвоём весь банк получает первый." : ""}`;
+}
 
 /** Network room: create or join by code, pick a car, get ready. */
 export class OnlineScene extends DomScene {
@@ -116,14 +128,18 @@ export class OnlineScene extends DomScene {
           host && !racing
             ? h("div", {},
               segmented("Дистанция", [{ value: 500 as const, label: "500 м" }, { value: 1000 as const, label: "1000 м" }],
-                view.distanceM, (distanceM) => netSession.setRules({ distanceM, stakeRc: view.stakeRc })),
+                view.distanceM, (distanceM) => netSession.setRules({ ...rulesOf(view), distanceM })),
               segmented("Тип заезда", [{ value: false, label: "Дружеский" }, { value: true, label: "На деньги" }],
-                view.stakeRc > 0, (money) => netSession.setRules({ distanceM: view.distanceM, stakeRc: money ? MIN_STAKE_RC : 0 })),
-              view.stakeRc > 0 ? this.stakeField(view) : false)
+                view.stakeRc > 0, (money) => netSession.setRules({ ...rulesOf(view), stakeRc: money ? MIN_STAKE_RC : 0 })),
+              view.stakeRc > 0 ? this.stakeField(view) : false,
+              view.stakeRc > 0 ? segmented("Призы",
+                [{ value: "balanced" as const, label: "Сбалансированный" }, { value: "winner" as const, label: "Победитель забирает всё" }],
+                view.payoutMode, (payoutMode) => netSession.setRules({ ...rulesOf(view), payoutMode })) : false)
             : h("p", {}, `${formatNumber(view.distanceM)} м, ${view.stakeRc > 0
-              ? `ставка ${formatNumber(view.stakeRc)} RC` : "дружеский заезд"}.`),
+              ? `ставка ${formatNumber(view.stakeRc)} RC, ${view.payoutMode === "balanced" ? "призы по местам" : "победитель забирает всё"}`
+              : "дружеский заезд"}.`),
           h("p", { class: "hint" }, view.stakeRc > 0
-            ? `Победитель забирает все ставки: ${formatNumber(view.stakeRc * view.players.length)} RC. Машины тратят топливо и изнашиваются. Выход во время заезда ставку не возвращает.`
+            ? `${prizeText(view)} Машины тратят топливо и изнашиваются. Выход во время заезда ставку не возвращает.`
             : "Без денег, расхода топлива и износа."))),
       panel("Ваша машина",
         h("div", { class: "car-choice" }, cars.map((car) => h("button", {
@@ -147,7 +163,7 @@ export class OnlineScene extends DomScene {
     });
     element.value = String(view.stakeRc);
     element.addEventListener("change", () => netSession.setRules({
-      distanceM: view.distanceM, stakeRc: normalizeStake(Number(element.value)) || MIN_STAKE_RC,
+      ...rulesOf(view), stakeRc: normalizeStake(Number(element.value)) || MIN_STAKE_RC,
     }));
     return h("label", { class: "field" },
       h("span", { class: "field-label" }, `Ставка с каждого, от ${MIN_STAKE_RC} до ${formatNumber(MAX_STAKE_RC)} RC`), element);
