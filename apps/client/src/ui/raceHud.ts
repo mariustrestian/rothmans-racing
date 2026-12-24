@@ -9,19 +9,19 @@ export interface HudValues {
   gear: string;
   elapsedS: number;
   playerProgress: number;
-  opponentProgress: number;
-  /** Positive when the player leads. */
+  opponentProgress: number[];
+  /** Gap to the leading rival; positive when the player leads. */
   gapM: number;
   /** Remaining share of the bottle, or null without nitrous. */
   nitrous: number | null;
 }
 
-export interface SlipRow { label: string; player: string; opponent: string }
+export interface SlipAction { label: string; run: () => void }
 
 export interface RaceHudOptions {
   distanceM: number;
   playerName: string;
-  opponentName: string;
+  opponentNames: string[];
   automatic: boolean;
   touch: boolean;
   nitrous: boolean;
@@ -44,21 +44,22 @@ export class RaceHud {
   private readonly timer = h("b", { class: "timer" }, "0,000");
   private readonly gap = h("span", { class: "gap" });
   private readonly playerDot = h("i", { class: "dot you" });
-  private readonly opponentDot = h("i", { class: "dot rival" });
+  private readonly opponentDots: HTMLElement[];
   private readonly status = h("p", { class: "race-status", role: "status" });
   private readonly lights = h("div", { class: "tree", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}));
   private readonly telemetry = h("pre", { class: "telemetry", hidden: true });
   private readonly dialogHost = h("div", {});
 
   constructor(private readonly options: RaceHudOptions) {
+    this.opponentDots = options.opponentNames.map(() => h("i", { class: "dot rival" }));
     this.top = h("div", { class: "race-top" },
       h("div", { class: "race-line" },
-        h("div", { class: "who" }, h("span", { class: "you" }, options.playerName), h("span", { class: "rival" }, options.opponentName)),
+        h("div", { class: "who" }, h("span", { class: "you" }, options.playerName), h("span", { class: "rival" }, options.opponentNames.join(", "))),
         this.timer,
         h("div", { class: "race-buttons" },
           h("button", { type: "button", class: "btn ghost", onclick: () => options.onTelemetry() }, "Приборы"),
           h("button", { type: "button", class: "btn ghost", onclick: () => options.onPause() }, "Пауза"))),
-      h("div", { class: "track-strip" }, this.opponentDot, this.playerDot),
+      h("div", { class: "track-strip" }, ...this.opponentDots, this.playerDot),
       h("div", { class: "race-line small" }, h("span", {}, "Старт"), this.gap, h("span", {}, `${formatNumber(options.distanceM)} м`)));
 
     const pedal = (action: RaceAction, label: string, extra = ""): HTMLElement => {
@@ -110,7 +111,9 @@ export class RaceHud {
     this.revBar.style.setProperty("--shift", String(Math.min(1, v.upshiftRpm / v.revLimitRpm)));
     this.gear.classList.toggle("shift-now", !this.options.automatic && v.rpm >= v.upshiftRpm);
     this.playerDot.style.left = `${Math.min(1, v.playerProgress) * 100}%`;
-    this.opponentDot.style.left = `${Math.min(1, v.opponentProgress) * 100}%`;
+    this.opponentDots.forEach((dot, i) => {
+      dot.style.left = `${Math.min(1, v.opponentProgress[i] ?? 0) * 100}%`;
+    });
     this.gap.textContent = Math.abs(v.gapM) < 0.5 ? "Вровень"
       : v.gapM > 0 ? `Вы впереди на ${formatNumber(v.gapM)} м` : `Отставание ${formatNumber(-v.gapM)} м`;
   }
@@ -129,25 +132,26 @@ export class RaceHud {
     if (lines) this.telemetry.textContent = lines.join("\n");
   }
 
-  showPause(onResume: () => void, onRestart: () => void, onExit: () => void): void {
-    this.openDialog(h("h2", {}, "Пауза"), h("div", { class: "actions" },
-      h("button", { type: "button", class: "btn primary", onclick: onResume }, "Продолжить"),
-      h("button", { type: "button", class: "btn ghost", onclick: onRestart }, "Заново"),
-      h("button", { type: "button", class: "btn ghost", onclick: onExit }, "К заездам")));
+  showPause(actions: SlipAction[]): void {
+    this.openDialog(h("h2", {}, "Пауза"), this.actionRow(actions));
   }
 
-  /** Drag-strip timing slip. */
-  showResult(title: string, rows: SlipRow[], footer: string, onRestart: () => void, onExit: () => void): void {
+  /** Drag-strip timing slip. The first cell of each row is its heading. */
+  showResult(title: string, header: string[], rows: string[][], footer: string, actions: SlipAction[]): void {
     this.openDialog(
       h("h2", {}, title),
       h("table", {},
-        h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Вы"), h("th", {}, "Соперник"))),
-        h("tbody", {}, rows.map((row) => h("tr", {}, h("th", {}, row.label), h("td", {}, row.player), h("td", {}, row.opponent))))),
+        h("thead", {}, h("tr", {}, header.map((cell) => h("th", {}, cell)))),
+        h("tbody", {}, rows.map(([first, ...rest]) => h("tr", {}, h("th", {}, first), rest.map((cell) => h("td", {}, cell)))))),
       h("p", {}, footer),
-      h("div", { class: "actions" },
-        h("button", { type: "button", class: "btn primary", onclick: onRestart }, "Ещё раз"),
-        h("button", { type: "button", class: "btn ghost", onclick: onExit }, "К заездам")));
+      this.actionRow(actions));
     this.dialogHost.querySelector(".dialog")!.classList.add("slip");
+    if (header.length > 3) this.dialogHost.querySelector(".dialog")!.classList.add("wide");
+  }
+
+  private actionRow(actions: SlipAction[]): HTMLElement {
+    return h("div", { class: "actions" }, actions.map((action, i) =>
+      h("button", { type: "button", class: `btn ${i === 0 ? "primary" : "ghost"}`, onclick: action.run }, action.label)));
   }
 
   closeDialog(): void {

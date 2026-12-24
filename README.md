@@ -60,6 +60,21 @@ This builds the shared simulation package, then starts:
 
 Use **GARAGE** from the main menu to open the Engineering Lab.
 
+## Играть с друзьями
+
+Игру запускает один человек (хост), остальным нужен только браузер.
+
+1. Остановите `npm run dev` (Ctrl+C), затем выполните `npm run play`. Команда соберёт игру и запустит её на http://localhost:5173. Адрес тот же, что и при разработке, поэтому ваша карьера сохраняется.
+2. Откройте этот адрес, вкладка «С друзьями», введите имя и нажмите «Создать комнату».
+3. Дайте друзьям доступ:
+   - **Та же Wi-Fi сеть:** отправьте им адрес `http://192.168.…:5173` из окна терминала и добавьте в конец `/?room=КОД`. Если Windows спросит про доступ Node.js к сети, разрешите.
+   - **Через интернет:** в VS Code откройте панель Ports (Порты), нажмите Forward a Port, укажите `5173`, затем правой кнопкой по порту: Port Visibility → Public. Понадобится вход через GitHub. Отправьте друзьям полученный https-адрес с `/?room=КОД`. При первом открытии сервис туннелей может показать предупреждение, его нужно подтвердить.
+4. Все нажимают «Готов», и начинается отсчёт.
+
+Друг без карьеры сначала бесплатно выбирает стартовую машину. Хозяин комнаты задаёт дистанцию (500 или 1000 м) и правила: любая заводская машина или своя с тюнингом. Дружеские заезды не дают RC и не расходуют топливо и ресурс.
+
+Компьютер хоста должен оставаться включённым. Каждый клиент сам считает физику своей машины, сервер пересылает положения и сравнивает время от собственного зелёного сигнала, так что пинг на результат не влияет. Защиты от читов нет: режим рассчитан на своих.
+
 ## Validation commands
 
 ```bash
@@ -258,3 +273,10 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - A breakdown occurs every 10–20 gentle races, sooner with abuse (limiter, wheelspin, nitrous, throttle shifts).
 - Wear is applied when a run ends; a run abandoned from the pause menu costs nothing.
 - Wear rates and prices are game-balance values.
+
+## Current milestone: Friendly network races v1.2
+
+- Rooms for 2–4 players with a five-character code and invitation link; the Colyseus `race` room replaces the old participant-list `lobby`.
+- Race rules live in `packages/shared/src/net/race.ts` and are covered by tests.
+- `npm run play` builds the game and serves client and server from one port.
+- Limitations: no reconnection after a dropped connection, no anti-cheat, a hidden browser tab pauses that player's car, no permanent hosting.

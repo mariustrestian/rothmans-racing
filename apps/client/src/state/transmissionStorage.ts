@@ -9,7 +9,7 @@ import { getVehicleStorageKey } from "./selectedVehicle";
 export function loadTransmissionTuning(vehicle: VehicleSpec): TransmissionTuningSettings {
   const defaults = getDefaultTransmissionTuning(vehicle);
   try {
-    const raw = window.localStorage.getItem(getVehicleStorageKey("transmission"));
+    const raw = window.localStorage.getItem(getVehicleStorageKey("transmission", vehicle.id));
     if (!raw) return defaults;
     return normalizeTransmissionTuning(
       vehicle,

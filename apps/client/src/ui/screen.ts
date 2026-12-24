@@ -3,10 +3,11 @@ import { loadCareer } from "../state/career";
 import { saveSelectedVehicleId, loadSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "./dom";
 
-export type NavKey = "starter" | "home" | "garage" | "service" | "lab" | "parts" | "ecu" | "gearbox" | "bench" | "controls";
+export type NavKey = "starter" | "home" | "online" | "garage" | "service" | "lab" | "parts" | "ecu" | "gearbox" | "bench" | "controls";
 
 const MAIN_NAV: Array<{ label: string; scene: string; keys: NavKey[] }> = [
   { label: "Карьера", scene: "MainMenuScene", keys: ["home"] },
+  { label: "С друзьями", scene: "OnlineScene", keys: ["online"] },
   { label: "Гараж", scene: "GarageScene", keys: ["garage"] },
   { label: "Тюнинг", scene: "PartsCatalogScene", keys: ["lab", "parts", "ecu", "gearbox", "bench"] },
   { label: "Сервис", scene: "ServiceScene", keys: ["service"] },

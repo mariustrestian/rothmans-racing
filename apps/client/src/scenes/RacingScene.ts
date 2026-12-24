@@ -7,19 +7,21 @@ import {
   requestShift,
   stepPowertrain,
   updateAutomaticShifting,
+  rankRacers,
 } from "@rothmans/shared";
-import type { PowertrainControls, PowertrainState, RunReport, VehicleSpec } from "@rothmans/shared";
+import type { PowertrainControls, PowertrainState, RaceResult, Racer, RunReport, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
+import { netSession, setInviteInAddressBar } from "../net/session";
 import { hasFuel, loadCareer, recordRaceResult, recordWear, type RaceOutcome } from "../state/career";
 import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
-import { loadCurrentVehicle } from "../state/currentBuild";
+import { buildForFriendRace, loadCurrentVehicle } from "../state/currentBuild";
 import { buildOpponent, getEvent, type CareerEvent } from "../state/events";
 import { CarVisual } from "../race/carVisual";
 import { TyreEffects } from "../race/tyreEffects";
 import { formatNumber } from "../ui/dom";
-import { RaceHud, type SlipRow } from "../ui/raceHud";
+import { RaceHud } from "../ui/raceHud";
 
 type RacePhase = "countdown" | "racing" | "finished";
 
@@ -49,6 +51,19 @@ const CLUTCH_PRESS_RATE = 8;
 const CLUTCH_LAUNCH_RELEASE_RATE = 2;
 const CLUTCH_SHIFT_RELEASE_RATE = 6;
 const MARKER_STEP_M = 100;
+const SNAPSHOT_INTERVAL_S = 0.05;
+/** A silent rival is not extrapolated further than this. */
+const MAX_EXTRAPOLATION_S = 0.3;
+
+/** A car in another lane: driven by the computer, or mirrored from a friend's game. */
+interface Rival {
+  car: SimCar;
+  visual: CarVisual;
+  name: string;
+  /** Network player id; absent for the computer. */
+  remoteId?: string;
+  label?: Phaser.GameObjects.Text;
+}
 
 function makeSimCar(vehicle: VehicleSpec): SimCar {
   return {
@@ -65,6 +80,10 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
   };
 }
 
+function formatValue(number: number | null, digits: number, unit: string): string {
+  return number === null ? "—" : `${formatNumber(number, digits)} ${unit}`;
+}
+
 export class RacingScene extends Phaser.Scene {
   private targetDistanceM = 500;
   private event!: CareerEvent;
@@ -76,7 +95,10 @@ export class RacingScene extends Phaser.Scene {
   private countdownSeconds = COUNTDOWN_S;
   private raceElapsedSeconds = 0;
   private player!: SimCar;
-  private opponent!: SimCar;
+  private rivals: Rival[] = [];
+  private online = false;
+  private snapshotClock = 0;
+  private resultSent = false;
   private playerClutchEngagement = 1;
   private bindings!: ControlBindings;
   private heldCodes = new Set<string>();
@@ -91,7 +113,6 @@ export class RacingScene extends Phaser.Scene {
   private world!: Phaser.GameObjects.Graphics;
   private flames!: Phaser.GameObjects.Graphics;
   private playerCar!: CarVisual;
-  private opponentCar!: CarVisual;
   private effects!: TyreEffects;
   private markers: Phaser.GameObjects.Text[] = [];
 
@@ -99,9 +120,10 @@ export class RacingScene extends Phaser.Scene {
     super("RacingScene");
   }
 
-  init(data: { eventId?: string }): void {
+  init(data: { eventId?: string; online?: boolean }): void {
+    this.online = data.online === true;
     this.event = getEvent(data.eventId);
-    this.targetDistanceM = this.event.distanceM;
+    this.targetDistanceM = this.online ? netSession.view?.distanceM ?? 500 : this.event.distanceM;
   }
 
   preload(): void {
@@ -110,9 +132,15 @@ export class RacingScene extends Phaser.Scene {
 
   create(): void {
     this.ready = false;
-    const vehicle = loadCurrentVehicle();
+    const room = this.online ? netSession.view : null;
+    const me = room?.players.find((player) => player.id === netSession.id);
+    if (this.online && (!room || !me)) {
+      this.scene.start("OnlineScene");
+      return;
+    }
+    const vehicle = room && me ? buildForFriendRace(me.vehicleId, room.garage) : loadCurrentVehicle();
     const car = loadCareer()?.cars[vehicle.id];
-    if (!car || !hasFuel(car, this.targetDistanceM)) {
+    if (!this.online && (!car || !hasFuel(car, this.targetDistanceM))) {
       this.scene.start(car ? "ServiceScene" : "StarterScene");
       return;
     }
@@ -120,9 +148,10 @@ export class RacingScene extends Phaser.Scene {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0,
     };
-    this.warning = carWarnings(car.condition)[0] ?? "";
+    this.warning = !this.online && car ? carWarnings(car.condition)[0] ?? "" : "";
     this.player = makeSimCar(vehicle);
-    this.opponent = makeSimCar(buildOpponent(this.event, this.player.vehicle.id));
+    this.resultSent = false;
+    this.snapshotClock = 0;
     this.playerClutchEngagement = 1;
     this.bindings = loadControlBindings();
     this.phase = "countdown";
@@ -135,7 +164,20 @@ export class RacingScene extends Phaser.Scene {
 
     this.world = this.add.graphics();
     this.flames = this.add.graphics().setDepth(5);
-    this.opponentCar = new CarVisual(this, this.opponent.vehicle.id, 2, this.opponent.vehicle.drivetrain);
+    const makeRival = (spec: VehicleSpec, name: string, index: number, remoteId?: string): Rival => ({
+      car: makeSimCar(spec),
+      visual: new CarVisual(this, spec.id, 1.5 + index * 0.5, spec.drivetrain),
+      name,
+      remoteId,
+      label: remoteId ? this.add.text(0, 0, name, {
+        fontFamily: "system-ui, Arial, sans-serif", fontSize: "13px", fontStyle: "bold",
+        color: "#f2efe8", backgroundColor: "#0f1012", padding: { x: 6, y: 2 },
+      }).setOrigin(0.5, 1).setDepth(6) : undefined,
+    });
+    this.rivals = room
+      ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
+        .map((player, i) => makeRival(buildForFriendRace(player.vehicleId, "stock"), player.name, i, player.id))
+      : [makeRival(buildOpponent(this.event, vehicle.id), "Соперник", 1)];
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
     this.effects = new TyreEffects(this);
     this.markers = Array.from({ length: this.targetDistanceM / MARKER_STEP_M + 1 }, (_, i) =>
@@ -147,7 +189,7 @@ export class RacingScene extends Phaser.Scene {
     this.hud = new RaceHud({
       distanceM: this.targetDistanceM,
       playerName: VEHICLE_INFO[this.player.vehicle.id]!.short,
-      opponentName: VEHICLE_INFO[this.opponent.vehicle.id]!.short,
+      opponentNames: this.rivals.map((rival) => rival.remoteId ? rival.name : VEHICLE_INFO[rival.car.vehicle.id]!.short),
       automatic: this.player.vehicle.transmissionType === "automatic",
       touch: this.sys.game.device.input.touch || window.innerWidth < 760,
       onPress: (action) => { this.touchHeld.add(action); this.touchPressed.add(action); },
@@ -161,11 +203,18 @@ export class RacingScene extends Phaser.Scene {
     window.addEventListener("keydown", this.handleKeyDown, true);
     window.addEventListener("keyup", this.handleKeyUp, true);
     window.addEventListener("blur", this.releaseAll);
+    if (this.online) {
+      netSession.listen({
+        onChange: () => { if (this.phase === "finished") this.showStandings(); },
+        onClose: () => this.showConnectionLost(),
+      });
+    }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener("keydown", this.handleKeyDown, true);
       window.removeEventListener("keyup", this.handleKeyUp, true);
       window.removeEventListener("blur", this.releaseAll);
       this.hud.root.remove();
+      if (this.online) netSession.listen({});
     });
     this.ready = true;
     this.render(0);
@@ -175,18 +224,20 @@ export class RacingScene extends Phaser.Scene {
     if (!this.ready) return;
     const dt = Math.min(0.05, Math.max(0, deltaMs / 1_000));
     if (this.consumeAction("pause")) this.togglePause();
-    if (this.consumeAction("restart")) {
+    if (this.consumeAction("restart") && !this.online) {
       this.restart();
       return;
     }
     if (this.consumeAction("telemetry")) this.toggleTelemetry();
-    // Cars keep rolling behind the timing slip; only pause freezes the picture.
-    const step = this.paused ? 0 : dt;
+    // Cars keep rolling behind the timing slip; only a solo pause freezes the picture.
+    const step = this.paused && !this.online ? 0 : dt;
     if (step > 0 && this.phase !== "finished") this.simulate(step);
     else if (step > 0) {
-      this.advanceCar(this.player, { throttle: 0, brake: 0.3, clutchEngagement: 0 }, step);
-      this.advanceCar(this.opponent, { throttle: 0, brake: 0.3, clutchEngagement: 0 }, step);
+      for (const car of [this.player, ...this.rivals.filter((r) => !r.remoteId).map((r) => r.car)]) {
+        this.advanceCar(car, { throttle: 0, brake: 0.3, clutchEngagement: 0 }, step);
+      }
     }
+    if (this.online && step > 0) this.syncOnline(step);
     this.render(step);
     this.pressedCodes.clear();
     this.touchPressed.clear();
@@ -196,7 +247,6 @@ export class RacingScene extends Phaser.Scene {
     const automatic = this.player.vehicle.transmissionType === "automatic";
     if (automatic) updateAutomaticShifting(this.player.vehicle, this.player.powertrain, this.player.upshiftRpm);
     else this.handleManualShifting();
-    updateAutomaticShifting(this.opponent.vehicle, this.opponent.powertrain, this.opponent.upshiftRpm);
 
     const clutchTarget = this.isActionDown("clutch") ? 0 : 1;
     const releaseRate = this.player.powertrain.dynamics.speedMps < 4
@@ -208,14 +258,19 @@ export class RacingScene extends Phaser.Scene {
     );
 
     this.advanceCar(this.player, this.playerControls(), dt);
-    this.advanceCar(this.opponent, this.opponentControls(), dt);
+    for (const { car, remoteId } of this.rivals) {
+      if (remoteId) continue;
+      updateAutomaticShifting(car.vehicle, car.powertrain, car.upshiftRpm);
+      this.advanceCar(car, this.opponentControls(car), dt);
+    }
     this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
     this.trackAbuse(dt);
 
     if (this.phase === "countdown") {
       this.countdownSeconds -= dt;
       if (this.player.powertrain.dynamics.distanceM > FALSE_START_DISTANCE_M) {
-        this.finishRace("Фальстарт — заезд проигран");
+        if (this.online) this.finishOnline(true);
+        else this.finishRace("Фальстарт — заезд проигран");
       } else if (this.countdownSeconds <= 0) {
         this.phase = "racing";
       }
@@ -224,8 +279,14 @@ export class RacingScene extends Phaser.Scene {
 
     this.raceElapsedSeconds += dt;
     this.recordSplits(this.player);
-    this.recordSplits(this.opponent);
-    if (this.player.finished && this.opponent.finished) this.resolveRace();
+    for (const rival of this.rivals) if (!rival.remoteId) this.recordSplits(rival.car);
+    if (this.online) {
+      if (this.player.finished) this.finishOnline(false);
+      else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) this.finishOnline(false);
+      return;
+    }
+    const opponent = this.rivals[0]!.car;
+    if (this.player.finished && opponent.finished) this.resolveRace();
     else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) {
       // A finisher still beats a car that ran out of time.
       if (this.player.finished) this.resolveRace();
@@ -258,13 +319,13 @@ export class RacingScene extends Phaser.Scene {
     };
   }
 
-  private opponentControls(): PowertrainControls {
-    const launchRpm = this.opponent.vehicle.engine.ecu.launchControlRpm;
+  private opponentControls(car: SimCar): PowertrainControls {
+    const launchRpm = car.vehicle.engine.ecu.launchControlRpm;
     const sinceReaction = this.phase === "countdown" ? -1 : this.raceElapsedSeconds - this.event.reactionS;
     if (sinceReaction < 0) return { throttle: 1, brake: 1, clutchEngagement: 0, launchRpmLimit: launchRpm };
     return {
       throttle: 1, brake: 0, clutchEngagement: Math.min(1, sinceReaction / AI_CLUTCH_RELEASE_S),
-      nitrous: this.opponent.powertrain.gearIndex >= 1,
+      nitrous: car.powertrain.gearIndex >= 1,
     };
   }
 
@@ -309,7 +370,7 @@ export class RacingScene extends Phaser.Scene {
 
   private resolveRace(): void {
     const playerTime = this.player.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
-    const aiTime = this.opponent.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
+    const aiTime = this.rivals[0]!.car.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
     if (Math.abs(playerTime - aiTime) < 0.001) this.finishRace("Ничья", "draw");
     else if (playerTime < aiTime) this.finishRace("Победа", "win");
     else this.finishRace("Поражение", "loss");
@@ -327,17 +388,107 @@ export class RacingScene extends Phaser.Scene {
       fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "",
       this.run.throttleShifts > 0 ? `Переключений с нажатым газом: ${this.run.throttleShifts}.` : "",
     ].filter(Boolean).join(" ");
-    const value = (number: number | null, digits: number, unit: string): string =>
-      number === null ? "—" : `${formatNumber(number, digits)} ${unit}`;
-    const row = (label: string, pick: (car: SimCar) => number | null, digits = 3, unit = "с"): SlipRow =>
-      ({ label, player: value(pick(this.player), digits, unit), opponent: value(pick(this.opponent), digits, unit) });
-    this.hud.showResult(title, [
+    const opponent = this.rivals[0]!.car;
+    const row = (label: string, pick: (car: SimCar) => number | null, digits = 3, unit = "с"): string[] =>
+      [label, formatValue(pick(this.player), digits, unit), formatValue(pick(opponent), digits, unit)];
+    this.hud.showResult(title, ["", "Вы", "Соперник"], [
       row("Реакция", (car) => car.reactionS),
       row("18 метров", (car) => car.sixtyFootS),
       row("0–100 км/ч", (car) => car.hundredS),
       row(`${formatNumber(this.targetDistanceM)} метров`, (car) => car.finishTimeSeconds),
       row("Скорость на финише", (car) => car.trapKph, 1, "км/ч"),
-    ], notes ? `${footer} ${notes}` : footer, () => this.restart(), () => this.scene.start("MainMenuScene"));
+    ], notes ? `${footer} ${notes}` : footer, [
+      { label: "Ещё раз", run: () => this.restart() },
+      { label: "К заездам", run: () => this.scene.start("MainMenuScene") },
+    ]);
+  }
+
+  /** Reports this car's run to the room and shows the standings so far. */
+  private finishOnline(foul: boolean): void {
+    if (this.resultSent) return;
+    this.resultSent = true;
+    this.phase = "finished";
+    this.paused = false;
+    const car = this.player;
+    netSession.sendResult({
+      finishS: car.finishTimeSeconds, reactionS: car.reactionS, sixtyFootS: car.sixtyFootS,
+      hundredS: car.hundredS, trapKph: car.trapKph, foul,
+    });
+    this.hud.showResult(foul ? "Фальстарт" : "Финиш", ["Пилот"], [], "Отправляем результат…", []);
+  }
+
+  private showStandings(): void {
+    const room = netSession.view;
+    // Until the server has echoed our result, the view is still from before the finish.
+    const mine = room?.players.find((player) => player.id === netSession.id);
+    if (!room || !mine?.result) return;
+    const done = room.phase !== "racing";
+    const ranked = rankRacers(room.players);
+    const time = (racer: Racer): string => {
+      const result: RaceResult | null = racer.result;
+      if (!result) return "едет";
+      if (result.foul) return "фальстарт";
+      return result.finishS === null ? "не доехал" : formatValue(result.finishS, 3, "с");
+    };
+    const place = ranked.findIndex((racer) => racer.id === mine.id) + 1;
+    const title = mine.result.foul ? "Фальстарт" : !done ? "Финиш" : place === 1 && mine.result.finishS !== null
+      ? "Победа" : `Место: ${place}`;
+    this.hud.showResult(title, ["Пилот", "Время", "Реакция", "На финише"],
+      ranked.map((racer) => [
+        racer.id === mine.id ? `${racer.name} (вы)` : racer.name,
+        time(racer),
+        formatValue(racer.result?.reactionS ?? null, 3, "с"),
+        formatValue(racer.result?.trapKph ?? null, 1, "км/ч"),
+      ]),
+      done ? "Дружеский заезд окончен." : "Ждём остальных…",
+      [
+        { label: "В комнату", run: () => this.scene.start("OnlineScene") },
+        { label: "Покинуть комнату", run: () => this.leaveRoom() },
+      ]);
+  }
+
+  private showConnectionLost(): void {
+    this.phase = "finished";
+    this.hud.showResult("Связь потеряна", [], [], "Комната недоступна.", [
+      { label: "К комнатам", run: () => this.scene.start("OnlineScene") },
+    ]);
+  }
+
+  private leaveRoom(): void {
+    setInviteInAddressBar(null);
+    void netSession.leave();
+    this.scene.start("MainMenuScene");
+  }
+
+  /** Sends this car's position and moves the friends' cars toward where they should be by now. */
+  private syncOnline(dt: number): void {
+    this.snapshotClock += dt;
+    if (this.snapshotClock >= SNAPSHOT_INTERVAL_S) {
+      this.snapshotClock = 0;
+      const { powertrain } = this.player;
+      netSession.sendSnapshot({
+        distanceM: powertrain.dynamics.distanceM,
+        speedMps: powertrain.dynamics.speedMps,
+        accelerationG: powertrain.accelerationG,
+        slipMps: powertrain.wheelSlipMps,
+        shifting: powertrain.shiftRemainingS > 0,
+        nitrous: powertrain.nitrousActive,
+      });
+    }
+    for (const { car, remoteId } of this.rivals) {
+      const snapshot = remoteId ? netSession.snapshots.get(remoteId) : undefined;
+      if (!snapshot) continue;
+      const age = Math.min(MAX_EXTRAPOLATION_S, (performance.now() - snapshot.receivedAt) / 1_000);
+      const target = snapshot.distanceM + snapshot.speedMps * age;
+      const state = car.powertrain;
+      const moved = state.dynamics.distanceM + snapshot.speedMps * dt;
+      state.dynamics.distanceM = moved + (target - moved) * Math.min(1, dt * 8);
+      state.dynamics.speedMps = snapshot.speedMps;
+      state.accelerationG = snapshot.accelerationG;
+      state.wheelSlipMps = snapshot.slipMps;
+      state.shiftRemainingS = snapshot.shifting ? 0.1 : 0;
+      state.nitrousActive = snapshot.nitrous;
+    }
   }
 
   private restart(): void {
@@ -349,7 +500,12 @@ export class RacingScene extends Phaser.Scene {
     this.paused = !this.paused;
     this.releaseAll();
     if (!this.paused) return this.hud.closeDialog();
-    this.hud.showPause(() => this.togglePause(), () => this.restart(), () => this.scene.start("MainMenuScene"));
+    const resume = { label: "Продолжить", run: () => this.togglePause() };
+    this.hud.showPause(this.online
+      // A network race cannot be frozen; the menu only offers a way out.
+      ? [resume, { label: "Покинуть комнату", run: () => this.leaveRoom() }]
+      : [resume, { label: "Заново", run: () => this.restart() },
+        { label: "К заездам", run: () => this.scene.start("MainMenuScene") }]);
   }
 
   private toggleTelemetry(): void {
@@ -374,7 +530,8 @@ export class RacingScene extends Phaser.Scene {
   private render(dt: number): void {
     const { powertrain } = this.player;
     const distance = powertrain.dynamics.distanceM;
-    const opponentDistance = this.opponent.powertrain.dynamics.distanceM;
+    const rivalDistances = this.rivals.map((rival) => rival.car.powertrain.dynamics.distanceM);
+    const leader = rivalDistances.length ? Math.max(...rivalDistances) : distance;
     this.hud.update({
       speedKph: powertrain.dynamics.speedMps * 3.6,
       rpm: powertrain.engineRpm,
@@ -384,8 +541,8 @@ export class RacingScene extends Phaser.Scene {
         ? `D${powertrain.gearIndex + 1}` : String(powertrain.gearIndex + 1),
       elapsedS: this.player.finishTimeSeconds ?? this.raceElapsedSeconds,
       playerProgress: distance / this.targetDistanceM,
-      opponentProgress: opponentDistance / this.targetDistanceM,
-      gapM: distance - opponentDistance,
+      opponentProgress: rivalDistances.map((metres) => metres / this.targetDistanceM),
+      gapM: distance - leader,
       nitrous: this.player.vehicle.nitrous
         ? powertrain.nitrousRemainingS / this.player.vehicle.nitrous.durationS : null,
     });
@@ -393,7 +550,7 @@ export class RacingScene extends Phaser.Scene {
     this.hud.setLights(this.phase === "countdown" ? (this.countdownSeconds > 2.1 ? 0 : this.countdownSeconds > 1 ? 1 : 2)
       : this.raceElapsedSeconds < 1.5 ? 3 : 0);
     this.hud.setTelemetry(this.telemetryVisible ? this.telemetryLines() : null);
-    this.drawWorld(dt, distance, opponentDistance);
+    this.drawWorld(dt, distance);
   }
 
   private telemetryLines(): string[] {
@@ -412,13 +569,16 @@ export class RacingScene extends Phaser.Scene {
   }
 
   /** Side view that follows the player's car; the strip scrolls underneath. */
-  private drawWorld(dt: number, distance: number, opponentDistance: number): void {
+  private drawWorld(dt: number, distance: number): void {
     const { width, height } = this.scale;
     const topEdge = this.hud.top.offsetHeight + 8;
     const bottomEdge = height - this.hud.bottom.offsetHeight - 12;
     const space = Math.max(150, bottomEdge - topEdge);
-    const laneHeight = Math.min(130, space * 0.3);
-    const roadTop = topEdge + Math.max(space * 0.34, (space - laneHeight * 2) * 0.62);
+    const lanes = Math.max(2, this.rivals.length + 1);
+    const laneHeight = Math.min(130, space * (lanes > 2 ? 0.75 : 0.6) / lanes);
+    const roadHeight = laneHeight * lanes;
+    const roadTop = topEdge + Math.min(space - roadHeight,
+      Math.max(space * (lanes > 2 ? 0.2 : 0.34), (space - roadHeight) * 0.62));
     const pxPerM = Math.min(Phaser.Math.Clamp(width * 0.24, 180, 300) / 4.5, laneHeight * 1.5 / 4.5 + 12);
     const originX = width * 0.3;
     const screenX = (metres: number): number => originX + (metres - distance) * pxPerM;
@@ -430,8 +590,8 @@ export class RacingScene extends Phaser.Scene {
     g.fillStyle(0x14161a, 1).fillRect(0, 0, width, height);
     g.fillStyle(0x1d2025, 1).fillRect(0, roadTop - 46, width, 46);
     g.fillStyle(0xe0202f, 1).fillRect(0, roadTop - 8, width, 4);
-    g.fillStyle(0x24262a, 1).fillRect(0, roadTop, width, laneHeight * 2);
-    g.fillStyle(0x0f1012, 1).fillRect(0, roadTop + laneHeight * 2, width, height);
+    g.fillStyle(0x24262a, 1).fillRect(0, roadTop, width, roadHeight);
+    g.fillStyle(0x0f1012, 1).fillRect(0, roadTop + roadHeight, width, height);
 
     // Barrier posts every 10 m and lane dashes every 9 m give a sense of speed.
     const repeat = (spacingM: number, draw: (x: number) => void): void => {
@@ -439,11 +599,15 @@ export class RacingScene extends Phaser.Scene {
       for (let x = ((screenX(0) % step) + step) % step - step; x < width + step; x += step) draw(x);
     };
     repeat(10, (x) => g.fillStyle(0x30343b, 1).fillRect(x, roadTop - 46, 5, 38));
-    repeat(9, (x) => g.fillStyle(0xf2efe8, 0.4).fillRect(x, roadTop + laneHeight - 2, pxPerM * 3, 4));
+    repeat(9, (x) => {
+      for (let lane = 1; lane < lanes; lane += 1) {
+        g.fillStyle(0xf2efe8, 0.4).fillRect(x, roadTop + laneHeight * lane - 2, pxPerM * 3, 4);
+      }
+    });
 
-    g.fillStyle(0xf2efe8, 0.9).fillRect(screenX(0) - 3, roadTop, 6, laneHeight * 2);
+    g.fillStyle(0xf2efe8, 0.9).fillRect(screenX(0) - 3, roadTop, 6, roadHeight);
     const finishX = screenX(this.targetDistanceM);
-    for (let row = 0; row * 14 < laneHeight * 2 - 13; row += 1) {
+    for (let row = 0; row * 14 < roadHeight - 13; row += 1) {
       for (let col = 0; col < 2; col += 1) {
         g.fillStyle((row + col) % 2 ? 0x0f1012 : 0xf2efe8, 1).fillRect(finishX + col * 14, roadTop + row * 14, 14, 14);
       }
@@ -455,17 +619,21 @@ export class RacingScene extends Phaser.Scene {
 
     this.effects.drawMarks(g, screenX, width);
 
-    // Opponent in the far lane; pinned to the edge (and faded) when out of view.
-    const rivalX = screenX(opponentDistance);
-    const margin = VEHICLE_INFO[this.opponent.vehicle.id]!.lengthM * pxPerM * 0.3;
-    const offScreen = rivalX < 0 || rivalX > width;
-    this.drawCar(dt, this.opponentCar, this.opponent, Phaser.Math.Clamp(rivalX, margin, width - margin),
-      roadTop + laneHeight * 0.72, pxPerM, offScreen ? 0.35 : 1);
-    this.drawCar(dt, this.playerCar, this.player, originX, roadTop + laneHeight * 1.8, pxPerM, 1);
+    // Rivals in the far lanes; pinned to the edge (and faded) when out of view.
+    this.rivals.forEach((rival, i) => {
+      const x = screenX(rival.car.powertrain.dynamics.distanceM);
+      const margin = VEHICLE_INFO[rival.car.vehicle.id]!.lengthM * pxPerM * 0.3;
+      const offScreen = x < 0 || x > width;
+      const shownX = Phaser.Math.Clamp(x, margin, width - margin);
+      const groundY = roadTop + laneHeight * (i + 0.75);
+      this.drawCar(dt, rival.visual, rival.car, `rival${i}`, shownX, groundY, pxPerM, offScreen ? 0.35 : 1);
+      rival.label?.setPosition(shownX, groundY - pxPerM * 1.35);
+    });
+    this.drawCar(dt, this.playerCar, this.player, "player", originX, roadTop + laneHeight * (lanes - 0.2), pxPerM, 1);
     this.effects.update(dt, screenX, pxPerM);
   }
 
-  private drawCar(dt: number, visual: CarVisual, car: SimCar, x: number, groundY: number,
+  private drawCar(dt: number, visual: CarVisual, car: SimCar, trackId: string, x: number, groundY: number,
     pxPerM: number, alpha: number): void {
     const { powertrain, vehicle } = car;
     const { speedMps, distanceM } = powertrain.dynamics;
@@ -494,7 +662,7 @@ export class RacingScene extends Phaser.Scene {
     for (const wheel of visual.drivenWheels()) {
       const contact = visual.contact(wheel);
       const metres = distanceM + (contact.x - x) / pxPerM;
-      this.effects.emit(`${vehicle.id}:${wheel}`, dt, metres, metres - speedMps * dt, contact.y,
+      this.effects.emit(`${trackId}:${wheel}`, dt, metres, metres - speedMps * dt, contact.y,
         slip, speedMps, car === this.player ? 4.5 : 2.5);
     }
   }

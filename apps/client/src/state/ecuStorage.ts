@@ -3,11 +3,11 @@ import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 
 import { getVehicleStorageKey } from "./selectedVehicle";
 
-export function loadEngineECUSettings(engine: EngineSpec): EngineECUSettings {
+export function loadEngineECUSettings(engine: EngineSpec, vehicleId?: string): EngineECUSettings {
   // Launch control starts enabled so holding "Старт" keeps sensible revs.
   const defaults = { ...engine.ecu, launchControlEnabled: true };
   try {
-    const raw = window.localStorage.getItem(getVehicleStorageKey("ecu"));
+    const raw = window.localStorage.getItem(getVehicleStorageKey("ecu", vehicleId));
     if (!raw) return defaults;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {

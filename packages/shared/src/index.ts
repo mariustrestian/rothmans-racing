@@ -12,3 +12,4 @@ export * from "./vehicle/vehicleCatalog.js";
 export * from "./vehicle/powertrain.js";
 export * from "./vehicle/dragRun.js";
 export * from "./vehicle/wear.js";
+export * from "./net/race.js";
