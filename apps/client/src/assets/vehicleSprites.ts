@@ -25,11 +25,14 @@ export const VEHICLE_SPRITE_ASSETS = {
     file: "toyota-corolla-e120.png",
     label: "Toyota Corolla E120 1.6 Hatchback",
   },
+  "lada-2114-21114": { key: "racing-sprite-lada-2114", file: "lada-2114.png", label: "Lada Samara 2114" },
+  "lada-priora-21126": { key: "racing-sprite-lada-priora", file: "lada-priora.png", label: "Lada Priora" },
+  "opel-astra-f-c16se": { key: "racing-sprite-opel-astra-f", file: "opel-astra-f.png", label: "Opel Astra F Caravan" },
 } as const;
 
 export type VehicleSpriteId = keyof typeof VEHICLE_SPRITE_ASSETS;
 
-/** Preload all four local PNGs in a Phaser scene. */
+/** Preload all local PNGs in a Phaser scene. */
 export function preloadVehicleSprites(scene: Phaser.Scene): void {
   for (const asset of Object.values(VEHICLE_SPRITE_ASSETS)) {
     scene.load.image(asset.key, `/assets/vehicles/racing/${asset.file}`);

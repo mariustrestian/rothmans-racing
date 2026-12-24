@@ -35,6 +35,9 @@ export type RaceOutcome = "win" | "draw" | "loss";
 
 /** Dealer prices; the starter car is free. */
 export const CAR_PRICES: Record<string, number> = {
+  "lada-2114-21114": 4_500,
+  "opel-astra-f-c16se": 5_500,
+  "lada-priora-21126": 6_500,
   "dacia-duster-i-k9k": 7_000,
   "toyota-corolla-e120-3zzfe": 8_000,
   "mercedes-w202-c180-m111": 9_500,
@@ -45,12 +48,18 @@ const STORAGE_KEY = "rothmans-racing:career:v2";
 
 /** Odometer readings the cars arrive with, and tank sizes. */
 const ODOMETER_KM: Record<string, number> = {
+  "lada-2114-21114": 156_000,
+  "lada-priora-21126": 128_000,
+  "opel-astra-f-c16se": 297_000,
   "dacia-duster-i-k9k": 184_000,
   "toyota-corolla-e120-3zzfe": 212_000,
   "mercedes-w202-c180-m111": 268_000,
   "bmw-e39-520i-m54b22": 241_000,
 };
 export const TANK_L: Record<string, number> = {
+  "lada-2114-21114": 43,
+  "lada-priora-21126": 43,
+  "opel-astra-f-c16se": 52,
   "dacia-duster-i-k9k": 50,
   "toyota-corolla-e120-3zzfe": 55,
   "mercedes-w202-c180-m111": 62,

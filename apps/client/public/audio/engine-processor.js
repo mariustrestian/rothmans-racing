@@ -92,7 +92,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     // A longer engine note for big displacement, a freer pipe with a sport exhaust.
     const size = Math.sqrt(voice.displacementL / 1.6);
     const six = voice.cylinders >= 6;
-    this.pipe = new Pipe((voice.diesel ? 0.0115 : six ? 0.0082 : 0.0096) * size,
+    this.pipe = new Pipe((voice.diesel ? 0.0115 : six ? 0.0082 : 0.0096) * size * (voice.pipe ?? 1),
       voice.sport ? 0.62 : 0.48, voice.sport ? 0.55 : 0.3);
     this.body = new Filter("band", (voice.diesel ? 95 : six ? 150 : 120) / size, 1.4);
     this.throat = new Filter("band", (voice.diesel ? 330 : six ? 620 : 430) / size, 2.2);
@@ -118,7 +118,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.cylinder = (this.cylinder + 1) % cylinders;
     if (cut) return;
     const even = cylinders >= 6 ? 0.45 : 1;
-    const unevenness = 1 - (1 - UNEVEN[this.cylinder]) * even;
+    const unevenness = 1 - (1 - UNEVEN[this.cylinder]) * even * (this.voice.lope ?? 1);
     // Idle combustion is irregular; under load it settles.
     const jitter = 1 + this.noise() * (0.22 - 0.16 * load);
     const strength = (diesel ? 0.55 + 0.45 * load : 0.28 + 0.72 * load) * unevenness * jitter;
@@ -169,13 +169,14 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.pulse *= this.pulseDecay;
       const wave = this.pipe.run(pulse);
       let exhaust = this.muffler.run(wave) * 0.55 + this.body.run(wave) * 1.9 + this.throat.run(wave) * 1.1
-        + this.rasp.run(wave) * (voice.sport ? 0.9 : 0.35) * load * revs;
+        + this.rasp.run(wave) * (voice.sport ? 0.9 : 0.35) * (voice.rasp ?? 1) * load * revs;
 
       // Induction roar, pulsing with the intake strokes.
       const roar = this.intake.run(noise) * load * (0.12 + 0.5 * revs) * (0.5 + pulse)
         * (voice.coldAir ? 1.8 : 1);
       // Valvetrain and accessories.
-      const clatter = this.mechanical.run(noise) * (0.008 + 0.03 * revs) * (0.6 + pulse * 0.6);
+      const clatter = this.mechanical.run(noise) * (0.008 + 0.03 * revs) * (0.6 + pulse * 0.6)
+        * (voice.clatter ?? 1);
 
       let extra = 0;
       if (voice.diesel) {

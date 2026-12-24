@@ -18,6 +18,9 @@ const FACTORY = {
   "mercedes-w202-c180-m111": [122, 170],
   "bmw-e39-520i-m54b22": [170, 210],
   "toyota-corolla-e120-3zzfe": [110, 150],
+  "lada-2114-21114": [81, 120],
+  "lada-priora-21126": [98, 145],
+  "opel-astra-f-c16se": [100, 135],
 };
 
 /** Launches from a held RPM and releases the clutch over half a second. */

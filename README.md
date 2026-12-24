@@ -292,3 +292,15 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - `npm run play` builds the game and serves client and server from one port.
 - Money races (100–5000 RC, winner takes the pot, car wear), own cars only, one-tap touch shifting, `render.yaml`.
 - Limitations: no reconnection after a dropped connection, no anti-cheat, a hidden browser tab pauses that player's car, no permanent hosting.
+
+## Current milestone: Lada and Opel v1.3
+
+Three more cars, drawn from the owner's side-view pictures (scaled to 640 px wide). All are front-wheel drive with a five-speed manual, can be chosen as the free starter, bought later, tuned with the same parts as the Corolla and raced online.
+
+| Car | Engine | Model output | Factory | Dealer price |
+| --- | --- | --- | --- | --- |
+| Lada Samara 2114 | 1.6 8V VAZ-11183 | 78 hp, 124 Nm | 81 hp, 120 Nm | 4500 RC |
+| Opel Astra F Caravan | 1.6 C16SE | 98 hp, 138 Nm | 100 hp, 135 Nm | 5500 RC |
+| Lada Priora | 1.6 16V VAZ-21126 | 98 hp, 146 Nm | 98 hp, 145 Nm | 6500 RC |
+
+Each has its own engine voice (`CHARACTER` in `apps/client/src/audio/engineAudio.ts`). Limitations: the 2114 torque peak sits near 4000 rpm in the model, higher than on the real engine; masses, gear ratios and drag figures are approximations; the wheels in a picture share one radius even where perspective makes the two differ slightly.

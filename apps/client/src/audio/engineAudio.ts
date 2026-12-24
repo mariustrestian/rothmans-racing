@@ -10,7 +10,24 @@ export interface EngineVoiceSpec {
   induction: "none" | "turbo" | "roots" | "centrifugal";
   sport: boolean;
   coldAir: boolean;
+  /** Multipliers on the generic voice; 1 (or absent) leaves it unchanged. */
+  lope?: number;
+  clatter?: number;
+  rasp?: number;
+  pipe?: number;
 }
+
+type Character = Pick<EngineVoiceSpec, "lope" | "clatter" | "rasp" | "pipe">;
+
+/** Engines that would otherwise sound alike: same layout, nearly the same size. */
+const CHARACTER: Record<string, Character> = {
+  // Eight valves on solid tappets: lumpy idle and an audible tick.
+  "vaz-11183": { lope: 1.5, clatter: 2.4, rasp: 1.3, pipe: 1.1 },
+  // Sixteen valves breathe higher up and sound thinner and sharper.
+  "vaz-21126": { lope: 1.15, clatter: 1.5, rasp: 1.8, pipe: 0.92 },
+  // Old long-stroke Opel with hydraulic lifters: soft and deep.
+  "opel-c16se": { lope: 0.85, clatter: 1.1, rasp: 0.6, pipe: 1.2 },
+};
 
 export interface EngineFrame {
   rpm: number;
@@ -38,6 +55,7 @@ export function engineVoiceSpec(vehicle: VehicleSpec, partIds: readonly string[]
         ? turbocharger.compressor : "turbo",
     sport: partIds.includes("sport-exhaust"),
     coldAir: partIds.includes("cold-air-intake"),
+    ...CHARACTER[vehicle.engine.id],
   };
 }
 
