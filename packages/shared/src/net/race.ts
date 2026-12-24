@@ -26,6 +26,9 @@ export interface CarSnapshot {
   slipMps: number;
   shifting: boolean;
   nitrous: boolean;
+  /** For the sound of this car on other screens. */
+  rpm: number;
+  throttle: number;
 }
 
 export interface RaceResult {
@@ -72,7 +75,7 @@ const record = (value: unknown): Record<string, unknown> =>
 
 export function readSnapshot(value: unknown): CarSnapshot | null {
   const source = record(value);
-  const numbers = ["distanceM", "speedMps", "accelerationG", "slipMps"] as const;
+  const numbers = ["distanceM", "speedMps", "accelerationG", "slipMps", "rpm", "throttle"] as const;
   if (!numbers.every((key) => Number.isFinite(source[key]))) return null;
   return {
     distanceM: source.distanceM as number,
@@ -81,6 +84,8 @@ export function readSnapshot(value: unknown): CarSnapshot | null {
     slipMps: source.slipMps as number,
     shifting: source.shifting === true,
     nitrous: source.nitrous === true,
+    rpm: Math.min(20_000, Math.max(0, source.rpm as number)),
+    throttle: Math.min(1, Math.max(0, source.throttle as number)),
   };
 }
 

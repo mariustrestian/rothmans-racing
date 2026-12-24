@@ -1,3 +1,4 @@
+import { isMuted, toggleMuted } from "../audio/engineAudio";
 import type { RaceAction } from "../state/controlBindings";
 import { formatNumber, h } from "./dom";
 
@@ -58,6 +59,7 @@ export class RaceHud {
         this.timer,
         h("div", { class: "race-buttons" },
           h("button", { type: "button", class: "btn ghost", onclick: () => options.onTelemetry() }, "Приборы"),
+          this.soundButton(),
           h("button", { type: "button", class: "btn ghost", onclick: () => options.onPause() }, "Пауза"))),
       h("div", { class: "track-strip" }, ...this.opponentDots, this.playerDot),
       h("div", { class: "race-line small" }, h("span", {}, "Старт"), this.gap, h("span", {}, `${formatNumber(options.distanceM)} м`)));
@@ -130,6 +132,21 @@ export class RaceHud {
   setTelemetry(lines: string[] | null): void {
     this.telemetry.hidden = lines === null;
     if (lines) this.telemetry.textContent = lines.join("\n");
+  }
+
+  private soundButton(): HTMLElement {
+    const button = h("button", { type: "button", class: "btn ghost sound" });
+    const show = (muted: boolean): void => {
+      button.textContent = muted ? "🔇" : "🔊";
+      button.setAttribute("aria-label", muted ? "Включить звук" : "Выключить звук");
+    };
+    show(isMuted());
+    button.addEventListener("click", () => {
+      show(toggleMuted());
+      // Keep Space and Enter for driving.
+      button.blur();
+    });
+    return button;
   }
 
   showPause(actions: SlipAction[]): void {

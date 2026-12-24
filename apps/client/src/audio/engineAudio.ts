@@ -1,0 +1,154 @@
+import type { VehicleSpec } from "@rothmans/shared";
+
+/** What makes one engine sound unlike another. */
+export interface EngineVoiceSpec {
+  cylinders: number;
+  displacementL: number;
+  idleRpm: number;
+  redlineRpm: number;
+  diesel: boolean;
+  induction: "none" | "turbo" | "roots" | "centrifugal";
+  sport: boolean;
+  coldAir: boolean;
+}
+
+export interface EngineFrame {
+  rpm: number;
+  /** Throttle actually reaching the engine, 0..1. */
+  load: number;
+  slipMps: number;
+  nitrous: boolean;
+  limiter: boolean;
+  /** 0..1 */
+  volume: number;
+  /** -1 left .. 1 right */
+  pan: number;
+}
+
+export function engineVoiceSpec(vehicle: VehicleSpec, partIds: readonly string[] = []): EngineVoiceSpec {
+  const { geometry, turbocharger, fuelSystem } = vehicle.engine;
+  return {
+    cylinders: geometry.cylinders,
+    displacementL: geometry.displacementCc / 1_000,
+    idleRpm: geometry.idleRpm,
+    redlineRpm: geometry.redlineRpm,
+    diesel: fuelSystem.fuelDensityKgL > 0.8,
+    induction: !turbocharger ? "none"
+      : turbocharger.compressor === "roots" || turbocharger.compressor === "centrifugal"
+        ? turbocharger.compressor : "turbo",
+    sport: partIds.includes("sport-exhaust"),
+    coldAir: partIds.includes("cold-air-intake"),
+  };
+}
+
+const MUTE_KEY = "rothmans-racing:muted:v1";
+let context: AudioContext | null = null;
+let master: GainNode | null = null;
+let processor: Promise<boolean> = Promise.resolve(false);
+let muted = readMuted();
+let paused = false;
+
+function readMuted(): boolean {
+  try { return window.localStorage.getItem(MUTE_KEY) === "1"; } catch { return false; }
+}
+
+function applyMaster(): void {
+  if (context && master) master.gain.setTargetAtTime(muted || paused ? 0 : 0.6, context.currentTime, 0.03);
+}
+
+/** Browsers only allow sound after a gesture, so call this from input handlers. */
+function unlock(): void {
+  if (!context) {
+    if (!window.AudioContext) return;
+    // On iPhone this keeps the game audible with the silent switch on.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = "playback";
+    context = new AudioContext();
+    master = context.createGain();
+    master.connect(context.createDynamicsCompressor()).connect(context.destination);
+    // AudioWorklet needs https or localhost; without it the game stays silent.
+    processor = context.audioWorklet
+      ? context.audioWorklet.addModule(`${import.meta.env.BASE_URL}audio/engine-processor.js`)
+        .then(() => true, (error) => {
+          console.warn("[Rothmans Racing] Engine sound is unavailable:", error);
+          return false;
+        })
+      : Promise.resolve(false);
+    applyMaster();
+  }
+  if (context.state !== "running" && !document.hidden) void context.resume();
+}
+
+export function installAudioUnlock(): void {
+  for (const type of ["pointerdown", "pointerup", "keydown", "touchend"]) {
+    window.addEventListener(type, unlock, { capture: true, passive: true });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) void context?.suspend();
+    else void context?.resume();
+  });
+}
+
+export const isMuted = (): boolean => muted;
+
+export function toggleMuted(): boolean {
+  muted = !muted;
+  try { window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); } catch { /* optional */ }
+  applyMaster();
+  return muted;
+}
+
+export function setAudioPaused(value: boolean): void {
+  paused = value;
+  applyMaster();
+}
+
+/** One car's sound. Silent until the synthesiser has loaded. */
+export class EngineSound {
+  private node: AudioWorkletNode | null = null;
+  private gain: GainNode | null = null;
+  private panner: StereoPannerNode | null = null;
+  private boost = 0;
+  private disposed = false;
+
+  constructor(private readonly spec: EngineVoiceSpec) {
+    void processor.then((available) => {
+      if (!available || this.disposed || !context || !master) return;
+      this.node = new AudioWorkletNode(context, "engine-voice", {
+        numberOfInputs: 0, outputChannelCount: [1], processorOptions: spec,
+      });
+      this.gain = context.createGain();
+      this.gain.gain.value = 0;
+      this.panner = context.createStereoPanner();
+      this.node.connect(this.gain).connect(this.panner).connect(master);
+    });
+  }
+
+  update(frame: EngineFrame, dt: number): void {
+    if (!context || !this.node || !this.gain || !this.panner) return;
+    // Boost lags behind the pedal while the turbine spools.
+    const spool = this.spec.induction === "turbo"
+      ? frame.load * Math.min(1, Math.max(0, (frame.rpm - this.spec.idleRpm * 1.4) / (this.spec.redlineRpm * 0.3))) : 0;
+    this.boost += (spool - this.boost) * Math.min(1, dt / (spool > this.boost ? 0.45 : 0.15));
+    const now = context.currentTime;
+    const set = (name: string, value: number): void => {
+      this.node!.parameters.get(name)!.setValueAtTime(value, now);
+    };
+    set("rpm", frame.rpm);
+    set("load", frame.load);
+    set("boost", this.boost);
+    set("slip", frame.slipMps);
+    set("nitrous", frame.nitrous ? 1 : 0);
+    set("limiter", frame.limiter ? 1 : 0);
+    this.gain.gain.setTargetAtTime(frame.volume, now, 0.05);
+    this.panner.pan.setTargetAtTime(frame.pan, now, 0.05);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.node?.disconnect();
+    this.gain?.disconnect();
+    this.panner?.disconnect();
+    this.node = null;
+  }
+}

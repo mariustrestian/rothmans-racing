@@ -12,10 +12,11 @@ import {
   rankRacers,
 } from "@rothmans/shared";
 import type { PowertrainControls, PowertrainState, RaceResult, Racer, RoomView, RunReport, VehicleSpec } from "@rothmans/shared";
+import { EngineSound, engineVoiceSpec, setAudioPaused, type EngineVoiceSpec } from "../audio/engineAudio";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { netSession, setInviteInAddressBar } from "../net/session";
-import { hasFuel, loadCareer, recordRaceResult, recordWear, type RaceOutcome } from "../state/career";
+import { hasFuel, loadCareer, loadInstalledPartIds, recordRaceResult, recordWear, type RaceOutcome } from "../state/career";
 import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { buildRaceCar, loadCurrentVehicle } from "../state/currentBuild";
@@ -39,6 +40,9 @@ interface SimCar {
   sixtyFootS: number | null;
   hundredS: number | null;
   trapKph: number | null;
+  /** Throttle of the last step, for the engine sound. */
+  throttle: number;
+  sound?: EngineSound;
 }
 
 const AMBIENT_TEMPERATURE_C = 20;
@@ -79,6 +83,7 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
     sixtyFootS: null,
     hundredS: null,
     trapKph: null,
+    throttle: 0,
   };
 }
 
@@ -186,6 +191,9 @@ export class RacingScene extends Phaser.Scene {
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
         .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id))
       : [makeRival(buildOpponent(this.event, vehicle.id), "Соперник", 1)];
+    this.player.sound = new EngineSound(engineVoiceSpec(vehicle, loadInstalledPartIds(vehicle.id)));
+    for (const { car } of this.rivals) car.sound = new EngineSound(engineVoiceSpec(car.vehicle));
+    setAudioPaused(false);
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
     this.effects = new TyreEffects(this);
     this.markers = Array.from({ length: this.targetDistanceM / MARKER_STEP_M + 1 }, (_, i) =>
@@ -222,6 +230,7 @@ export class RacingScene extends Phaser.Scene {
       window.removeEventListener("keyup", this.handleKeyUp, true);
       window.removeEventListener("blur", this.releaseAll);
       this.hud.root.remove();
+      for (const car of [this.player, ...this.rivals.map((rival) => rival.car)]) car.sound?.dispose();
       if (this.online) {
         netSession.listen({});
         // Walking out of a money race still wears the car.
@@ -251,6 +260,7 @@ export class RacingScene extends Phaser.Scene {
     }
     if (this.online && step > 0) this.syncOnline(step);
     this.render(step);
+    this.playSounds(dt);
     this.pressedCodes.clear();
     this.touchPressed.clear();
   }
@@ -344,6 +354,7 @@ export class RacingScene extends Phaser.Scene {
   private advanceCar(car: SimCar, controls: PowertrainControls, dt: number): void {
     // A finished car keeps rolling past the line off the throttle.
     const coasting = car.finished ? { throttle: 0, brake: 0.3, clutchEngagement: 0 } : controls;
+    car.throttle = coasting.throttle;
     stepPowertrain(car.vehicle, car.powertrain, coasting,
       { roadSurface: ROAD_SURFACE, ambientTemperatureC: AMBIENT_TEMPERATURE_C }, dt);
   }
@@ -508,6 +519,8 @@ export class RacingScene extends Phaser.Scene {
         slipMps: powertrain.wheelSlipMps,
         shifting: powertrain.shiftRemainingS > 0,
         nitrous: powertrain.nitrousActive,
+        rpm: powertrain.engineRpm,
+        throttle: this.player.throttle,
       });
     }
     for (const { car, remoteId } of this.rivals) {
@@ -523,6 +536,31 @@ export class RacingScene extends Phaser.Scene {
       state.wheelSlipMps = snapshot.slipMps;
       state.shiftRemainingS = snapshot.shifting ? 0.1 : 0;
       state.nitrousActive = snapshot.nitrous;
+      state.engineRpm = snapshot.rpm;
+      car.throttle = snapshot.throttle;
+    }
+  }
+
+  private playSounds(dt: number): void {
+    const origin = this.player.powertrain.dynamics.distanceM;
+    const play = (car: SimCar, volume: number, pan: number): void => {
+      const state = car.powertrain;
+      const shifting = state.shiftRemainingS > 0;
+      car.sound?.update({
+        rpm: state.engineRpm,
+        load: shifting ? 0 : car.throttle,
+        slipMps: state.wheelSlipMps,
+        nitrous: state.nitrousActive,
+        limiter: car.throttle > 0.5 && state.engineRpm >= getRevLimitRpm(car.vehicle) * 0.99,
+        volume,
+        pan,
+      }, dt);
+    };
+    play(this.player, 1, -0.1);
+    // Rivals fade with distance and move across the stereo field.
+    for (const { car } of this.rivals) {
+      const gapM = car.powertrain.dynamics.distanceM - origin;
+      play(car, 0.45 / (1 + Math.abs(gapM) / 8), Phaser.Math.Clamp(gapM / 15, -0.9, 0.9));
     }
   }
 
@@ -534,6 +572,8 @@ export class RacingScene extends Phaser.Scene {
     if (this.phase === "finished") return;
     this.paused = !this.paused;
     this.releaseAll();
+    // A network race keeps running behind its menu, so it keeps its sound.
+    setAudioPaused(this.paused && !this.online);
     if (!this.paused) return this.hud.closeDialog();
     const resume = { label: "Продолжить", run: () => this.togglePause() };
     this.hud.showPause(this.online

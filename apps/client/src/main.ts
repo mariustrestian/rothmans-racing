@@ -12,6 +12,9 @@ import { StarterScene } from "./scenes/StarterScene";
 import { ServiceScene } from "./scenes/ServiceScene";
 import { OnlineScene } from "./scenes/OnlineScene";
 import "./style.css";
+import { installAudioUnlock } from "./audio/engineAudio";
+
+installAudioUnlock();
 
 const loadingElement = document.querySelector<HTMLDivElement>("#loading");
 let startupWatchdog: number | undefined;

@@ -1,0 +1,219 @@
+/**
+ * Real-time engine synthesis. Nothing is sampled: every firing of every cylinder
+ * is a pressure pulse that travels through an exhaust pipe and muffler model.
+ * Plain JavaScript because an AudioWorklet is loaded as a standalone module.
+ */
+
+/** Biquad in transposed direct form II (RBJ cookbook coefficients). */
+class Filter {
+  constructor(type, hz, q) {
+    this.type = type;
+    this.z1 = 0;
+    this.z2 = 0;
+    this.set(hz, q);
+  }
+
+  set(hz, q) {
+    const w = 2 * Math.PI * Math.min(hz, sampleRate * 0.45) / sampleRate;
+    const cos = Math.cos(w);
+    const alpha = Math.sin(w) / (2 * q);
+    const a0 = 1 + alpha;
+    let b0;
+    let b1;
+    let b2;
+    if (this.type === "low") [b0, b1, b2] = [(1 - cos) / 2, 1 - cos, (1 - cos) / 2];
+    else if (this.type === "high") [b0, b1, b2] = [(1 + cos) / 2, -1 - cos, (1 + cos) / 2];
+    else [b0, b1, b2] = [alpha, 0, -alpha];
+    this.b0 = b0 / a0;
+    this.b1 = b1 / a0;
+    this.b2 = b2 / a0;
+    this.a1 = -2 * cos / a0;
+    this.a2 = (1 - alpha) / a0;
+  }
+
+  run(x) {
+    const y = this.b0 * x + this.z1;
+    this.z1 = this.b1 * x - this.a1 * y + this.z2;
+    this.z2 = this.b2 * x - this.a2 * y;
+    return y;
+  }
+}
+
+/** Exhaust pipe: a damped echo between the engine and the open tail end. */
+class Pipe {
+  constructor(seconds, feedback, damping) {
+    this.buffer = new Float32Array(Math.max(2, Math.round(seconds * sampleRate)));
+    this.index = 0;
+    this.feedback = feedback;
+    this.damping = damping;
+    this.low = 0;
+  }
+
+  run(x) {
+    this.low += (this.buffer[this.index] - this.low) * this.damping;
+    // The open end reflects the wave inverted.
+    const y = x - this.low * this.feedback;
+    this.buffer[this.index] = y;
+    this.index = (this.index + 1) % this.buffer.length;
+    return y;
+  }
+}
+
+/** Fixed unevenness of each cylinder: the source of the lumpy half-orders. */
+const UNEVEN = [1, 0.8, 0.93, 0.72, 0.97, 0.85, 0.9, 0.78];
+
+const INPUTS = ["rpm", "load", "boost", "slip", "nitrous", "limiter"];
+
+class EngineProcessor extends AudioWorkletProcessor {
+  static get parameterDescriptors() {
+    return INPUTS.map((name) => ({ name, defaultValue: name === "rpm" ? 800 : 0, automationRate: "k-rate" }));
+  }
+
+  constructor(options) {
+    super();
+    const voice = options.processorOptions;
+    this.voice = voice;
+    this.seed = 22222;
+    this.rpm = voice.idleRpm;
+    this.load = 0;
+    this.boost = 0;
+    this.phase = 0;
+    this.cylinder = 0;
+    this.pulse = 0;
+    this.pulseDecay = 0.99;
+    this.knock = 0;
+    this.crackle = 0;
+    this.blowOff = 0;
+    this.lastBoostLoad = 0;
+    this.gate = 0;
+    this.whistle = 0;
+    this.whine = 0;
+    this.dc = 0;
+    // A longer engine note for big displacement, a freer pipe with a sport exhaust.
+    const size = Math.sqrt(voice.displacementL / 1.6);
+    const six = voice.cylinders >= 6;
+    this.pipe = new Pipe((voice.diesel ? 0.0115 : six ? 0.0082 : 0.0096) * size,
+      voice.sport ? 0.62 : 0.48, voice.sport ? 0.55 : 0.3);
+    this.body = new Filter("band", (voice.diesel ? 95 : six ? 150 : 120) / size, 1.4);
+    this.throat = new Filter("band", (voice.diesel ? 330 : six ? 620 : 430) / size, 2.2);
+    this.muffler = new Filter("low", 900, 0.8);
+    this.rasp = new Filter("band", six ? 2100 : 1700, 1.8);
+    this.intake = new Filter("band", 420, 1.1);
+    this.mechanical = new Filter("high", 3200, 0.7);
+    this.diesel = new Filter("band", 2300, 3.5);
+    this.air = new Filter("high", 4200, 0.7);
+    this.tyreA = new Filter("band", 880, 14);
+    this.tyreB = new Filter("band", 1370, 18);
+    this.pop = new Filter("band", 650, 1.2);
+    this.hiss = new Filter("band", 2600, 0.9);
+  }
+
+  noise() {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return this.seed / 1073741823.5 - 1;
+  }
+
+  fire(load, cut) {
+    const { cylinders, diesel } = this.voice;
+    this.cylinder = (this.cylinder + 1) % cylinders;
+    if (cut) return;
+    const even = cylinders >= 6 ? 0.45 : 1;
+    const unevenness = 1 - (1 - UNEVEN[this.cylinder]) * even;
+    // Idle combustion is irregular; under load it settles.
+    const jitter = 1 + this.noise() * (0.22 - 0.16 * load);
+    const strength = (diesel ? 0.55 + 0.45 * load : 0.28 + 0.72 * load) * unevenness * jitter;
+    this.pulse += strength;
+    const period = 2 / (this.rpm / 60 * cylinders);
+    this.pulseDecay = Math.exp(-1 / (sampleRate * Math.min(0.006, period * 0.28)));
+    if (diesel) this.knock += (1.1 - 0.7 * load) * jitter;
+  }
+
+  process(_inputs, outputs, parameters) {
+    const out = outputs[0][0];
+    const voice = this.voice;
+    const targetRpm = Math.max(300, parameters.rpm[0]);
+    const targetLoad = parameters.load[0];
+    const targetBoost = parameters.boost[0];
+    const slip = Math.min(1, Math.max(0, parameters.slip[0] - 0.6) / 5);
+    const nitrous = parameters.nitrous[0];
+    const limiter = parameters.limiter[0] > 0.5;
+    const lifted = this.lastBoostLoad > 0.6 && targetLoad < 0.2;
+    if (lifted && this.boost > 0.45 && !voice.diesel && voice.induction === "turbo") this.blowOff = this.boost;
+    if (lifted && voice.sport && !voice.diesel) this.crackle = 0.5;
+    this.lastBoostLoad = targetLoad;
+
+    const revs = Math.min(1, this.rpm / voice.redlineRpm);
+    this.muffler.set((voice.diesel ? 500 : 700) + (voice.sport ? 1500 : 500) * this.load + 2600 * revs * revs, 0.8);
+    this.intake.set(260 + 900 * revs, 1.1);
+
+    const smoothing = 1 - Math.exp(-1 / (sampleRate * 0.018));
+    for (let i = 0; i < out.length; i += 1) {
+      this.rpm += (targetRpm - this.rpm) * smoothing;
+      this.load += (targetLoad - this.load) * smoothing;
+      this.boost += (targetBoost - this.boost) * smoothing;
+      const load = this.load;
+
+      // The limiter cuts the spark about twelve times a second.
+      this.gate = (this.gate + 12 / sampleRate) % 1;
+      const cut = limiter && this.gate < 0.5;
+
+      this.phase += this.rpm / 60 * voice.cylinders / 2 / sampleRate;
+      if (this.phase >= 1) {
+        this.phase -= 1;
+        this.fire(load, cut);
+        if (cut && !voice.diesel && this.noise() > 0.7) this.crackle = 0.25;
+      }
+
+      const noise = this.noise();
+      const pulse = this.pulse * (1 + noise * (0.25 + 0.3 * load));
+      this.pulse *= this.pulseDecay;
+      const wave = this.pipe.run(pulse);
+      let exhaust = this.muffler.run(wave) * 0.55 + this.body.run(wave) * 1.9 + this.throat.run(wave) * 1.1
+        + this.rasp.run(wave) * (voice.sport ? 0.9 : 0.35) * load * revs;
+
+      // Induction roar, pulsing with the intake strokes.
+      const roar = this.intake.run(noise) * load * (0.12 + 0.5 * revs) * (0.5 + pulse)
+        * (voice.coldAir ? 1.8 : 1);
+      // Valvetrain and accessories.
+      const clatter = this.mechanical.run(noise) * (0.008 + 0.03 * revs) * (0.6 + pulse * 0.6);
+
+      let extra = 0;
+      if (voice.diesel) {
+        extra += this.diesel.run(this.knock * (0.6 + noise)) * (0.75 - 0.35 * revs);
+        this.knock *= 0.985;
+      }
+      if (voice.induction === "turbo") {
+        this.whistle += (900 + 7200 * this.boost) / sampleRate;
+        extra += Math.sin(2 * Math.PI * this.whistle) * this.boost * this.boost * 0.05
+          + this.air.run(noise) * this.boost * load * 0.06;
+      } else if (voice.induction !== "none") {
+        // Gear and lobe whine follows the belt, so it tracks RPM exactly.
+        this.whine += this.rpm * (voice.induction === "roots" ? 0.21 : 0.55) / sampleRate;
+        const tone = Math.sin(2 * Math.PI * this.whine) + 0.4 * Math.sin(4 * Math.PI * this.whine);
+        const amount = voice.induction === "roots" ? 0.3 + 0.7 * load : revs * revs * (0.4 + load);
+        extra += tone * amount * 0.055;
+      }
+      if (this.blowOff > 0.001) {
+        extra += this.hiss.run(noise) * this.blowOff * 0.55;
+        this.blowOff *= 0.99988;
+      }
+      if (this.crackle > 0.001) {
+        extra += this.pop.run(noise > 0.985 ? noise * 14 : 0) * this.crackle * 1.6;
+        this.crackle *= 0.99993;
+      }
+      if (nitrous > 0.5) extra += this.air.run(noise) * 0.13;
+      if (slip > 0) {
+        const squeal = this.tyreA.run(noise) * 2.2 + this.tyreB.run(noise) * 1.6;
+        extra += squeal * slip * 0.55;
+      }
+
+      exhaust *= (1.8 + 0.2 * load + 0.1 * revs) * (voice.sport ? 1.35 : 1);
+      this.dc += (exhaust - this.dc) * 0.002;
+      out[i] = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + extra * 0.55) * 0.75;
+    }
+    for (let channel = 1; channel < outputs[0].length; channel += 1) outputs[0][channel].set(out);
+    return true;
+  }
+}
+
+registerProcessor("engine-voice", EngineProcessor);

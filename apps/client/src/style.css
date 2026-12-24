@@ -285,3 +285,7 @@ h3 { font-size: 18px; }
 .ready-bar { align-items: center; }
 .slip.wide { width: min(620px, 100%); }
 .slip.wide table { font-size: 12px; }
+
+@media (max-width: 420px) {
+  .race-buttons .btn { padding-inline: 8px; font-size: 12px; }
+}
