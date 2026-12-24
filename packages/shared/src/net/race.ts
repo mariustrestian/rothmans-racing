@@ -10,12 +10,13 @@ export const ROOM_CODE_LENGTH = 5;
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export type RacePhaseName = "lobby" | "racing" | "results";
-export type GarageRule = "stock" | "own";
+export const MIN_STAKE_RC = 100;
+export const MAX_STAKE_RC = 5_000;
 
 export interface RaceRules {
   distanceM: 500 | 1000;
-  /** "stock": any model, factory spec. "own": the player's career car with its parts. */
-  garage: GarageRule;
+  /** RC each pilot puts in. 0 is a friendly race: no money and no wear. */
+  stakeRc: number;
 }
 
 export interface CarSnapshot {
@@ -51,6 +52,10 @@ export interface RoomView extends RaceRules {
   phase: RacePhaseName;
   hostId: string;
   players: Racer[];
+  /** Counts races in this room, so a stake is settled exactly once. */
+  raceNumber: number;
+  /** All stakes of the current or last race, including pilots who left. */
+  potRc: number;
 }
 
 export function sanitizePilotName(value: unknown): string {
@@ -106,14 +111,36 @@ export function rankRacers(players: readonly Racer[]): Racer[] {
   return players.filter((racer) => racer.inRace).sort((a, b) => score(a) - score(b));
 }
 
+export function normalizeStake(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(MAX_STAKE_RC, Math.max(MIN_STAKE_RC, Math.round(value)));
+}
+
+/**
+ * RC returned to a pilot when a money race ends; the stake was taken at the start.
+ * The winner takes the pot. If nobody finished, everyone still here is refunded.
+ */
+export function payoutFor(view: RoomView, id: string): number {
+  if (view.phase !== "results" || view.stakeRc === 0) return 0;
+  const ranked = rankRacers(view.players);
+  const winner = ranked.find((racer) => racer.result?.finishS != null);
+  if (winner) return winner.id === id ? view.potRc : 0;
+  return ranked.some((racer) => racer.id === id) ? view.stakeRc : 0;
+}
+
 export class RaceSession {
   private phase: RacePhaseName = "lobby";
   private hostId = "";
-  private rules: RaceRules = { distanceM: 500, garage: "stock" };
+  private rules: RaceRules = { distanceM: 500, stakeRc: 0 };
+  private raceNumber = 0;
+  private potRc = 0;
   private readonly players = new Map<string, Racer>();
 
   view(): RoomView {
-    return { ...this.rules, phase: this.phase, hostId: this.hostId, players: [...this.players.values()] };
+    return {
+      ...this.rules, phase: this.phase, hostId: this.hostId, raceNumber: this.raceNumber, potRc: this.potRc,
+      players: [...this.players.values()],
+    };
   }
 
   add(id: string, name: unknown, vehicleId: unknown): void {
@@ -147,7 +174,7 @@ export class RaceSession {
     const source = record(value);
     this.rules = {
       distanceM: source.distanceM === 1000 ? 1000 : 500,
-      garage: source.garage === "own" ? "own" : "stock",
+      stakeRc: normalizeStake(source.stakeRc),
     };
     for (const racer of this.players.values()) racer.ready = false;
   }
@@ -160,6 +187,8 @@ export class RaceSession {
   start(): void {
     if (!this.canStart()) return;
     this.phase = "racing";
+    this.raceNumber += 1;
+    this.potRc = this.rules.stakeRc * this.players.size;
     for (const racer of this.players.values()) Object.assign(racer, { inRace: true, ready: false, result: null });
   }
 

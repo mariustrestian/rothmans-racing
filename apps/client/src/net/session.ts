@@ -1,5 +1,7 @@
 import type { Room } from "@colyseus/sdk";
+import { payoutFor } from "@rothmans/shared";
 import type { CarSnapshot, RaceResult, RaceRules, RoomView } from "@rothmans/shared";
+import { placeStake, settleStake } from "../state/career";
 
 const configured: string | undefined = import.meta.env.VITE_GAME_SERVER_URL;
 // A localhost address from a developer's .env file must not be baked into the build friends open.
@@ -63,10 +65,16 @@ class NetSession {
     this.room = room;
     room.onMessage("room", (view: RoomView) => {
       this.view = view;
+      // Settled here so it happens whichever screen the player is on.
+      if (view.phase === "results") settleStake(this.raceKey(view), payoutFor(view, this.id));
       this.listeners.onChange?.();
     });
     room.onMessage("start", () => {
       this.snapshots.clear();
+      const view = this.view;
+      if (view && view.stakeRc > 0 && view.players.some((p) => p.id === this.id && p.inRace)) {
+        placeStake(this.raceKey(view), view.stakeRc);
+      }
       this.listeners.onStart?.();
     });
     room.onMessage("snapshot", (message: CarSnapshot & { id: string }) => {
@@ -79,6 +87,10 @@ class NetSession {
       this.listeners.onClose?.();
     });
     room.send("hello");
+  }
+
+  private raceKey(view: RoomView): string {
+    return `${this.code}:${view.raceNumber}`;
   }
 
   async leave(): Promise<void> {

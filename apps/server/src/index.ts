@@ -7,7 +7,7 @@ import { RaceRoom } from "./rooms/RaceRoom.js";
 
 /** `--play` serves the built game too, so friends only need one address. */
 const play = process.argv.includes("--play");
-// The play port matches the Vite dev port, so the host keeps the same saved career.
+// Hosting services set PORT themselves. Locally, the play port matches the Vite dev port, so the host keeps the same saved career.
 const port = Number(process.env.PORT ?? (play ? 5173 : 2567));
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {

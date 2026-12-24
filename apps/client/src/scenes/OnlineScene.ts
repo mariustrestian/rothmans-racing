@@ -1,9 +1,11 @@
-import { ROOM_CODE_LENGTH, VEHICLE_CATALOG } from "@rothmans/shared";
+import {
+  MAX_STAKE_RC, MIN_STAKE_RC, ROOM_CODE_LENGTH, VEHICLE_CATALOG, normalizeStake,
+} from "@rothmans/shared";
 import type { Racer, RoomView } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { invitedRoomCode, netSession, setInviteInAddressBar } from "../net/session";
-import { loadCareer } from "../state/career";
+import { hasFuel, loadCareer } from "../state/career";
 import { loadSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -68,7 +70,7 @@ export class OnlineScene extends DomScene {
       panel("", input("Ваше имя", this.nameDraft, 18, (value) => { this.nameDraft = value; })),
       h("div", { class: "grid two" },
         panel("Новая комната",
-          h("p", { class: "hint" }, "Вы станете хозяином: выбираете дистанцию и правила."),
+          h("p", { class: "hint" }, "Вы станете хозяином: выбираете дистанцию и ставку."),
           button("Создать комнату", () => void this.connect(null), "primary", { disabled: this.busy })),
         panel("Войти по коду",
           input("Код комнаты", this.codeDraft, ROOM_CODE_LENGTH, (value) => { this.codeDraft = value.toUpperCase(); }),
@@ -84,11 +86,16 @@ export class OnlineScene extends DomScene {
     if (!me) return [h("p", {}, "Подключаемся…")];
     const host = view.hostId === me.id;
     const racing = view.phase === "racing";
-    const owned = Object.keys(loadCareer()?.cars ?? {});
-    const cars = VEHICLE_CATALOG.filter((car) => view.garage === "stock" || owned.includes(car.id));
-    // With "own cars" on, a car the player has not bought cannot be entered.
-    if (cars.length > 0 && !cars.some((car) => car.id === me.vehicleId)) netSession.setCar(cars[0]!.id);
+    const career = loadCareer()!;
+    const cars = VEHICLE_CATALOG.filter((car) => career.cars[car.id]);
+    // Only an owned car can be entered.
+    if (!cars.some((car) => car.id === me.vehicleId)) netSession.setCar(cars[0]!.id);
     const link = window.location.href;
+    const mine = career.cars[me.vehicleId];
+    const blocker = view.stakeRc === 0 || !mine ? ""
+      : career.credits < view.stakeRc
+        ? `Для ставки не хватает ${formatNumber(view.stakeRc - career.credits)} RC. Заработайте их в карьере.`
+        : !hasFuel(mine, view.distanceM) ? "Мало топлива: заправьтесь в разделе «Сервис»." : "";
 
     return [
       pageTitle(`Комната ${netSession.code}`, "Заезд начинается, когда все нажали «Готов».",
@@ -109,23 +116,41 @@ export class OnlineScene extends DomScene {
           host && !racing
             ? h("div", {},
               segmented("Дистанция", [{ value: 500 as const, label: "500 м" }, { value: 1000 as const, label: "1000 м" }],
-                view.distanceM, (distanceM) => netSession.setRules({ distanceM, garage: view.garage })),
-              segmented("Машины", [{ value: "stock" as const, label: "Сток, любая" }, { value: "own" as const, label: "Свои с тюнингом" }],
-                view.garage, (garage) => netSession.setRules({ distanceM: view.distanceM, garage })))
-            : h("p", {}, `${formatNumber(view.distanceM)} м, ${view.garage === "stock" ? "заводские машины" : "свои машины с тюнингом"}.`),
-          h("p", { class: "hint" }, "Дружеский заезд: без наград, расхода топлива и износа."))),
+                view.distanceM, (distanceM) => netSession.setRules({ distanceM, stakeRc: view.stakeRc })),
+              segmented("Тип заезда", [{ value: false, label: "Дружеский" }, { value: true, label: "На деньги" }],
+                view.stakeRc > 0, (money) => netSession.setRules({ distanceM: view.distanceM, stakeRc: money ? MIN_STAKE_RC : 0 })),
+              view.stakeRc > 0 ? this.stakeField(view) : false)
+            : h("p", {}, `${formatNumber(view.distanceM)} м, ${view.stakeRc > 0
+              ? `ставка ${formatNumber(view.stakeRc)} RC` : "дружеский заезд"}.`),
+          h("p", { class: "hint" }, view.stakeRc > 0
+            ? `Победитель забирает все ставки: ${formatNumber(view.stakeRc * view.players.length)} RC. Машины тратят топливо и изнашиваются. Выход во время заезда ставку не возвращает.`
+            : "Без денег, расхода топлива и износа."))),
       panel("Ваша машина",
         h("div", { class: "car-choice" }, cars.map((car) => h("button", {
           type: "button", class: "car-option", "aria-pressed": String(car.id === me.vehicleId),
-          "data-focus": car.id, disabled: racing, onclick: () => netSession.setCar(car.id),
+          "data-focus": car.id, disabled: racing || me.ready, onclick: () => netSession.setCar(car.id),
         }, h("img", { src: vehicleSpriteUrl(car.id), alt: "" }), VEHICLE_INFO[car.id]!.short)))),
       h("div", { class: "actions ready-bar" },
         racing
           ? h("p", { role: "status" }, "Идёт заезд. Вы участвуете в следующем.")
           : button(me.ready ? "Не готов" : "Готов", () => netSession.setReady(!me.ready), me.ready ? "ghost" : "primary",
-            { "data-focus": "ready" }),
+            { "data-focus": "ready", disabled: Boolean(blocker) && !me.ready }),
+        !racing && blocker ? h("p", { class: "warning" }, blocker) : false,
         !racing && view.players.length < 2 ? h("p", { class: "hint" }, "Ждём хотя бы одного друга.") : false),
     ];
+  }
+
+  private stakeField(view: RoomView): HTMLElement {
+    const element = h("input", {
+      type: "number", class: "text-input", inputmode: "numeric", min: MIN_STAKE_RC, max: MAX_STAKE_RC,
+      step: 100, "data-focus": "stake",
+    });
+    element.value = String(view.stakeRc);
+    element.addEventListener("change", () => netSession.setRules({
+      distanceM: view.distanceM, stakeRc: normalizeStake(Number(element.value)) || MIN_STAKE_RC,
+    }));
+    return h("label", { class: "field" },
+      h("span", { class: "field-label" }, `Ставка с каждого, от ${MIN_STAKE_RC} до ${formatNumber(MAX_STAKE_RC)} RC`), element);
   }
 
   private pilotRow(player: Racer, view: RoomView): HTMLElement {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RaceSession, rankRacers, readSnapshot, sanitizePilotName } from "../dist/index.js";
+import { RaceSession, normalizeStake, payoutFor, rankRacers, readSnapshot, sanitizePilotName } from "../dist/index.js";
 
 function twoReady() {
   const session = new RaceSession();
@@ -21,9 +21,9 @@ test("a race needs two pilots who are both ready", () => {
 
 test("only the host changes the rules and it resets readiness", () => {
   const session = twoReady();
-  session.setRules("b", { distanceM: 1000, garage: "own" });
+  session.setRules("b", { distanceM: 1000, stakeRc: 500 });
   assert.equal(session.view().distanceM, 500);
-  session.setRules("a", { distanceM: 1000, garage: "own" });
+  session.setRules("a", { distanceM: 1000, stakeRc: 500 });
   assert.equal(session.view().distanceM, 1000);
   assert.equal(session.canStart(), false);
 });
@@ -52,4 +52,30 @@ test("a pilot leaving does not stall the race and the host passes on", () => {
 test("bad input from a client is rejected", () => {
   assert.equal(sanitizePilotName("<img src=x>"), "img srcx");
   assert.equal(readSnapshot({ distanceM: Number.NaN }), null);
+});
+
+test("stakes stay between 100 and 5000 RC and zero means friendly", () => {
+  assert.deepEqual([0, -5, 50, 750, 90_000, "500"].map(normalizeStake), [0, 0, 100, 750, 5000, 0]);
+});
+
+test("the winner takes the pot even when a pilot walks out", () => {
+  const session = twoReady();
+  session.setRules("a", { distanceM: 500, stakeRc: 1000 });
+  session.setReady("a", true);
+  session.setReady("b", true);
+  session.start();
+  session.remove("a");
+  session.report("b", { finishS: 20 });
+  assert.equal(payoutFor(session.view(), "b"), 2000);
+});
+
+test("stakes are refunded when nobody finishes", () => {
+  const session = twoReady();
+  session.setRules("a", { distanceM: 500, stakeRc: 300 });
+  session.setReady("a", true);
+  session.setReady("b", true);
+  session.start();
+  session.end();
+  assert.equal(payoutFor(session.view(), "a"), 300);
+  assert.equal(payoutFor(session.view(), "b"), 300);
 });

@@ -27,6 +27,8 @@ export interface CareerState {
   wins: number;
   draws: number;
   losses: number;
+  /** A network race stake already taken from the balance and not yet settled. */
+  pendingStake?: string;
 }
 
 export type RaceOutcome = "win" | "draw" | "loss";
@@ -111,6 +113,7 @@ export function loadCareer(): CareerState | null {
       wins: count(saved.wins),
       draws: count(saved.draws),
       losses: count(saved.losses),
+      pendingStake: typeof saved.pendingStake === "string" ? saved.pendingStake : undefined,
     };
   } catch (error) {
     console.warn("[Rothmans Racing] Could not load the career:", error);
@@ -202,6 +205,24 @@ export function recordRaceResult(
   else state.losses += 1;
   write(state);
   return { rewardCredits, before, after: state.credits };
+}
+
+/** Takes a money-race stake when the race starts, so quitting cannot save it. */
+export function placeStake(raceKey: string, amount: number): void {
+  const state = loadCareer();
+  if (!state || state.pendingStake === raceKey) return;
+  state.credits = Math.max(0, state.credits - amount);
+  state.pendingStake = raceKey;
+  write(state);
+}
+
+/** Pays out a finished money race, once. */
+export function settleStake(raceKey: string, payout: number): void {
+  const state = loadCareer();
+  if (!state || state.pendingStake !== raceKey) return;
+  state.credits += payout;
+  delete state.pendingStake;
+  write(state);
 }
 
 export type ServiceId = "fuel" | "oil" | "coolant" | "tyres" | "clutch" | "engine" | "fault";

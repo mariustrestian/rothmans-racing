@@ -7,16 +7,18 @@ import {
   requestShift,
   stepPowertrain,
   updateAutomaticShifting,
+  getVehicleById,
+  payoutFor,
   rankRacers,
 } from "@rothmans/shared";
-import type { PowertrainControls, PowertrainState, RaceResult, Racer, RunReport, VehicleSpec } from "@rothmans/shared";
+import type { PowertrainControls, PowertrainState, RaceResult, Racer, RoomView, RunReport, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { netSession, setInviteInAddressBar } from "../net/session";
 import { hasFuel, loadCareer, recordRaceResult, recordWear, type RaceOutcome } from "../state/career";
 import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
-import { buildForFriendRace, loadCurrentVehicle } from "../state/currentBuild";
+import { buildRaceCar, loadCurrentVehicle } from "../state/currentBuild";
 import { buildOpponent, getEvent, type CareerEvent } from "../state/events";
 import { CarVisual } from "../race/carVisual";
 import { TyreEffects } from "../race/tyreEffects";
@@ -47,7 +49,7 @@ const FALSE_START_DISTANCE_M = 0.5;
 const SIXTY_FEET_M = 18.288;
 const AI_CLUTCH_RELEASE_S = 0.5;
 /** Pedal travel per second for the on/off clutch key. */
-const CLUTCH_PRESS_RATE = 8;
+const CLUTCH_PRESS_RATE = 30;
 const CLUTCH_LAUNCH_RELEASE_RATE = 2;
 const CLUTCH_SHIFT_RELEASE_RATE = 6;
 const MARKER_STEP_M = 100;
@@ -99,6 +101,9 @@ export class RacingScene extends Phaser.Scene {
   private online = false;
   private snapshotClock = 0;
   private resultSent = false;
+  private stakeRc = 0;
+  private wearRecorded = false;
+  private faultNote = "";
   private playerClutchEngagement = 1;
   private bindings!: ControlBindings;
   private heldCodes = new Set<string>();
@@ -138,7 +143,7 @@ export class RacingScene extends Phaser.Scene {
       this.scene.start("OnlineScene");
       return;
     }
-    const vehicle = room && me ? buildForFriendRace(me.vehicleId, room.garage) : loadCurrentVehicle();
+    const vehicle = room && me ? buildRaceCar(me.vehicleId) : loadCurrentVehicle();
     const car = loadCareer()?.cars[vehicle.id];
     if (!this.online && (!car || !hasFuel(car, this.targetDistanceM))) {
       this.scene.start(car ? "ServiceScene" : "StarterScene");
@@ -148,9 +153,12 @@ export class RacingScene extends Phaser.Scene {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0,
     };
-    this.warning = !this.online && car ? carWarnings(car.condition)[0] ?? "" : "";
+    this.warning = car ? carWarnings(car.condition)[0] ?? "" : "";
     this.player = makeSimCar(vehicle);
     this.resultSent = false;
+    this.stakeRc = room?.stakeRc ?? 0;
+    this.wearRecorded = false;
+    this.faultNote = "";
     this.snapshotClock = 0;
     this.playerClutchEngagement = 1;
     this.bindings = loadControlBindings();
@@ -176,7 +184,7 @@ export class RacingScene extends Phaser.Scene {
     });
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
-        .map((player, i) => makeRival(buildForFriendRace(player.vehicleId, "stock"), player.name, i, player.id))
+        .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id))
       : [makeRival(buildOpponent(this.event, vehicle.id), "Соперник", 1)];
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
     this.effects = new TyreEffects(this);
@@ -214,7 +222,11 @@ export class RacingScene extends Phaser.Scene {
       window.removeEventListener("keyup", this.handleKeyUp, true);
       window.removeEventListener("blur", this.releaseAll);
       this.hud.root.remove();
-      if (this.online) netSession.listen({});
+      if (this.online) {
+        netSession.listen({});
+        // Walking out of a money race still wears the car.
+        this.wearFromMoneyRace();
+      }
     });
     this.ready = true;
     this.render(0);
@@ -337,12 +349,15 @@ export class RacingScene extends Phaser.Scene {
   }
 
   private handleManualShifting(): void {
-    if (this.consumeAction("gearUp")) this.tryManualShift(1);
-    if (this.consumeAction("gearDown")) this.tryManualShift(-1);
+    for (const [action, direction] of [["gearUp", 1], ["gearDown", -1]] as const) {
+      // A thumb cannot hold the clutch and tap a gear at once, so touch shifting works the clutch itself.
+      const tapped = this.touchPressed.has(action);
+      if (this.consumeAction(action)) this.tryManualShift(direction, tapped);
+    }
   }
 
-  private tryManualShift(direction: 1 | -1): void {
-    if (!this.isActionDown("clutch")) return this.showNotice("Выжмите сцепление, чтобы переключить");
+  private tryManualShift(direction: 1 | -1, autoClutch: boolean): void {
+    if (!autoClutch && !this.isActionDown("clutch")) return this.showNotice("Выжмите сцепление, чтобы переключить");
     const { vehicle, powertrain } = this.player;
     const next = powertrain.gearIndex + direction;
     if (next < 0 || next >= vehicle.transmission.gearRatios.length) return;
@@ -410,11 +425,20 @@ export class RacingScene extends Phaser.Scene {
     this.phase = "finished";
     this.paused = false;
     const car = this.player;
+    this.wearFromMoneyRace();
     netSession.sendResult({
       finishS: car.finishTimeSeconds, reactionS: car.reactionS, sixtyFootS: car.sixtyFootS,
       hundredS: car.hundredS, trapKph: car.trapKph, foul,
     });
     this.hud.showResult(foul ? "Фальстарт" : "Финиш", ["Пилот"], [], "Отправляем результат…", []);
+  }
+
+  /** Money races cost fuel and wear; friendly ones are free. */
+  private wearFromMoneyRace(): void {
+    if (this.stakeRc === 0 || this.wearRecorded) return;
+    this.wearRecorded = true;
+    const fault = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+    this.faultNote = fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "";
   }
 
   private showStandings(): void {
@@ -440,11 +464,22 @@ export class RacingScene extends Phaser.Scene {
         formatValue(racer.result?.reactionS ?? null, 3, "с"),
         formatValue(racer.result?.trapKph ?? null, 1, "км/ч"),
       ]),
-      done ? "Дружеский заезд окончен." : "Ждём остальных…",
+      [this.standingsFooter(room, mine.id, done), this.faultNote].filter(Boolean).join(" "),
       [
         { label: "В комнату", run: () => this.scene.start("OnlineScene") },
-        { label: "Покинуть комнату", run: () => this.leaveRoom() },
+        // Leaving before the last car is in would forfeit a possible win.
+        ...(done || this.stakeRc === 0 ? [{ label: "Покинуть комнату", run: () => this.leaveRoom() }] : []),
       ]);
+  }
+
+  private standingsFooter(room: RoomView, id: string, done: boolean): string {
+    if (this.stakeRc === 0) return done ? "Дружеский заезд окончен." : "Ждём остальных…";
+    if (!done) return `Ставка ${formatNumber(this.stakeRc)} RC. Ждём остальных…`;
+    const payout = payoutFor(room, id);
+    const net = payout - this.stakeRc;
+    const result = net > 0 ? `Вы выиграли ${formatNumber(net)} RC.`
+      : net < 0 ? `Вы проиграли ${formatNumber(-net)} RC.` : "Ставка возвращена.";
+    return `${result} Баланс: ${formatNumber(loadCareer()?.credits ?? 0)} RC.`;
   }
 
   private showConnectionLost(): void {
@@ -503,7 +538,10 @@ export class RacingScene extends Phaser.Scene {
     const resume = { label: "Продолжить", run: () => this.togglePause() };
     this.hud.showPause(this.online
       // A network race cannot be frozen; the menu only offers a way out.
-      ? [resume, { label: "Покинуть комнату", run: () => this.leaveRoom() }]
+      ? [resume, {
+        label: this.stakeRc > 0 && !this.resultSent ? "Покинуть (ставка сгорит)" : "Покинуть комнату",
+        run: () => this.leaveRoom(),
+      }]
       : [resume, { label: "Заново", run: () => this.restart() },
         { label: "К заездам", run: () => this.scene.start("MainMenuScene") }]);
   }

@@ -60,20 +60,27 @@ This builds the shared simulation package, then starts:
 
 Use **GARAGE** from the main menu to open the Engineering Lab.
 
-## Играть с друзьями
+## Публикация в интернете (Render)
 
-Игру запускает один человек (хост), остальным нужен только браузер.
+Комнаты хранятся в памяти сервера, поэтому нужен один постоянно работающий процесс. Функции Vercel для этого не подходят: игроки одной комнаты могут попасть на разные экземпляры. Один веб-сервис Render отдаёт и игру, и комнаты.
 
-1. Остановите `npm run dev` (Ctrl+C), затем выполните `npm run play`. Команда соберёт игру и запустит её на http://localhost:5173. Адрес тот же, что и при разработке, поэтому ваша карьера сохраняется.
-2. Откройте этот адрес, вкладка «С друзьями», введите имя и нажмите «Создать комнату».
-3. Дайте друзьям доступ:
-   - **Та же Wi-Fi сеть:** отправьте им адрес `http://192.168.…:5173` из окна терминала и добавьте в конец `/?room=КОД`. Если Windows спросит про доступ Node.js к сети, разрешите.
-   - **Через интернет:** в VS Code откройте панель Ports (Порты), нажмите Forward a Port, укажите `5173`, затем правой кнопкой по порту: Port Visibility → Public. Понадобится вход через GitHub. Отправьте друзьям полученный https-адрес с `/?room=КОД`. При первом открытии сервис туннелей может показать предупреждение, его нужно подтвердить.
-4. Все нажимают «Готов», и начинается отсчёт.
+1. Зарегистрируйтесь на render.com через GitHub.
+2. New → Web Service → репозиторий `rothmans-racing`.
+3. Branch: `feature/drag-racing-scene-input` (или `main` после объединения PR). Runtime: Node. Instance type: Free.
+4. Build Command: `npm ci --include=dev && npm run build`
+5. Start Command: `node apps/server/dist/index.js --play`
+6. Environment: `NODE_VERSION` = `22`. Нажмите Deploy.
 
-Друг без карьеры сначала бесплатно выбирает стартовую машину. Хозяин комнаты задаёт дистанцию (500 или 1000 м) и правила: любая заводская машина или своя с тюнингом. Дружеские заезды не дают RC и не расходуют топливо и ресурс.
+Адрес вида `https://….onrender.com` можно отправлять кому угодно: любой игрок создаёт свою комнату. Бесплатный сервис засыпает через 15 минут без обращений и просыпается около минуты. При перезапуске и обновлении комнаты пропадают.
 
-Компьютер хоста должен оставаться включённым. Каждый клиент сам считает физику своей машины, сервер пересылает положения и сравнивает время от собственного зелёного сигнала, так что пинг на результат не влияет. Защиты от читов нет: режим рассчитан на своих.
+Локально то же самое запускает `npm run play` (http://localhost:5173).
+
+## Сетевые гонки
+
+- 2–4 игрока, только на своих машинах, с их деталями и состоянием.
+- Дружеский заезд: без денег, топлива и износа.
+- Заезд на деньги: ставка 100–5000 RC с каждого, победитель забирает всё. Ставка списывается на старте, машина тратит топливо и изнашивается. Если не финишировал никто, оставшиеся получают ставки назад. При обрыве связи ставка сгорает.
+- Карьера и баланс хранятся в браузере игрока, поэтому их можно подделать. Для честной экономики нужны аккаунты и хранение на сервере.
 
 ## Validation commands
 
@@ -279,4 +286,5 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - Rooms for 2–4 players with a five-character code and invitation link; the Colyseus `race` room replaces the old participant-list `lobby`.
 - Race rules live in `packages/shared/src/net/race.ts` and are covered by tests.
 - `npm run play` builds the game and serves client and server from one port.
+- Money races (100–5000 RC, winner takes the pot, car wear), own cars only, one-tap touch shifting, `render.yaml`.
 - Limitations: no reconnection after a dropped connection, no anti-cheat, a hidden browser tab pauses that player's car, no permanent hosting.
