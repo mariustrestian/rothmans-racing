@@ -1,10 +1,11 @@
 import {
-  PERSONALITY_LABEL, buildDriverVehicle, getBoss, getCareerEvent, getDriver, getEnginePart, getLeague, isBossBeaten,
+  PERSONALITY_LABEL, balancedGrid, getBoss, getCareerEvent, getDriver, getEnginePart, getLeague, isBossBeaten,
   isEventOpen, summarizeVehicle,
 } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { hasFuel, loadCareer } from "../state/career";
+import { loadBalanceVehicle } from "../state/currentBuild";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -29,7 +30,7 @@ export class BossScene extends DomScene {
     }
     const boss = getBoss(event.bossId)!;
     const driver = getDriver(boss.driverId);
-    const vehicle = buildDriverVehicle(driver);
+    const vehicle = balancedGrid(event.id, loadBalanceVehicle()).find((entry) => entry.id === boss.driverId)!.vehicle;
     const summary = summarizeVehicle(vehicle);
     const mine = getSelectedVehicle();
     const fuelled = hasFuel(career.cars[mine.id]!, event.distanceM);
@@ -45,7 +46,8 @@ export class BossScene extends DomScene {
           stat("Мощность", formatNumber(summary.peakPower.powerHp), "л.с."),
           stat("Момент", formatNumber(summary.peakTorque.torqueNm), "Н·м"),
           stat("Масса", formatNumber(summary.totalMassKg), "кг"),
-          stat("Дистанция", formatNumber(event.distanceM), "м"))),
+          stat("Дистанция", formatNumber(event.distanceM), "м")),
+        h("p", { class: "hint" }, "Соперники настраиваются под вашу машину и ваш прогресс.")),
       h("div", { class: "grid two" },
         panel("Испытание",
           h("p", {}, boss.story), h("p", { class: "warning" }, boss.challenge),

@@ -11,7 +11,7 @@
  */
 import { calculateEngineFrictionTorqueNm, calculateEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
-import type { VehicleSpec } from "./types.js";
+import type { EngineSpec, VehicleSpec } from "./types.js";
 import {
   advanceTireTemperatures,
   calculateVehicleDynamics,
@@ -153,6 +153,20 @@ export function stepPowertrain(
   for (let i = 0; i < steps; i += 1) substep(vehicle, state, controls, environment, dt);
 }
 
+const TORQUE_STEP_RPM = 25;
+/** One run uses one engine, so its full-load curve is computed once per RPM step. */
+const torqueTables = new WeakMap<PowertrainState, { engine: EngineSpec; points: number[] }>();
+
+function fullLoadTorqueNm(state: PowertrainState, engine: EngineSpec, rpm: number): number {
+  let table = torqueTables.get(state);
+  if (table?.engine !== engine) torqueTables.set(state, table = { engine, points: [] });
+  const position = Math.max(0, rpm) / TORQUE_STEP_RPM;
+  const index = Math.floor(position);
+  const at = (i: number): number => table.points[i] ??= calculateEnginePoint(engine, i * TORQUE_STEP_RPM).torqueNm;
+  const from = at(index);
+  return from + (at(index + 1) - from) * (position - index);
+}
+
 function substep(
   vehicle: VehicleSpec,
   state: PowertrainState,
@@ -165,7 +179,8 @@ function substep(
   const revLimit = Math.min(getRevLimitRpm(vehicle), controls.launchRpmLimit ?? Number.POSITIVE_INFINITY);
   const shifting = state.shiftRemainingS > 0;
 
-  const fullTorque = calculateEnginePoint(engine, state.engineRpm).torqueNm;
+  const torqueScale = vehicle.torqueScale ?? 1;
+  const fullTorque = fullLoadTorqueNm(state, engine, state.engineRpm) * torqueScale;
   const frictionTorque = calculateEngineFrictionTorqueNm(engine, state.engineRpm);
   const combustionRange = fullTorque + frictionTorque;
   const idleThrottle = clamp(frictionTorque / combustionRange + (idleRpm - state.engineRpm) / 300, 0, 1);
@@ -173,7 +188,7 @@ function substep(
   // The bottle only opens at full throttle above 2000 RPM, and never on the limiter.
   const spraying = Boolean(controls.nitrous) && Boolean(vehicle.nitrous) && state.nitrousRemainingS > 0
     && !shifting && controls.throttle > 0.9 && state.engineRpm > 2_000 && state.engineRpm < revLimit;
-  const nitrousTorque = spraying ? vehicle.nitrous!.powerKw * 1_000 / (state.engineRpm * RPM_TO_RAD_S) : 0;
+  const nitrousTorque = spraying ? vehicle.nitrous!.powerKw * torqueScale * 1_000 / (state.engineRpm * RPM_TO_RAD_S) : 0;
   const engineTorque = throttle * combustionRange - frictionTorque + nitrousTorque;
 
   const radius = getDrivenTireRadiusM(vehicle);
@@ -212,7 +227,7 @@ function substep(
   const lockup = state.gearIndex >= 1 && speedRatio >= CONVERTER_LOCKUP_SPEED_RATIO;
 
   let pedal = automatic ? 1 : controls.clutchEngagement;
-  let capacity = transmission.clutchTorqueCapacityNm * transmission.clutchHealth
+  let capacity = transmission.clutchTorqueCapacityNm * Math.max(1, torqueScale) * transmission.clutchHealth
     * pedal * pedal * (3 - 2 * pedal);
   // Anti-stall: the clutch gives way as the engine is dragged below idle.
   capacity *= clamp((state.engineRpm - idleRpm * 0.9) / (idleRpm * 0.4), 0, 1);

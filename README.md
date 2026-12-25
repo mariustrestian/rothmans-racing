@@ -325,3 +325,12 @@ Known limitations:
 - Reputation gives a rank title only; it does not unlock anything.
 
 The free first car is always one of the three weakest stock cars by peak power (`starterVehicles`), currently Lada 2114, Dacia Duster and Lada Priora. New catalogue cars join the choice only if they are weak enough.
+
+## Rival balancing (v2.1)
+
+Career rivals are matched to the car the player brings and to career progress (`career/balance.ts`). Each rival keeps its car and parts, and its torque (plus tyre grip when stronger) is scaled until its simulated time hits a target:
+
+- first four events: 17 / 14 / 12 / 10 % slower than the player's car, so any stock car can clear them;
+- later: the margin falls from 7 % to about 0.5 %, and the target follows the player's car only by 75 %, so upgrades still matter.
+
+Wear is ignored when matching, so servicing the car stays worthwhile. A boss car won from a token keeps its catalogue parts without the race scaling. Checked with simulated drivers only.

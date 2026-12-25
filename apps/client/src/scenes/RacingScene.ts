@@ -10,7 +10,7 @@ import {
   getVehicleById,
   payoutFor,
   rankRacers,
-  buildDriverVehicle,
+  balancedGrid,
   createDriverPlan,
   driverControls,
   getBoss,
@@ -27,7 +27,7 @@ import { netSession, setInviteInAddressBar } from "../net/session";
 import { finishEvent, hasFuel, loadCareer, loadInstalledPartIds, recordWear } from "../state/career";
 import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
-import { buildRaceCar, loadCurrentVehicle } from "../state/currentBuild";
+import { buildRaceCar, loadBalanceVehicle, loadCurrentVehicle } from "../state/currentBuild";
 import { CarVisual } from "../race/carVisual";
 import { TyreEffects } from "../race/tyreEffects";
 import { formatNumber } from "../ui/dom";
@@ -211,9 +211,7 @@ export class RacingScene extends Phaser.Scene {
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
         .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id))
-      : this.event.rivals.map((driverId, i) => {
-        const driver = getDriver(driverId);
-        const spec = buildDriverVehicle(driver);
+      : balancedGrid(this.event.id, loadBalanceVehicle()).map(({ id: driverId, driver, vehicle: spec }, i) => {
         const rival = makeRival(spec, driver.name, i);
         // Every driver gets an own plan, so no two cars start alike.
         rival.plan = createDriverPlan(spec, driver.personality, driver.skill);

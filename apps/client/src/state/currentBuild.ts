@@ -24,6 +24,15 @@ export function loadCurrentVehicle(): VehicleSpec {
   return condition ? applyCondition(tuned, condition) : tuned;
 }
 
+/** The car as built and tuned, without wear: what career rivals are matched against. */
+export function loadBalanceVehicle(): VehicleSpec {
+  const vehicle = loadBuiltVehicle();
+  return applyTransmissionTuning(vehicle, {
+    ...loadTransmissionTuning(vehicle),
+    clutchTorqueCapacityNm: vehicle.transmission.clutchTorqueCapacityNm,
+  });
+}
+
 /** An owned car as it stands today: parts, calibration and wear. Used in network races. */
 export function buildRaceCar(vehicleId: string): VehicleSpec {
   const base = structuredClone(getVehicleById(vehicleId)!);

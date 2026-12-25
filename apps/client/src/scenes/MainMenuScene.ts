@@ -1,6 +1,6 @@
 import {
-  BOSSES, LEAGUES, buildDriverVehicle, getBoss, getDriver, getLeague, isBossBeaten, isEventCleared, isEventOpen,
-  isLeagueOpen, leagueEvents, nextGoal, pendingBossReward, placePrize, rankTitle, summarizeVehicle, RANKS,
+  BOSSES, LEAGUES, getBoss, getDriver, getLeague, isBossBeaten, isEventCleared, isEventOpen,
+  isLeagueOpen, leagueEvents, nextGoal, pendingBossReward, placePrize, rankTitle, RANKS,
 } from "@rothmans/shared";
 import type { CareerEvent, LeagueId } from "@rothmans/shared";
 import { invitedRoomCode } from "../net/session";
@@ -116,7 +116,6 @@ export class MainMenuScene extends DomScene {
   private bossCard(career: CareerState, event: CareerEvent): HTMLElement {
     const boss = getBoss(event.bossId!)!;
     const driver = getDriver(boss.driverId);
-    const summary = summarizeVehicle(buildDriverVehicle(driver));
     const beaten = isBossBeaten(career, boss.id);
     const open = isEventOpen(career, event);
     return h("article", { class: `boss-card${open ? "" : " locked"}` },
@@ -124,7 +123,7 @@ export class MainMenuScene extends DomScene {
         h("p", { class: "boss-kind" }, beaten ? "Босс побеждён" : "Босс лиги"),
         h("h3", {}, boss.name),
         h("p", { class: "boss-title" }, boss.title),
-        h("p", {}, `${formatNumber(summary.peakPower.powerHp)} л.с. на ${VEHICLE_INFO[driver.vehicleId]!.short}, ${formatNumber(event.distanceM)} м`),
+        h("p", {}, `${VEHICLE_INFO[driver.vehicleId]!.short}, ${formatNumber(event.distanceM)} м`),
         h("p", { class: "hint" }, beaten ? "Реванш приносит призовые RC." : "Награда: два жетона из четырёх."),
         button(open ? (beaten ? "Реванш" : "Принять вызов") : "Пройдите заезды лиги",
           () => this.go("BossScene", { eventId: event.id }), open && !beaten ? "primary" : "ghost",

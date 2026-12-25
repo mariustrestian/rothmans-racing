@@ -214,3 +214,36 @@ test("only the three least powerful cars are offered to start with", () => {
   // The order of the catalogue does not matter.
   assert.deepEqual(S.starterVehicles([...S.VEHICLE_CATALOG].reverse()), S.starterVehicles());
 });
+
+const places = (eventId, car, driving) => {
+  const event = S.getCareerEvent(eventId);
+  const times = S.balancedGrid(eventId, car).map(({ driver, vehicle }) => S.simulateRun(vehicle,
+    S.createDriverPlan(vehicle, driver.personality, driver.skill, () => 0.5), event.distanceM));
+  return 1 + times.filter((time) => time < driving(car, event.distanceM)).length;
+};
+/** A late start, a weak launch, a slow clutch and early shifts. */
+const clumsy = (car, distance) => {
+  const plan = S.createDriverPlan(car, "steady", 0.4, () => 0.5);
+  return S.simulateRun(car, { ...plan, reactionS: 1, launchRpm: 1800, releaseS: 0.9, upshiftRpm: plan.upshiftRpm * 0.93, throttle: 1 }, distance);
+};
+
+test("every stock car clears the four opening races even when driven clumsily", () => {
+  for (const car of S.VEHICLE_CATALOG) {
+    for (const event of S.EVENTS.slice(0, 4)) assert.ok(places(event.id, car, clumsy) <= 2, `${car.id} ${event.id}`);
+  }
+});
+
+test("rivals grow with the player's car and close in as the career goes on", () => {
+  const stock = S.getVehicleById("toyota-corolla-e120-3zzfe");
+  const tuned = S.buildVehicleWithParts(stock, ["turbo-kit-street", "tyres-sport", "clutch-sport"]).vehicle;
+  const power = (eventId, car) => S.summarizeVehicle(S.balancedGrid(eventId, car)[0].vehicle).peakPower.powerHp;
+  assert.ok(power("l1-first", tuned) > power("l1-first", stock) * 1.15);
+  assert.ok(S.difficultyMargin(S.getCareerEvent("l1-first")) > S.difficultyMargin(S.getCareerEvent("c-sprint")));
+  assert.ok(S.difficultyMargin(S.getCareerEvent("c-sprint")) > S.difficultyMargin(S.getCareerEvent("e-boss")));
+  // Upgrades still pay off: the stock car is nowhere in the final, the fully built one wins it.
+  assert.ok(places("e-boss", stock, S.referenceTime) >= 3);
+  const full = ["cold-air-intake", "sport-exhaust", "tyres-drag", "weight-stage-2", "turbo-kit-race", "front-mount-intercooler",
+    "forged-race-internals", "clutch-race", "sequential-gearbox", "ported-cylinder-head", "nitrous-shot-150"]
+    .reduce((list, id) => S.installEnginePart(stock, list, id), []);
+  assert.equal(places("e-boss", S.buildVehicleWithParts(stock, full).vehicle, S.referenceTime), 1);
+});

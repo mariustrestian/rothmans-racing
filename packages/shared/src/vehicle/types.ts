@@ -161,6 +161,8 @@ export interface VehicleSpec {
   frontTires: TireSpec;
   rearTires: TireSpec;
   nitrous?: NitrousSpec;
+  /** Race balancing for computer rivals: multiplies engine and nitrous torque. 1 if absent. */
+  torqueScale?: number;
 }
 
 export type EngineLimitReason = "mechanical" | "fuel-system" | "cylinder-head" | "knock" | null;
