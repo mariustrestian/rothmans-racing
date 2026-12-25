@@ -104,6 +104,204 @@ const ADDITIONAL_MASK_PROFILES: Record<string, MaskProfile> = {
 const scaled = (width: number, height: number, x: number, y: number): Point =>
   [x * width * 2, y * height * 2];
 
+type RelativePoint = readonly [number, number];
+type RelativePolygon = readonly RelativePoint[];
+
+interface AdditionalMaskGeometry {
+  windows: RelativePolygon[];
+  keep: RelativePolygon[];
+  spoiler: RelativePoint;
+  hood: RelativePoint;
+}
+
+const relativeBox = (x1: number, y1: number, x2: number, y2: number): RelativePolygon =>
+  [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
+
+/**
+ * Individually placed glass/keep-out polygons and aero anchors for the 23 later
+ * sprite additions. Coordinates are normalized to each source PNG. These are
+ * deliberate per-asset traces, not body-class generated window templates.
+ */
+const ADDITIONAL_MASK_GEOMETRY: Record<string, AdditionalMaskGeometry> = {
+  "mercedes-sls-amg-m159": {
+    windows: [
+      [[0.274, 0.19], [0.314, 0.09], [0.362, 0.055], [0.354, 0.38], [0.28, 0.39]],
+      [[0.367, 0.065], [0.525, 0.08], [0.574, 0.31], [0.564, 0.40], [0.36, 0.39]],
+    ],
+    keep: [relativeBox(0.012, 0.39, 0.105, 0.56), relativeBox(0.94, 0.43, 0.995, 0.57), relativeBox(0.43, 0.48, 0.50, 0.52), relativeBox(0.66, 0.39, 0.72, 0.45)],
+    spoiler: [0.055, 0.39], hood: [0.91, 0.50],
+  },
+  "mercedes-amg-gt43-m256": {
+    windows: [[[0.205, 0.22], [0.31, 0.12], [0.53, 0.105], [0.66, 0.24], [0.70, 0.37], [0.24, 0.39]]],
+    keep: [relativeBox(0.01, 0.48, 0.09, 0.62), relativeBox(0.94, 0.47, 0.995, 0.61), relativeBox(0.36, 0.43, 0.42, 0.47), relativeBox(0.54, 0.44, 0.60, 0.48), relativeBox(0.69, 0.31, 0.75, 0.40)],
+    spoiler: [0.07, 0.42], hood: [0.91, 0.50],
+  },
+  "audi-100-c4-23e-aar": {
+    windows: [
+      [[0.19, 0.25], [0.255, 0.11], [0.36, 0.09], [0.35, 0.39], [0.19, 0.39]],
+      [[0.37, 0.09], [0.57, 0.09], [0.72, 0.31], [0.73, 0.40], [0.36, 0.40]],
+    ],
+    keep: [relativeBox(0.012, 0.37, 0.06, 0.56), relativeBox(0.94, 0.43, 0.995, 0.58), relativeBox(0.28, 0.41, 0.34, 0.46), relativeBox(0.52, 0.41, 0.58, 0.46), relativeBox(0.68, 0.30, 0.73, 0.38)],
+    spoiler: [0.08, 0.43], hood: [0.92, 0.53],
+  },
+  "bmw-e36-325i-m50b25": {
+    windows: [
+      [[0.20, 0.24], [0.235, 0.13], [0.39, 0.10], [0.39, 0.42], [0.205, 0.43]],
+      [[0.405, 0.105], [0.63, 0.11], [0.72, 0.31], [0.70, 0.43], [0.40, 0.43]],
+    ],
+    keep: [relativeBox(0.012, 0.40, 0.06, 0.58), relativeBox(0.95, 0.45, 0.995, 0.59), relativeBox(0.42, 0.45, 0.48, 0.49), relativeBox(0.64, 0.44, 0.70, 0.48), relativeBox(0.71, 0.26, 0.76, 0.37)],
+    spoiler: [0.08, 0.45], hood: [0.92, 0.52],
+  },
+  "chevrolet-camaro-2ss-lt1": {
+    windows: [[[0.275, 0.27], [0.315, 0.15], [0.52, 0.13], [0.66, 0.22], [0.70, 0.36], [0.30, 0.39]]],
+    keep: [relativeBox(0.01, 0.48, 0.10, 0.67), relativeBox(0.94, 0.48, 0.995, 0.64), relativeBox(0.39, 0.48, 0.45, 0.52), relativeBox(0.64, 0.44, 0.70, 0.48), relativeBox(0.58, 0.23, 0.63, 0.32)],
+    spoiler: [0.07, 0.24], hood: [0.92, 0.48],
+  },
+  "dacia-1310-14": {
+    windows: [
+      [[0.275, 0.22], [0.30, 0.075], [0.46, 0.07], [0.47, 0.40], [0.275, 0.40]],
+      [[0.49, 0.075], [0.62, 0.08], [0.69, 0.27], [0.68, 0.40], [0.49, 0.40]],
+    ],
+    keep: [relativeBox(0.005, 0.42, 0.035, 0.61), relativeBox(0.96, 0.43, 0.995, 0.60), relativeBox(0.43, 0.42, 0.49, 0.47), relativeBox(0.62, 0.41, 0.68, 0.46), relativeBox(0.66, 0.30, 0.71, 0.38)],
+    spoiler: [0.08, 0.17], hood: [0.91, 0.50],
+  },
+  "mercedes-amg-g63-w463-m177": {
+    windows: [
+      [[0.085, 0.14], [0.12, 0.08], [0.28, 0.09], [0.29, 0.36], [0.085, 0.36]],
+      [[0.31, 0.09], [0.47, 0.09], [0.48, 0.36], [0.305, 0.36]],
+      [[0.51, 0.09], [0.69, 0.09], [0.73, 0.26], [0.70, 0.37], [0.51, 0.36]],
+    ],
+    keep: [relativeBox(0.015, 0.39, 0.07, 0.57), relativeBox(0.94, 0.40, 0.995, 0.59), relativeBox(0.30, 0.42, 0.36, 0.47), relativeBox(0.49, 0.42, 0.55, 0.47), relativeBox(0.68, 0.28, 0.75, 0.38)],
+    spoiler: [0.07, 0.09], hood: [0.91, 0.49],
+  },
+  "volkswagen-golf-3-gti-16v-abf": {
+    windows: [
+      [[0.145, 0.28], [0.165, 0.17], [0.345, 0.17], [0.35, 0.44], [0.15, 0.44]],
+      [[0.38, 0.17], [0.60, 0.17], [0.70, 0.30], [0.69, 0.44], [0.38, 0.44]],
+    ],
+    keep: [relativeBox(0.015, 0.48, 0.06, 0.65), relativeBox(0.94, 0.50, 0.995, 0.64), relativeBox(0.39, 0.45, 0.45, 0.49), relativeBox(0.60, 0.44, 0.66, 0.49), relativeBox(0.67, 0.32, 0.72, 0.40)],
+    spoiler: [0.09, 0.16], hood: [0.91, 0.57],
+  },
+  "honda-civic-ek4-vti-b16a2": {
+    windows: [
+      [[0.15, 0.25], [0.19, 0.12], [0.34, 0.10], [0.35, 0.40], [0.15, 0.40]],
+      [[0.37, 0.10], [0.59, 0.10], [0.69, 0.29], [0.67, 0.42], [0.36, 0.41]],
+    ],
+    keep: [relativeBox(0.01, 0.48, 0.06, 0.64), relativeBox(0.95, 0.48, 0.995, 0.64), relativeBox(0.37, 0.46, 0.43, 0.50), relativeBox(0.61, 0.45, 0.67, 0.50), relativeBox(0.64, 0.30, 0.70, 0.40)],
+    spoiler: [0.05, 0.14], hood: [0.91, 0.55],
+  },
+  "lamborghini-huracan-lp610-4": {
+    windows: [[[0.26, 0.27], [0.31, 0.09], [0.55, 0.07], [0.70, 0.25], [0.67, 0.37], [0.28, 0.38]]],
+    keep: [relativeBox(0.01, 0.43, 0.08, 0.65), relativeBox(0.92, 0.52, 0.995, 0.70), relativeBox(0.38, 0.44, 0.45, 0.49), relativeBox(0.66, 0.39, 0.72, 0.46)],
+    spoiler: [0.06, 0.27], hood: [0.91, 0.57],
+  },
+  "mitsubishi-lancer-evo-viii-4g63": {
+    windows: [
+      [[0.225, 0.22], [0.25, 0.08], [0.41, 0.07], [0.41, 0.42], [0.22, 0.42]],
+      [[0.43, 0.07], [0.64, 0.09], [0.72, 0.29], [0.70, 0.42], [0.42, 0.42]],
+    ],
+    keep: [relativeBox(0.01, 0.39, 0.05, 0.60), relativeBox(0.94, 0.45, 0.995, 0.62), relativeBox(0.25, 0.44, 0.31, 0.49), relativeBox(0.47, 0.44, 0.53, 0.49), relativeBox(0.65, 0.30, 0.71, 0.39)],
+    spoiler: [0.035, 0.08], hood: [0.92, 0.51],
+  },
+  "bmw-m5-f90-s63b44t4": {
+    windows: [
+      [[0.205, 0.24], [0.225, 0.085], [0.43, 0.075], [0.43, 0.40], [0.20, 0.40]],
+      [[0.45, 0.075], [0.66, 0.08], [0.76, 0.28], [0.75, 0.40], [0.44, 0.40]],
+    ],
+    keep: [relativeBox(0.01, 0.40, 0.07, 0.58), relativeBox(0.94, 0.40, 0.995, 0.58), relativeBox(0.27, 0.43, 0.33, 0.48), relativeBox(0.48, 0.43, 0.54, 0.48), relativeBox(0.70, 0.29, 0.76, 0.37)],
+    spoiler: [0.07, 0.27], hood: [0.92, 0.48],
+  },
+  "renault-megane-3-16-k4m": {
+    windows: [
+      [[0.18, 0.22], [0.20, 0.15], [0.39, 0.14], [0.40, 0.47], [0.18, 0.47]],
+      [[0.42, 0.14], [0.62, 0.14], [0.70, 0.29], [0.68, 0.48], [0.41, 0.48]],
+    ],
+    keep: [relativeBox(0.02, 0.48, 0.09, 0.65), relativeBox(0.93, 0.46, 0.995, 0.62), relativeBox(0.23, 0.50, 0.29, 0.54), relativeBox(0.44, 0.50, 0.50, 0.54), relativeBox(0.65, 0.34, 0.71, 0.42)],
+    spoiler: [0.08, 0.15], hood: [0.92, 0.57],
+  },
+  "ford-shelby-gt500-2013-trinity": {
+    windows: [[[0.235, 0.25], [0.26, 0.13], [0.49, 0.10], [0.65, 0.21], [0.69, 0.37], [0.24, 0.39]]],
+    keep: [relativeBox(0.01, 0.40, 0.08, 0.59), relativeBox(0.94, 0.45, 0.995, 0.62), relativeBox(0.36, 0.43, 0.43, 0.48), relativeBox(0.62, 0.41, 0.68, 0.46), relativeBox(0.55, 0.25, 0.61, 0.33)],
+    spoiler: [0.04, 0.18], hood: [0.91, 0.48],
+  },
+  "nissan-skyline-r34-25gt-turbo-rb25det": {
+    windows: [
+      [[0.245, 0.25], [0.28, 0.10], [0.39, 0.10], [0.39, 0.43], [0.24, 0.43]],
+      [[0.405, 0.10], [0.62, 0.10], [0.69, 0.27], [0.67, 0.43], [0.40, 0.43]],
+    ],
+    keep: [relativeBox(0.01, 0.42, 0.07, 0.61), relativeBox(0.94, 0.48, 0.995, 0.63), relativeBox(0.38, 0.45, 0.44, 0.50), relativeBox(0.60, 0.44, 0.66, 0.49), relativeBox(0.65, 0.28, 0.71, 0.36)],
+    spoiler: [0.02, 0.09], hood: [0.91, 0.55],
+  },
+  "skoda-octavia-1u-18t-agu": {
+    windows: [
+      [[0.23, 0.24], [0.25, 0.16], [0.45, 0.16], [0.46, 0.40], [0.23, 0.40]],
+      [[0.48, 0.16], [0.68, 0.17], [0.72, 0.31], [0.70, 0.41], [0.47, 0.41]],
+    ],
+    keep: [relativeBox(0.02, 0.39, 0.07, 0.62), relativeBox(0.94, 0.43, 0.995, 0.60), relativeBox(0.27, 0.44, 0.33, 0.49), relativeBox(0.49, 0.44, 0.55, 0.49), relativeBox(0.69, 0.30, 0.74, 0.39)],
+    spoiler: [0.07, 0.35], hood: [0.92, 0.54],
+  },
+  "volkswagen-passat-b5-18t-aeb": {
+    windows: [
+      [[0.19, 0.25], [0.22, 0.13], [0.44, 0.12], [0.45, 0.40], [0.19, 0.41]],
+      [[0.47, 0.12], [0.66, 0.12], [0.72, 0.29], [0.70, 0.41], [0.46, 0.41]],
+    ],
+    keep: [relativeBox(0.01, 0.39, 0.06, 0.59), relativeBox(0.94, 0.43, 0.995, 0.60), relativeBox(0.27, 0.44, 0.33, 0.49), relativeBox(0.49, 0.44, 0.55, 0.49), relativeBox(0.68, 0.28, 0.73, 0.37)],
+    spoiler: [0.06, 0.34], hood: [0.93, 0.50],
+  },
+  "audi-rs6-c7-40tfsi-v8": {
+    windows: [
+      [[0.12, 0.24], [0.16, 0.13], [0.31, 0.13], [0.31, 0.40], [0.12, 0.40]],
+      [[0.33, 0.13], [0.49, 0.13], [0.50, 0.40], [0.32, 0.40]],
+      [[0.52, 0.13], [0.67, 0.14], [0.76, 0.29], [0.75, 0.40], [0.51, 0.40]],
+    ],
+    keep: [relativeBox(0.02, 0.43, 0.09, 0.63), relativeBox(0.92, 0.44, 0.995, 0.61), relativeBox(0.30, 0.42, 0.36, 0.47), relativeBox(0.51, 0.42, 0.57, 0.47), relativeBox(0.71, 0.30, 0.77, 0.39)],
+    spoiler: [0.06, 0.12], hood: [0.92, 0.50],
+  },
+  "renault-scenic-3-16-k4m": {
+    windows: [
+      [[0.13, 0.25], [0.15, 0.12], [0.34, 0.12], [0.35, 0.43], [0.13, 0.43]],
+      [[0.37, 0.12], [0.54, 0.12], [0.55, 0.43], [0.36, 0.43]],
+      [[0.57, 0.12], [0.69, 0.15], [0.76, 0.30], [0.73, 0.43], [0.56, 0.43]],
+    ],
+    keep: [relativeBox(0.02, 0.43, 0.08, 0.62), relativeBox(0.92, 0.45, 0.995, 0.62), relativeBox(0.20, 0.45, 0.26, 0.50), relativeBox(0.45, 0.45, 0.51, 0.50), relativeBox(0.69, 0.31, 0.75, 0.40)],
+    spoiler: [0.07, 0.12], hood: [0.92, 0.57],
+  },
+  "subaru-impreza-wrx-gd-ej205": {
+    windows: [
+      [[0.225, 0.29], [0.25, 0.12], [0.38, 0.11], [0.38, 0.37], [0.22, 0.38]],
+      [[0.40, 0.11], [0.57, 0.10], [0.58, 0.37], [0.39, 0.37]],
+      [[0.60, 0.10], [0.69, 0.13], [0.73, 0.29], [0.71, 0.38], [0.59, 0.37]],
+    ],
+    keep: [relativeBox(0.02, 0.39, 0.08, 0.62), relativeBox(0.94, 0.43, 0.995, 0.61), relativeBox(0.25, 0.43, 0.31, 0.48), relativeBox(0.47, 0.43, 0.53, 0.48), relativeBox(0.68, 0.29, 0.74, 0.38)],
+    spoiler: [0.04, 0.10], hood: [0.92, 0.49],
+  },
+  "volkswagen-touareg-7l-32-v6": {
+    windows: [
+      [[0.09, 0.17], [0.13, 0.07], [0.29, 0.07], [0.29, 0.38], [0.09, 0.38]],
+      [[0.32, 0.07], [0.49, 0.07], [0.50, 0.38], [0.31, 0.38]],
+      [[0.52, 0.07], [0.69, 0.09], [0.75, 0.25], [0.73, 0.39], [0.51, 0.38]],
+    ],
+    keep: [relativeBox(0.02, 0.40, 0.08, 0.58), relativeBox(0.93, 0.43, 0.995, 0.61), relativeBox(0.22, 0.42, 0.28, 0.47), relativeBox(0.45, 0.42, 0.51, 0.47), relativeBox(0.68, 0.25, 0.74, 0.36)],
+    spoiler: [0.06, 0.06], hood: [0.92, 0.49],
+  },
+  "lada-vaz-2106-16": {
+    windows: [
+      [[0.26, 0.30], [0.31, 0.10], [0.49, 0.10], [0.49, 0.39], [0.26, 0.39]],
+      [[0.51, 0.10], [0.68, 0.10], [0.72, 0.29], [0.70, 0.39], [0.50, 0.39]],
+    ],
+    keep: [relativeBox(0.02, 0.43, 0.08, 0.57), relativeBox(0.94, 0.42, 0.995, 0.58), relativeBox(0.29, 0.44, 0.35, 0.49), relativeBox(0.50, 0.44, 0.56, 0.49), relativeBox(0.68, 0.29, 0.73, 0.38)],
+    spoiler: [0.06, 0.33], hood: [0.93, 0.45],
+  },
+  "mercedes-s500-w140-m119": {
+    windows: [
+      [[0.235, 0.24], [0.28, 0.08], [0.45, 0.07], [0.46, 0.40], [0.23, 0.40]],
+      [[0.48, 0.07], [0.67, 0.08], [0.72, 0.28], [0.70, 0.40], [0.47, 0.40]],
+    ],
+    keep: [relativeBox(0.01, 0.40, 0.07, 0.58), relativeBox(0.94, 0.39, 0.995, 0.58), relativeBox(0.28, 0.42, 0.34, 0.47), relativeBox(0.49, 0.42, 0.55, 0.47), relativeBox(0.67, 0.25, 0.73, 0.35)],
+    spoiler: [0.06, 0.40], hood: [0.93, 0.46],
+  },
+};
+
 /**
  * Fallback mask for additional cars. Existing seven cars keep their carefully hand-traced
  * masks above. New masks adapt to each PNG's aspect ratio and body class so every new model
@@ -114,6 +312,21 @@ export function getCarMask(vehicleId: string, width: number, height: number): Ca
   if (traced) return traced;
   const profile = ADDITIONAL_MASK_PROFILES[vehicleId];
   if (!profile || width <= 0 || height <= 0) return undefined;
+
+  const calibrated = ADDITIONAL_MASK_GEOMETRY[vehicleId];
+  if (calibrated) {
+    const paint: Point[] = [scaled(width, height, 0, 0), scaled(width, height, 1, 0),
+      scaled(width, height, 1, 1), scaled(width, height, 0, 1)];
+    const toPixels = (polygons: RelativePolygon[]): Point[][] => polygons.map((polygon) =>
+      polygon.map(([x, y]) => scaled(width, height, x, y)));
+    return {
+      paint: [paint],
+      windows: toPixels(calibrated.windows),
+      keep: toPixels(calibrated.keep),
+      spoiler: scaled(width, height, calibrated.spoiler[0], calibrated.spoiler[1]),
+      hood: scaled(width, height, calibrated.hood[0], calibrated.hood[1]),
+    };
+  }
 
   const roof = profile === "suv" || profile === "mpv" ? 0.045
     : profile === "coupe" ? 0.075 : 0.105;
