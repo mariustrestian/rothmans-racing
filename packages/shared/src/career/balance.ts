@@ -13,6 +13,8 @@ const PLAYER_REACTION_S = 0.6;
 const OPENING_EVENTS = 4;
 /** How much slower than the player the rivals are in those races, as a share of the time. */
 const OPENING_MARGIN = [0.17, 0.14, 0.12, 0.1];
+/** Share of the margins below that the player actually keeps. */
+const MARGIN_SCALE = 0.25;
 /** Later the rivals follow the player only partly: upgrades keep paying off and stay needed. */
 const LATER_PLAYER_WEIGHT = 0.75;
 /** Extra time of the second and third rival behind the fastest one. */
@@ -43,9 +45,9 @@ export function referenceTime(vehicle: VehicleSpec, distanceM: number): number {
 /** Time margin of the rivals over the player: falls from generous to almost none along the career. */
 export function difficultyMargin(event: CareerEvent): number {
   const index = EVENTS.findIndex((item) => item.id === event.id);
-  if (index < OPENING_EVENTS) return OPENING_MARGIN[index]!;
+  if (index < OPENING_EVENTS) return OPENING_MARGIN[index]! * MARGIN_SCALE;
   const progress = (index - OPENING_EVENTS) / (EVENTS.length - 1 - OPENING_EVENTS);
-  return 0.07 - 0.06 * progress - (event.bossId ? 0.005 : 0);
+  return (0.07 - 0.06 * progress - (event.bossId ? 0.005 : 0)) * MARGIN_SCALE;
 }
 
 function scaled(vehicle: VehicleSpec, scale: number): VehicleSpec {
