@@ -132,5 +132,5 @@ for (const file of files) {
   if (result.fullFrameOpaque) failed = true;
   console.log(`${status.padEnd(24)} ${file.padEnd(42)} ${result.width}x${result.height} transparent=${result.transparentPct}% translucent=${result.translucentPct}% alpha[1-63/64-191/192-254]=${result.softAlphaPct}/${result.mediumAlphaPct}/${result.hardEdgePct}% solidBounds=${result.nearOpaqueBounds?.join(",") ?? "none"} alphaBounds=${result.alphaBounds?.join(",") ?? "none"}`);
 }
-console.log(`\\nAudited ${files.length} vehicle sprites. ${failed ? "Review failed/unsupported assets before calibration." : "All assets contain transparency and passed the PNG format/alpha check."}`);
+console.log(`\nAudited ${files.length} vehicle sprites. ${failed ? "Review failed/unsupported assets before calibration." : "All assets contain transparency and passed the PNG format/alpha check."}`);
 if (failed) process.exitCode = 1;
