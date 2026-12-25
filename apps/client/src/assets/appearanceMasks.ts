@@ -69,3 +69,118 @@ export const CAR_MASKS: Record<string, CarMask> = {
     spoiler: [180, 140], hood: [1010, 278],
   },
 };
+
+
+type MaskProfile = "sedan" | "coupe" | "hatch" | "suv" | "wagon" | "mpv";
+
+/** Body/window proportions for new sprites. These are individually classified starter masks,
+ * not reused polygons: all coordinates are derived from each original PNG's own dimensions. */
+const ADDITIONAL_MASK_PROFILES: Record<string, MaskProfile> = {
+  "mercedes-sls-amg-m159": "coupe",
+  "mercedes-amg-gt43-m256": "sedan",
+  "audi-100-c4-23e-aar": "sedan",
+  "bmw-e36-325i-m50b25": "sedan",
+  "chevrolet-camaro-2ss-lt1": "coupe",
+  "dacia-1310-14": "sedan",
+  "mercedes-amg-g63-w463-m177": "suv",
+  "volkswagen-golf-3-gti-16v-abf": "hatch",
+  "honda-civic-ek4-vti-b16a2": "hatch",
+  "lamborghini-huracan-lp610-4": "coupe",
+  "mitsubishi-lancer-evo-viii-4g63": "sedan",
+  "bmw-m5-f90-s63b44t4": "sedan",
+  "renault-megane-3-16-k4m": "hatch",
+  "ford-shelby-gt500-2013-trinity": "coupe",
+  "nissan-skyline-r34-25gt-turbo-rb25det": "coupe",
+  "skoda-octavia-1u-18t-agu": "sedan",
+  "volkswagen-passat-b5-18t-aeb": "sedan",
+  "audi-rs6-c7-40tfsi-v8": "wagon",
+  "renault-scenic-3-16-k4m": "mpv",
+  "subaru-impreza-wrx-gd-ej205": "sedan",
+  "volkswagen-touareg-7l-32-v6": "suv",
+  "lada-vaz-2106-16": "sedan",
+  "mercedes-s500-w140-m119": "sedan",
+};
+
+const scaled = (width: number, height: number, x: number, y: number): Point =>
+  [x * width * 2, y * height * 2];
+
+/**
+ * Fallback mask for additional cars. Existing seven cars keep their carefully hand-traced
+ * masks above. New masks adapt to each PNG's aspect ratio and body class so every new model
+ * supports repaint, glass tint, decals, spoiler and hood-intake styling from day one.
+ */
+export function getCarMask(vehicleId: string, width: number, height: number): CarMask | undefined {
+  const traced = CAR_MASKS[vehicleId];
+  if (traced) return traced;
+  const profile = ADDITIONAL_MASK_PROFILES[vehicleId];
+  if (!profile || width <= 0 || height <= 0) return undefined;
+
+  const roof = profile === "suv" || profile === "mpv" ? 0.045
+    : profile === "coupe" ? 0.075 : 0.105;
+  const shoulder = profile === "suv" || profile === "mpv" ? 0.43 : 0.47;
+  const lower = profile === "suv" || profile === "mpv" ? 0.88 : 0.86;
+  const rearShoulder = profile === "coupe" ? 0.17 : 0.13;
+  const frontShoulder = profile === "coupe" ? 0.83 : 0.84;
+
+  const paint: Point[] = [
+    scaled(width, height, 0.008, shoulder + 0.17),
+    scaled(width, height, 0.035, shoulder - 0.01),
+    scaled(width, height, rearShoulder, shoulder - 0.06),
+    scaled(width, height, 0.29, roof + 0.22),
+    scaled(width, height, 0.36, roof),
+    scaled(width, height, profile === "coupe" ? 0.61 : 0.64, roof),
+    scaled(width, height, 0.73, shoulder - 0.09),
+    scaled(width, height, frontShoulder, shoulder - 0.015),
+    scaled(width, height, 0.98, shoulder + 0.12),
+    scaled(width, height, 0.995, lower - 0.10),
+    scaled(width, height, 0.96, lower),
+    scaled(width, height, 0.77, lower + 0.015),
+    scaled(width, height, 0.22, lower + 0.015),
+    scaled(width, height, 0.045, lower - 0.02),
+  ];
+
+  const windows: Point[][] = profile === "coupe"
+    ? [[
+      scaled(width, height, 0.285, shoulder - 0.08),
+      scaled(width, height, 0.355, roof + 0.06),
+      scaled(width, height, 0.60, roof + 0.055),
+      scaled(width, height, 0.755, shoulder - 0.075),
+      scaled(width, height, 0.72, shoulder + 0.015),
+      scaled(width, height, 0.30, shoulder + 0.005),
+    ]]
+    : [
+      [
+        scaled(width, height, 0.255, shoulder - 0.075),
+        scaled(width, height, 0.335, roof + 0.065),
+        scaled(width, height, 0.485, roof + 0.06),
+        scaled(width, height, 0.49, shoulder + 0.015),
+        scaled(width, height, 0.27, shoulder + 0.015),
+      ],
+      [
+        scaled(width, height, 0.515, roof + 0.06),
+        scaled(width, height, 0.655, roof + 0.07),
+        scaled(width, height, 0.765, shoulder - 0.055),
+        scaled(width, height, 0.75, shoulder + 0.02),
+        scaled(width, height, 0.515, shoulder + 0.015),
+      ],
+    ];
+
+  const box = (x1: number, y1: number, x2: number, y2: number): Point[] => [
+    scaled(width, height, x1, y1), scaled(width, height, x2, y1),
+    scaled(width, height, x2, y2), scaled(width, height, x1, y2),
+  ];
+  const keep: Point[][] = [
+    box(0.006, shoulder + 0.12, 0.045, shoulder + 0.27),
+    box(0.955, shoulder + 0.12, 0.995, shoulder + 0.25),
+    box(0.48, shoulder + 0.10, 0.515, shoulder + 0.14),
+    box(0.70, shoulder + 0.10, 0.735, shoulder + 0.14),
+  ];
+
+  return {
+    paint: [paint],
+    windows,
+    keep,
+    spoiler: [width * 0.105, height * (shoulder - 0.075)],
+    hood: [width * 0.89, height * (shoulder + 0.12)],
+  };
+}
