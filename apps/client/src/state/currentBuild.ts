@@ -1,6 +1,7 @@
-import { applyCondition, applyTransmissionTuning, buildVehicleWithParts, getVehicleById } from "@rothmans/shared";
+import { applyChassisTuning, applyCondition, applyTransmissionTuning, buildVehicleWithParts, getVehicleById } from "@rothmans/shared";
 import type { VehicleSpec } from "@rothmans/shared";
 import { loadCareer, loadInstalledPartIds } from "./career";
+import { loadChassisTuning } from "./chassisStorage";
 import { loadEngineECUSettings } from "./ecuStorage";
 import { getSelectedVehicle } from "./selectedVehicle";
 import { loadTransmissionTuning } from "./transmissionStorage";
@@ -20,17 +21,19 @@ export function loadCurrentVehicle(): VehicleSpec {
     ...loadTransmissionTuning(vehicle),
     clutchTorqueCapacityNm: vehicle.transmission.clutchTorqueCapacityNm,
   });
-  const condition = loadCareer()?.cars[tuned.id]?.condition;
-  return condition ? applyCondition(tuned, condition) : tuned;
+  const set = applyChassisTuning(tuned, loadChassisTuning(tuned));
+  const condition = loadCareer()?.cars[set.id]?.condition;
+  return condition ? applyCondition(set, condition) : set;
 }
 
 /** The car as built and tuned, without wear: what career rivals are matched against. */
 export function loadBalanceVehicle(): VehicleSpec {
   const vehicle = loadBuiltVehicle();
-  return applyTransmissionTuning(vehicle, {
+  const tuned = applyTransmissionTuning(vehicle, {
     ...loadTransmissionTuning(vehicle),
     clutchTorqueCapacityNm: vehicle.transmission.clutchTorqueCapacityNm,
   });
+  return applyChassisTuning(tuned, loadChassisTuning(tuned));
 }
 
 /** An owned car as it stands today: parts, calibration and wear. Used in network races. */
@@ -42,6 +45,7 @@ export function buildRaceCar(vehicleId: string): VehicleSpec {
     ...loadTransmissionTuning(vehicle),
     clutchTorqueCapacityNm: vehicle.transmission.clutchTorqueCapacityNm,
   });
+  const set = applyChassisTuning(tuned, loadChassisTuning(tuned));
   const condition = loadCareer()?.cars[vehicleId]?.condition;
-  return condition ? applyCondition(tuned, condition) : tuned;
+  return condition ? applyCondition(set, condition) : set;
 }

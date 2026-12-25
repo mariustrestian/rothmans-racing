@@ -19,6 +19,7 @@ const TUNING_NAV: Array<{ key: NavKey; label: string; scene: string }> = [
   { key: "lab", label: "Обзор", scene: "VehicleLabScene" },
   { key: "ecu", label: "Блок управления", scene: "EngineTuningScene" },
   { key: "gearbox", label: "Коробка передач", scene: "TransmissionTuningScene" },
+  { key: "chassis", label: "Шасси", scene: "ChassisTuningScene" },
   { key: "bench", label: "Стенд сцепления", scene: "VehicleDynamicsScene" },
 ];
 

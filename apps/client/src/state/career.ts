@@ -61,7 +61,7 @@ function change<T>(apply: (state: CareerState) => T): T | null {
   return result !== null && result !== false && write(state) ? result : null;
 }
 
-function forgetSetup(vehicleId: string, namespaces: readonly string[] = ["ecu", "transmission"]): void {
+function forgetSetup(vehicleId: string, namespaces: readonly string[] = ["ecu", "transmission", "chassis"]): void {
   try {
     for (const namespace of namespaces) window.localStorage.removeItem(getVehicleStorageKey(namespace, vehicleId));
   } catch { /* storage unavailable: the career write reports it */ }

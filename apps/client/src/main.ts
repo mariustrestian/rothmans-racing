@@ -4,6 +4,7 @@ import { VehicleLabScene } from "./scenes/VehicleLabScene";
 import { GarageScene } from "./scenes/GarageScene";
 import { PartsCatalogScene } from "./scenes/PartsCatalogScene";
 import { EngineTuningScene } from "./scenes/EngineTuningScene";
+import { ChassisTuningScene } from "./scenes/ChassisTuningScene";
 import { TransmissionTuningScene } from "./scenes/TransmissionTuningScene";
 import { VehicleDynamicsScene } from "./scenes/VehicleDynamicsScene";
 import { ControlsScene } from "./scenes/ControlsScene";
@@ -62,6 +63,7 @@ try {
       PartsCatalogScene,
       EngineTuningScene,
       TransmissionTuningScene,
+      ChassisTuningScene,
       VehicleDynamicsScene,
       ControlsScene,
       RacingScene,
