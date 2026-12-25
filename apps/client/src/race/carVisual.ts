@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { VEHICLE_SPRITE_ASSETS, type VehicleSpriteId } from "../assets/vehicleSprites";
-import { WHEEL_GEOMETRY, type WheelGeometry } from "../assets/wheelGeometry";
+import { getWheelGeometry, type WheelGeometry } from "../assets/wheelGeometry";
 import { stockLook, type Look } from "@rothmans/shared";
 import { dressCar, dropPx, lookKey, neonColor } from "./paintCar";
 
@@ -121,7 +121,7 @@ export class CarVisual {
     if (!scene.textures.exists(key)) {
       scene.textures.addCanvas(key, dressCar(scene.textures.get(base).getSourceImage() as HTMLImageElement, vehicleId, look));
     }
-    this.geometry = WHEEL_GEOMETRY[vehicleId]!;
+    this.geometry = getWheelGeometry(vehicleId, source.width, source.height);
     this.drop = dropPx(look);
     buildTextures(scene, key, this.geometry);
     const source = scene.textures.get(key).getSourceImage();
