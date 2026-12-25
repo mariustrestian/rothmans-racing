@@ -91,5 +91,13 @@ export function isValidWheelGeometry(geometry: WheelGeometry, imageWidth: number
     && geometry.rear.x < geometry.front.x
     && geometry.tyreRadius > 0
     && geometry.rimRadius > 0
-    && geometry.rimRadius < geometry.tyreRadius;
+    && geometry.rimRadius < geometry.tyreRadius
+    && geometry.rear.x - geometry.tyreRadius >= 0
+    && geometry.rear.x + geometry.tyreRadius <= imageWidth
+    && geometry.front.x - geometry.tyreRadius >= 0
+    && geometry.front.x + geometry.tyreRadius <= imageWidth
+    && geometry.rear.y - geometry.tyreRadius >= 0
+    && geometry.rear.y + geometry.tyreRadius <= imageHeight
+    && geometry.front.y - geometry.tyreRadius >= 0
+    && geometry.front.y + geometry.tyreRadius <= imageHeight;
 }
