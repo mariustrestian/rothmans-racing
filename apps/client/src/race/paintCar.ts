@@ -34,9 +34,14 @@ function path(context: CanvasRenderingContext2D, polygons: Point[][]): void {
 }
 
 /** Opaque where the car has paint. */
-function paintMask(width: number, height: number, mask: CarMask, wheels: WheelGeometry): HTMLCanvasElement {
+function paintMask(source: CanvasImageSource & { width: number; height: number },
+  mask: CarMask, wheels: WheelGeometry): HTMLCanvasElement {
+  const { width, height } = source;
   const [element, c] = canvas(width, height);
-  c.fillStyle = "#fff";
+  // Intersect the hand-authored/profile hull with the original PNG alpha. This keeps
+  // transparent margins and anti-aliased silhouette edges out of the repaint mask.
+  c.drawImage(source, 0, 0);
+  c.globalCompositeOperation = "destination-in";
   path(c, mask.paint);
   c.fill();
   c.globalCompositeOperation = "destination-out";
@@ -222,7 +227,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
   const wheels = getWheelGeometry(vehicleId, source.width, source.height);
   if (!mask || !wheels || isStock(look)) return element;
 
-  const painted = paintMask(source.width, source.height, mask, wheels);
+  const painted = paintMask(source, mask, wheels);
   const color = repaint(c, painted, colorOf(look, "paint"), look.finish === "matte");
   drawDecal(c, look, painted, wheels);
   const tint = TINT_ALPHA[look.tint];
