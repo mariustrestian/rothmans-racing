@@ -10,17 +10,24 @@ import {
   getVehicleById,
   payoutFor,
   rankRacers,
+  buildDriverVehicle,
+  createDriverPlan,
+  driverControls,
+  getBoss,
+  getCareerEvent,
+  getDriver,
+  isEventOpen,
+  nextGoal,
 } from "@rothmans/shared";
-import type { PowertrainControls, PowertrainState, RaceResult, Racer, RoomView, RunReport, VehicleSpec } from "@rothmans/shared";
+import type { PowertrainControls, PowertrainState, RaceResult, Racer, RoomView, RunReport, VehicleSpec, CareerEvent, DriverPlan } from "@rothmans/shared";
 import { EngineSound, engineVoiceSpec, setAudioPaused, type EngineVoiceSpec } from "../audio/engineAudio";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { netSession, setInviteInAddressBar } from "../net/session";
-import { hasFuel, loadCareer, loadInstalledPartIds, recordRaceResult, recordWear, type RaceOutcome } from "../state/career";
+import { finishEvent, hasFuel, loadCareer, loadInstalledPartIds, recordWear } from "../state/career";
 import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { buildRaceCar, loadCurrentVehicle } from "../state/currentBuild";
-import { buildOpponent, getEvent, type CareerEvent } from "../state/events";
 import { CarVisual } from "../race/carVisual";
 import { TyreEffects } from "../race/tyreEffects";
 import { formatNumber } from "../ui/dom";
@@ -43,6 +50,8 @@ interface SimCar {
   /** Throttle of the last step, for the engine sound. */
   throttle: number;
   sound?: EngineSound;
+  /** A boss livery: red light under the car. */
+  glow: boolean;
 }
 
 const AMBIENT_TEMPERATURE_C = 20;
@@ -51,7 +60,8 @@ const COUNTDOWN_S = 3.2;
 const RACE_TIME_LIMIT_S = 60;
 const FALSE_START_DISTANCE_M = 0.5;
 const SIXTY_FEET_M = 18.288;
-const AI_CLUTCH_RELEASE_S = 0.5;
+/** After this wait the cars still on track are simulated to the line at once. */
+const FAST_FORWARD_AFTER_S = 2.5;
 /** Pedal travel per second for the on/off clutch key. */
 const CLUTCH_PRESS_RATE = 30;
 const CLUTCH_LAUNCH_RELEASE_RATE = 2;
@@ -66,6 +76,8 @@ interface Rival {
   car: SimCar;
   visual: CarVisual;
   name: string;
+  /** Inputs of a computer driver. */
+  plan?: DriverPlan;
   /** Network player id; absent for the computer. */
   remoteId?: string;
   label?: Phaser.GameObjects.Text;
@@ -84,6 +96,7 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
     hundredS: null,
     trapKph: null,
     throttle: 0,
+    glow: false,
   };
 }
 
@@ -98,6 +111,7 @@ export class RacingScene extends Phaser.Scene {
   private warning = "";
   /** False while create() is redirecting elsewhere instead of building a race. */
   private ready = false;
+  private playerFinishedForS = 0;
   private phase: RacePhase = "countdown";
   private countdownSeconds = COUNTDOWN_S;
   private raceElapsedSeconds = 0;
@@ -132,7 +146,8 @@ export class RacingScene extends Phaser.Scene {
 
   init(data: { eventId?: string; online?: boolean }): void {
     this.online = data.online === true;
-    this.event = getEvent(data.eventId);
+    const career = loadCareer();
+    this.event = getCareerEvent(data.eventId) ?? (career && nextGoal(career)) ?? getCareerEvent("l1-first")!;
     this.targetDistanceM = this.online ? netSession.view?.distanceM ?? 500 : this.event.distanceM;
   }
 
@@ -154,6 +169,12 @@ export class RacingScene extends Phaser.Scene {
       this.scene.start(car ? "ServiceScene" : "StarterScene");
       return;
     }
+    const career = loadCareer();
+    if (!this.online && (!career || !isEventOpen(career, this.event))) {
+      this.scene.start("MainMenuScene");
+      return;
+    }
+    this.playerFinishedForS = 0;
     this.run = {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0,
@@ -182,17 +203,30 @@ export class RacingScene extends Phaser.Scene {
       visual: new CarVisual(this, spec.id, 1.5 + index * 0.5, spec.drivetrain),
       name,
       remoteId,
-      label: remoteId ? this.add.text(0, 0, name, {
+      label: this.add.text(0, 0, name, {
         fontFamily: "system-ui, Arial, sans-serif", fontSize: "13px", fontStyle: "bold",
         color: "#f2efe8", backgroundColor: "#0f1012", padding: { x: 6, y: 2 },
-      }).setOrigin(0.5, 1).setDepth(6) : undefined,
+      }).setOrigin(0.5, 1).setDepth(6),
     });
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
         .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id))
-      : [makeRival(buildOpponent(this.event, vehicle.id), "Соперник", 1)];
+      : this.event.rivals.map((driverId, i) => {
+        const driver = getDriver(driverId);
+        const spec = buildDriverVehicle(driver);
+        const rival = makeRival(spec, driver.name, i);
+        // Every driver gets an own plan, so no two cars start alike.
+        rival.plan = createDriverPlan(spec, driver.personality, driver.skill);
+        rival.car.upshiftRpm = rival.plan.upshiftRpm;
+        rival.car.glow = this.event.bossId !== undefined && getBoss(this.event.bossId)!.driverId === driverId;
+        return rival;
+      });
+    this.player.glow = !this.online && car?.boss !== undefined;
     this.player.sound = new EngineSound(engineVoiceSpec(vehicle, loadInstalledPartIds(vehicle.id)));
-    for (const { car } of this.rivals) car.sound = new EngineSound(engineVoiceSpec(car.vehicle));
+    this.rivals.forEach((rival, i) => {
+      const parts = this.online ? [] : getDriver(this.event.rivals[i]!).parts;
+      rival.car.sound = new EngineSound(engineVoiceSpec(rival.car.vehicle, parts));
+    });
     setAudioPaused(false);
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
     this.effects = new TyreEffects(this);
@@ -205,7 +239,7 @@ export class RacingScene extends Phaser.Scene {
     this.hud = new RaceHud({
       distanceM: this.targetDistanceM,
       playerName: VEHICLE_INFO[this.player.vehicle.id]!.short,
-      opponentNames: this.rivals.map((rival) => rival.remoteId ? rival.name : VEHICLE_INFO[rival.car.vehicle.id]!.short),
+      opponentNames: this.rivals.map((rival) => rival.name),
       automatic: this.player.vehicle.transmissionType === "automatic",
       touch: this.sys.game.device.input.touch || window.innerWidth < 760,
       onPress: (action) => { this.touchHeld.add(action); this.touchPressed.add(action); },
@@ -280,11 +314,7 @@ export class RacingScene extends Phaser.Scene {
     );
 
     this.advanceCar(this.player, this.playerControls(), dt);
-    for (const { car, remoteId } of this.rivals) {
-      if (remoteId) continue;
-      updateAutomaticShifting(car.vehicle, car.powertrain, car.upshiftRpm);
-      this.advanceCar(car, this.opponentControls(car), dt);
-    }
+    this.advanceOpponents(dt);
     this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
     this.trackAbuse(dt);
 
@@ -292,7 +322,7 @@ export class RacingScene extends Phaser.Scene {
       this.countdownSeconds -= dt;
       if (this.player.powertrain.dynamics.distanceM > FALSE_START_DISTANCE_M) {
         if (this.online) this.finishOnline(true);
-        else this.finishRace("Фальстарт — заезд проигран");
+        else this.finishRace(true);
       } else if (this.countdownSeconds <= 0) {
         this.phase = "racing";
       }
@@ -307,12 +337,29 @@ export class RacingScene extends Phaser.Scene {
       else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) this.finishOnline(false);
       return;
     }
-    const opponent = this.rivals[0]!.car;
-    if (this.player.finished && opponent.finished) this.resolveRace();
-    else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) {
-      // A finisher still beats a car that ran out of time.
-      if (this.player.finished) this.resolveRace();
-      else this.finishRace("Время заезда вышло");
+    const othersDone = this.rivals.every((rival) => rival.car.finished);
+    if (this.player.finished) this.playerFinishedForS += dt;
+    if (this.player.finished && this.playerFinishedForS > FAST_FORWARD_AFTER_S && !othersDone) this.fastForward();
+    if ((this.player.finished && this.rivals.every((rival) => rival.car.finished))
+      || this.raceElapsedSeconds > RACE_TIME_LIMIT_S) this.finishRace(false);
+  }
+
+  private advanceOpponents(dt: number): void {
+    for (const { car, plan } of this.rivals) {
+      if (!plan) continue;
+      updateAutomaticShifting(car.vehicle, car.powertrain, car.upshiftRpm);
+      const sinceGreen = this.phase === "countdown" ? -1 : this.raceElapsedSeconds;
+      this.advanceCar(car, driverControls(plan, car.powertrain, sinceGreen), dt);
+    }
+  }
+
+  /** Same simulation, without waiting for it to be drawn. */
+  private fastForward(): void {
+    const step = 1 / 60;
+    while (this.raceElapsedSeconds < RACE_TIME_LIMIT_S && this.rivals.some((rival) => !rival.car.finished)) {
+      this.advanceOpponents(step);
+      this.raceElapsedSeconds += step;
+      for (const rival of this.rivals) this.recordSplits(rival.car);
     }
   }
 
@@ -338,16 +385,6 @@ export class RacingScene extends Phaser.Scene {
       clutchEngagement: this.playerClutchEngagement,
       nitrous: this.phase === "racing" && this.isActionDown("nitrous"),
       launchRpmLimit: lineLock && ecu.launchControlEnabled ? ecu.launchControlRpm : undefined,
-    };
-  }
-
-  private opponentControls(car: SimCar): PowertrainControls {
-    const launchRpm = car.vehicle.engine.ecu.launchControlRpm;
-    const sinceReaction = this.phase === "countdown" ? -1 : this.raceElapsedSeconds - this.event.reactionS;
-    if (sinceReaction < 0) return { throttle: 1, brake: 1, clutchEngagement: 0, launchRpmLimit: launchRpm };
-    return {
-      throttle: 1, brake: 0, clutchEngagement: Math.min(1, sinceReaction / AI_CLUTCH_RELEASE_S),
-      nitrous: car.powertrain.gearIndex >= 1,
     };
   }
 
@@ -394,38 +431,46 @@ export class RacingScene extends Phaser.Scene {
     car.finishTimeSeconds = time - (speedMps > 0 ? (distanceM - this.targetDistanceM) / speedMps : 0);
   }
 
-  private resolveRace(): void {
-    const playerTime = this.player.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
-    const aiTime = this.rivals[0]!.car.finishTimeSeconds ?? Number.POSITIVE_INFINITY;
-    if (Math.abs(playerTime - aiTime) < 0.001) this.finishRace("Ничья", "draw");
-    else if (playerTime < aiTime) this.finishRace("Победа", "win");
-    else this.finishRace("Поражение", "loss");
-  }
-
-  private finishRace(title: string, outcome?: RaceOutcome): void {
+  /** Ranks the whole grid by the measured times and books the result. */
+  private finishRace(foul: boolean): void {
     if (this.phase === "finished") return;
     this.phase = "finished";
-    const settlement = outcome ? recordRaceResult(this.event.id, outcome, this.event) : null;
-    const footer = settlement
-      ? `Награда ${formatNumber(settlement.rewardCredits)} RC. Баланс: было ${formatNumber(settlement.before)}, стало ${formatNumber(settlement.after)} RC.`
-      : `Награда не начислена. Баланс ${formatNumber(loadCareer()?.credits ?? 0)} RC.`;
+    const entry = (id: string, name: string, car: SimCar, fouled: boolean): Racer => ({
+      id, name, vehicleId: car.vehicle.id, ready: false, inRace: true,
+      result: {
+        finishS: fouled ? null : car.finishTimeSeconds, reactionS: car.reactionS, sixtyFootS: car.sixtyFootS,
+        hundredS: car.hundredS, trapKph: car.trapKph, foul: fouled,
+      },
+    });
+    const ranked = rankRacers([
+      entry("you", "Вы", this.player, foul),
+      ...this.rivals.map((rival, i) => entry(String(i), rival.name, rival.car, false)),
+    ]);
+    const finished = !foul && this.player.finishTimeSeconds !== null;
+    const place = finished ? ranked.findIndex((racer) => racer.id === "you") + 1 : null;
+    const outcome = finishEvent(this.event.id, place);
     const fault = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
     const notes = [
+      !outcome ? "" : outcome.newBossId ? "Босс побеждён. Вас ждут четыре жетона."
+        : `Награда ${formatNumber(outcome.rewardRc)} RC, репутация +${outcome.reputation}. Баланс: ${formatNumber(outcome.after)} RC.`,
+      outcome && !outcome.cleared ? (this.event.mustWin ? "Чтобы пройти дальше, нужно первое место." : "Чтобы пройти дальше, нужно первое или второе место.") : "",
       fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "",
       this.run.throttleShifts > 0 ? `Переключений с нажатым газом: ${this.run.throttleShifts}.` : "",
     ].filter(Boolean).join(" ");
-    const opponent = this.rivals[0]!.car;
-    const row = (label: string, pick: (car: SimCar) => number | null, digits = 3, unit = "с"): string[] =>
-      [label, formatValue(pick(this.player), digits, unit), formatValue(pick(opponent), digits, unit)];
-    this.hud.showResult(title, ["", "Вы", "Соперник"], [
-      row("Реакция", (car) => car.reactionS),
-      row("18 метров", (car) => car.sixtyFootS),
-      row("0–100 км/ч", (car) => car.hundredS),
-      row(`${formatNumber(this.targetDistanceM)} метров`, (car) => car.finishTimeSeconds),
-      row("Скорость на финише", (car) => car.trapKph, 1, "км/ч"),
-    ], notes ? `${footer} ${notes}` : footer, [
-      { label: "Ещё раз", run: () => this.restart() },
-      { label: "К заездам", run: () => this.scene.start("MainMenuScene") },
+    const title = foul ? "Фальстарт" : place === null ? "Время вышло" : place === 1 ? "Победа" : `Место: ${place}`;
+    this.hud.showResult(title, ["Пилот", "Время", "Реакция", "На финише"], ranked.map((racer, i) => {
+      const result = racer.result!;
+      return [
+        `${i + 1}. ${racer.name}`,
+        result.foul ? "фальстарт" : result.finishS === null ? "не доехал" : formatValue(result.finishS, 3, "с"),
+        formatValue(result.reactionS, 3, "с"),
+        formatValue(result.trapKph, 1, "км/ч"),
+      ];
+    }), notes, [
+      ...(outcome?.newBossId
+        ? [{ label: "Открыть жетоны", run: () => this.scene.start("RewardScene", { bossId: outcome.newBossId }) }]
+        : [{ label: "Ещё раз", run: () => this.restart() }]),
+      { label: "К карьере", run: () => this.scene.start("MainMenuScene", { leagueId: this.event.leagueId }) },
     ]);
   }
 
@@ -726,6 +771,9 @@ export class RacingScene extends Phaser.Scene {
       drivenSpeedMps: speedMps + slip,
       accelerationG: powertrain.accelerationG,
     });
+    if (car.glow) {
+      this.flames.fillStyle(0xe0202f, 0.3 * alpha).fillEllipse(x, groundY, lengthM * pxPerM * 1.05, pxPerM * 0.4);
+    }
     if (powertrain.nitrousActive && dt > 0) {
       const tail = x - lengthM * pxPerM * 0.49;
       const height = groundY - pxPerM * 0.36;

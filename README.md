@@ -304,3 +304,22 @@ Three more cars, drawn from the owner's side-view pictures (scaled to 640 px wid
 | Lada Priora | 1.6 16V VAZ-21126 | 98 hp, 146 Nm | 98 hp, 145 Nm | 6500 RC |
 
 Each has its own engine voice (`CHARACTER` in `apps/client/src/audio/engineAudio.ts`). Limitations: the 2114 torque peak sits near 4000 rpm in the model, higher than on the real engine; masses, gear ratios and drag figures are approximations; the wheels in a picture share one radius even where perspective makes the two differ slightly.
+
+## Current milestone: Underground Racing Circuit v2.0
+
+The single-player career is four leagues (Local Scene, City Circuit, Midnight Syndicate, Elite Circuit) with 22 events and four bosses.
+
+- Every event has a grid of three or four cars. Each AI driver has its own `VehicleSpec`, powertrain state, personality, reaction time and finish time (`career/ai.ts`); places come from the simulated times. Prizes: 100 / 65 / 35 / 15 % by place.
+- An event is cleared by finishing first or second; championships and bosses require first place.
+- Beating a boss rolls four sealed tokens (RC, full service voucher, free upgrade voucher, the boss's car with its parts). The order is rolled once and saved; exactly two can be opened; each tap is stored at once.
+- Vouchers are spent by hand on any owned car: service from the Service screen, upgrade from the parts catalogue. They are used up only on success.
+- Content and rules: `packages/shared/src/career/` (`content.ts`, `state.ts`, `ai.ts`), tests in `packages/shared/tests/career.test.mjs`.
+- Saves keep the `rothmans-racing:career:v2` key. Old saves keep cars, parts, condition and money; old event wins map to the new ones; no boss rewards are granted retroactively.
+
+Known limitations:
+
+- A winnable path was checked with a simulated ideal driver, without wear and service costs. Dacia Duster and Toyota Corolla stopped at "The Final Grid" in that check (greedy part buying); the Dacia is too slow for the Elite league even fully built, so another car is needed.
+- RC piles up in the late game (roughly 90–120 thousand unspent in the check).
+- Elite times depend heavily on a spooled launch and well-timed nitrous.
+- Saves live in the browser only and can be edited by the player.
+- Reputation gives a rank title only; it does not unlock anything.

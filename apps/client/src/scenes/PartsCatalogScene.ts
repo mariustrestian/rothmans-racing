@@ -6,11 +6,13 @@ import {
   removeEnginePart,
   pruneIncompatibleParts,
   summarizeVehicle,
+  voucherPartAllowed,
 } from "@rothmans/shared";
 import type { EnginePartCategory, EnginePartDefinition, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { loadCareer, togglePart } from "../state/career";
+import { loadCareer, spendUpgradeVoucher, togglePart, type CareerState } from "../state/career";
+import { carPicker, voucherBanner } from "../ui/careerWidgets";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -68,12 +70,15 @@ export class PartsCatalogScene extends DomScene {
   private group = 0;
   /** Part awaiting a second click to confirm the purchase. */
   private confirmingId: string | null = null;
+  /** The next part is taken with a voucher instead of money. */
+  private useVoucher = false;
   private readonly measures = new Map<string, Measure>();
 
   constructor() { super("PartsCatalogScene"); }
 
   override create(): void {
     this.confirmingId = null;
+    this.useVoucher = false;
     this.measures.clear();
     super.create();
   }
@@ -119,12 +124,21 @@ export class PartsCatalogScene extends DomScene {
       return h("section", { class: "slot" },
         h("h2", {}, SLOT[category]),
         parts.length > 0
-          ? h("div", { class: "grid cards" }, parts.map((part) => this.card(base, part, car, career.credits, now)))
+          ? h("div", { class: "grid cards" }, parts.map((part) => this.card(base, part, car, career, now)))
           : h("p", { class: "hint" }, this.emptySlot(base, category)));
     });
 
     return [
       pageTitle("Тюнинг", base.displayName),
+      ...(career.vouchers.upgrade > 0 ? [
+        carPicker(career, base.id, () => { this.confirmingId = null; this.refresh(); }),
+        voucherBanner("upgrade", career.vouchers.upgrade,
+          this.useVoucher ? "Выберите любую подходящую деталь ниже. Она встанет на эту машину бесплатно."
+            : "Одна деталь бесплатно на любую вашу машину.",
+          button(this.useVoucher ? "Отменить" : "Выбрать деталь по талону",
+            () => { this.useVoucher = !this.useVoucher; this.confirmingId = null; this.refresh(); },
+            this.useVoucher ? "ghost" : "primary", { "data-focus": "voucher" })),
+      ] : []),
       h("section", { class: "panel build" },
         h("div", { class: "stage" },
           h("img", { src: vehicleSpriteUrl(base.id), alt: "", style: `--car:${VEHICLE_INFO[base.id]!.lengthM}` })),
@@ -148,7 +162,9 @@ export class PartsCatalogScene extends DomScene {
   }
 
   private card(base: VehicleSpec, part: EnginePartDefinition, car: { owned: string[]; installed: string[] },
-    credits: number, now: Measure): HTMLElement {
+    career: CareerState, now: Measure): HTMLElement {
+    const { credits } = career;
+    const free = this.useVoucher && voucherPartAllowed(career, base.id, part.id);
     const fitted = car.installed.includes(part.id);
     const owned = car.owned.includes(part.id);
     const price = part.referencePriceCredits;
@@ -168,15 +184,18 @@ export class PartsCatalogScene extends DomScene {
       delta(next.kg - now.kg, "кг", 0, true), delta(next.time - now.time, "с на 500 м", 2, true),
     ].filter((node): node is HTMLElement => node !== false);
 
-    const affordable = owned || credits >= price;
+    const affordable = owned || free || credits >= price;
     const label = fitted ? "Снять"
       : owned ? "Установить"
-        : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} RC`;
+        : free ? (this.confirmingId === part.id ? "Подтвердить: потратить талон" : "Взять по талону")
+          : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} RC`;
     const apply = (): void => {
       if (!fitted && !owned && this.confirmingId !== part.id) {
         this.confirmingId = part.id;
       } else {
-        togglePart(base.id, part.id);
+        if (!fitted && free) {
+          if (spendUpgradeVoucher(base.id, part.id)) this.useVoucher = false;
+        } else togglePart(base.id, part.id);
         this.confirmingId = null;
       }
       this.refresh();

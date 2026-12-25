@@ -1,15 +1,23 @@
-import { fuelForRun } from "@rothmans/shared";
-import { TANK_L, emergencyFuel, loadCareer, performService, quoteService, type ServiceId } from "../state/career";
+import { fuelForRun, needsService } from "@rothmans/shared";
+import { TANK_L, emergencyFuel, loadCareer, performService, quoteService, spendServiceVoucher, type ServiceId } from "../state/career";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { FAULT_TEXT } from "../state/warnings";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
+import { carPicker, voucherBanner } from "../ui/careerWidgets";
 import { button, pageTitle, panel, stat } from "../ui/widgets";
 
 export class ServiceScene extends DomScene {
   protected readonly navKey: NavKey = "service";
 
   constructor() { super("ServiceScene"); }
+
+  private confirmingVoucher = false;
+
+  override create(): void {
+    this.confirmingVoucher = false;
+    super.create();
+  }
 
   protected build(): HTMLElement[] {
     const vehicle = getSelectedVehicle();
@@ -42,6 +50,17 @@ export class ServiceScene extends DomScene {
 
     return [
       pageTitle("Сервис", vehicle.displayName),
+      ...(career.vouchers.service > 0 ? [
+        carPicker(career, vehicle.id, () => { this.confirmingVoucher = false; this.refresh(); }),
+        voucherBanner("service", career.vouchers.service,
+          needsService(vehicle.id, c) ? `Полное ТО для ${vehicle.displayName}: топливо, жидкости, шины, сцепление, двигатель и поломки.`
+            : "Эта машина в идеальном состоянии. Талон подождёт.",
+          button(this.confirmingVoucher ? "Подтвердить: потратить талон" : "Применить талон", () => {
+            if (this.confirmingVoucher) spendServiceVoucher(vehicle.id);
+            this.confirmingVoucher = !this.confirmingVoucher;
+            this.refresh();
+          }, "primary", { disabled: !needsService(vehicle.id, c), "data-focus": "voucher" })),
+      ] : []),
       h("dl", { class: "stats panel" },
         stat("Пробег", formatNumber(c.odometerKm), "км"),
         stat("Топливо", formatNumber(c.fuelL, 1), "л"),

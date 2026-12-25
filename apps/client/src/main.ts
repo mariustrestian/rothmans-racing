@@ -11,7 +11,10 @@ import { RacingScene } from "./scenes/RacingScene";
 import { StarterScene } from "./scenes/StarterScene";
 import { ServiceScene } from "./scenes/ServiceScene";
 import { OnlineScene } from "./scenes/OnlineScene";
+import { BossScene } from "./scenes/BossScene";
+import { RewardScene } from "./scenes/RewardScene";
 import "./style.css";
+import "./career.css";
 import { installAudioUnlock } from "./audio/engineAudio";
 
 installAudioUnlock();
@@ -65,6 +68,8 @@ try {
       StarterScene,
       ServiceScene,
       OnlineScene,
+      BossScene,
+      RewardScene,
     ],
   });
 } catch (error) {

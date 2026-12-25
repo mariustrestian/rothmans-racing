@@ -1,0 +1,344 @@
+import type { VehicleSpec } from "../vehicle/types.js";
+/**
+ * Career save: parsing, migration and every change that moves money, cars or rewards.
+ * Pure functions on a plain object, so a reload can never grant anything twice.
+ */
+import { ENGINE_PART_CATALOG, getEnginePart, installEnginePart, pruneIncompatibleParts } from "../vehicle/partsCatalog.js";
+import { getVehicleById } from "../vehicle/vehicleCatalog.js";
+import { FAULTS, createCarCondition, type CarCondition, type FaultId } from "../vehicle/wear.js";
+import { BOSSES, EVENTS, LEAGUES, getBoss, getCareerEvent, getDriver, getLeague, leagueEvents, type CareerEvent, type LeagueId } from "./content.js";
+
+export const CAR_PRICES: Record<string, number> = {
+  "lada-2114-21114": 4_500, "opel-astra-f-c16se": 5_500, "lada-priora-21126": 6_500, "dacia-duster-i-k9k": 7_000,
+  "toyota-corolla-e120-3zzfe": 8_000, "mercedes-w202-c180-m111": 9_500, "bmw-e39-520i-m54b22": 12_000,
+};
+const ODOMETER_KM: Record<string, number> = {
+  "lada-2114-21114": 156_000, "lada-priora-21126": 128_000, "opel-astra-f-c16se": 297_000, "dacia-duster-i-k9k": 184_000,
+  "toyota-corolla-e120-3zzfe": 212_000, "mercedes-w202-c180-m111": 268_000, "bmw-e39-520i-m54b22": 241_000,
+};
+export const TANK_L: Record<string, number> = {
+  "lada-2114-21114": 43, "lada-priora-21126": 43, "opel-astra-f-c16se": 52, "dacia-duster-i-k9k": 50,
+  "toyota-corolla-e120-3zzfe": 55, "mercedes-w202-c180-m111": 62, "bmw-e39-520i-m54b22": 70,
+};
+
+export type TokenKind = "money" | "service" | "upgrade" | "car";
+export const TOKEN_KINDS: readonly TokenKind[] = ["money", "service", "upgrade", "car"];
+export const TOKEN_PICKS = 2;
+/** RC range of the money token by league tier. */
+export const MONEY_TOKEN_RC: Record<number, [number, number]> = {
+  1: [2_000, 4_000], 2: [5_000, 8_000], 3: [10_000, 15_000], 4: [20_000, 30_000],
+};
+/** Share of the first prize by finishing place. */
+export const PLACE_SHARE = [1, 0.65, 0.35, 0.15] as const;
+
+export interface TokenPick {
+  index: number;
+  /** Money received: the money token, or compensation for an already owned car. */
+  rc: number;
+}
+
+export interface BossReward {
+  /** Hidden order, fixed at the moment of victory. */
+  tokens: TokenKind[];
+  moneyRc: number;
+  picks: TokenPick[];
+}
+
+export interface CarState {
+  owned: string[];
+  installed: string[];
+  condition: CarCondition;
+  /** Set on a car won from a boss. */
+  boss?: string;
+}
+
+export interface CareerState {
+  credits: number;
+  cars: Record<string, CarState>;
+  wonEventIds: string[];
+  completedRaces: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  /** A network race stake already taken from the balance and not yet settled. */
+  pendingStake?: string;
+  reputation: number;
+  vouchers: { service: number; upgrade: number };
+  /** A key exists exactly when that boss has been beaten. */
+  bossRewards: Record<string, BossReward>;
+}
+
+export function freshCar(vehicleId: string): CarState {
+  return {
+    owned: [], installed: [],
+    condition: createCarCondition(ODOMETER_KM[vehicleId] ?? 150_000, TANK_L[vehicleId] ?? 50),
+  };
+}
+
+export function newCareer(vehicleId: string): CareerState {
+  return {
+    credits: 0, cars: { [vehicleId]: freshCar(vehicleId) }, wonEventIds: [], completedRaces: 0, wins: 0, draws: 0,
+    losses: 0, reputation: 0, vouchers: { service: 0, upgrade: 0 }, bossRewards: {},
+  };
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const count = (value: unknown): number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+const partIds = (value: unknown): string[] => Array.isArray(value)
+  ? [...new Set(value.filter((id): id is string => typeof id === "string" && getEnginePart(id) !== undefined))]
+  : [];
+
+/** Fills gaps in saves made before wear existed and discards corrupt numbers. */
+function readCondition(vehicleId: string, saved: unknown): CarCondition {
+  const result = freshCar(vehicleId).condition;
+  const source = record(saved);
+  for (const key of ["odometerKm", "fuelL", "oil", "coolant", "tyres", "clutch", "engine", "faultClock", "faultAt"] as const) {
+    const value = source[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) result[key] = value;
+  }
+  if (typeof source.fault === "string" && source.fault in FAULTS) result.fault = source.fault as FaultId;
+  return result;
+}
+
+/** A damaged reward record counts as spent: it must never be rolled again. */
+function readReward(saved: unknown): BossReward {
+  const source = record(saved);
+  const tokens = Array.isArray(source.tokens) ? source.tokens as TokenKind[] : [];
+  const valid = tokens.length === TOKEN_KINDS.length && TOKEN_KINDS.every((kind) => tokens.includes(kind));
+  if (!valid) return { tokens: [...TOKEN_KINDS], moneyRc: 0, picks: [{ index: 0, rc: 0 }, { index: 1, rc: 0 }] };
+  const picks: TokenPick[] = [];
+  for (const item of Array.isArray(source.picks) ? source.picks : []) {
+    const pick = record(item);
+    const index = pick.index;
+    if (typeof index !== "number" || ![0, 1, 2, 3].includes(index)) continue;
+    if (picks.length >= TOKEN_PICKS || picks.some((other) => other.index === index)) continue;
+    picks.push({ index, rc: count(pick.rc) });
+  }
+  return { tokens: [...tokens], moneyRc: count(source.moneyRc), picks };
+}
+
+/** Events of the old six-step ladder and what they are worth now. Bosses are never granted by migration. */
+function migrateOldWins(won: string[]): string[] {
+  const local = leagueEvents("local").filter((item) => !item.bossId).map((item) => item.id);
+  const reached = ["ring", "club", "final"].some((id) => won.includes(id)) ? local.length
+    : won.includes("city") ? 4 : won.includes("night") ? 3 : won.includes("yard") ? 1 : 0;
+  return [...new Set([...won, ...local.slice(0, reached)])];
+}
+
+/** Returns null when there is no usable career in the data. */
+/** A damaged part list must never make the whole save unreadable. */
+function validParts(vehicle: VehicleSpec, ids: string[]): string[] {
+  try {
+    return pruneIncompatibleParts(vehicle, ids);
+  } catch {
+    return ids.reduce<string[]>((fitted, id) => {
+      try { return installEnginePart(vehicle, fitted, id); } catch { return fitted; }
+    }, []);
+  }
+}
+
+export function parseCareer(data: unknown): CareerState | null {
+  const saved = record(data);
+  const cars: Record<string, CarState> = {};
+  for (const [id, value] of Object.entries(record(saved.cars))) {
+    const vehicle = getVehicleById(id);
+    if (!vehicle) continue;
+    const car = record(value);
+    cars[id] = {
+      owned: partIds(car.owned),
+      installed: validParts(vehicle, partIds(car.installed)),
+      condition: readCondition(id, car.condition),
+      ...(typeof car.boss === "string" && getBoss(car.boss) ? { boss: car.boss } : {}),
+    };
+  }
+  if (Object.keys(cars).length === 0) return null;
+  const won = Array.isArray(saved.wonEventIds)
+    ? [...new Set(saved.wonEventIds.filter((id): id is string => typeof id === "string"))] : [];
+  const rewards: Record<string, BossReward> = {};
+  for (const [id, value] of Object.entries(record(saved.bossRewards))) {
+    if (getBoss(id)) rewards[id] = readReward(value);
+  }
+  const vouchers = record(saved.vouchers);
+  return {
+    credits: count(saved.credits),
+    cars,
+    wonEventIds: saved.bossRewards === undefined ? migrateOldWins(won) : won,
+    completedRaces: count(saved.completedRaces),
+    wins: count(saved.wins),
+    draws: count(saved.draws),
+    losses: count(saved.losses),
+    pendingStake: typeof saved.pendingStake === "string" ? saved.pendingStake : undefined,
+    reputation: saved.reputation === undefined ? count(saved.wins) * 10 : count(saved.reputation),
+    vouchers: { service: count(vouchers.service), upgrade: count(vouchers.upgrade) },
+    bossRewards: rewards,
+  };
+}
+
+/* Progression */
+
+export const isBossBeaten = (state: CareerState, bossId: string): boolean => bossId in state.bossRewards;
+
+export function isLeagueOpen(state: CareerState, leagueId: LeagueId): boolean {
+  const index = LEAGUES.findIndex((league) => league.id === leagueId);
+  return index === 0 || isBossBeaten(state, BOSSES[index - 1]!.id);
+}
+
+export function isEventCleared(state: CareerState, item: CareerEvent): boolean {
+  return item.bossId ? isBossBeaten(state, item.bossId) : state.wonEventIds.includes(item.id);
+}
+
+export function isEventOpen(state: CareerState, item: CareerEvent): boolean {
+  if (!isLeagueOpen(state, item.leagueId)) return false;
+  const list = leagueEvents(item.leagueId);
+  const index = list.indexOf(item);
+  return index <= 0 || isEventCleared(state, item) || isEventCleared(state, list[index - 1]!);
+}
+
+export function nextGoal(state: CareerState): CareerEvent | undefined {
+  return EVENTS.find((item) => isEventOpen(state, item) && !isEventCleared(state, item));
+}
+
+export const RANKS: ReadonlyArray<[number, string]> = [
+  [0, "Новичок"], [60, "Уличный гонщик"], [200, "Городской пилот"], [450, "Член Синдиката"], [800, "Элита"], [1_200, "Легенда"],
+];
+export const rankTitle = (reputation: number): string => RANKS.filter(([min]) => reputation >= min).at(-1)![1];
+
+export function placePrize(item: CareerEvent, place: number): number {
+  return Math.round(item.prize * (PLACE_SHARE[place - 1] ?? 0));
+}
+
+function shuffled<T>(items: readonly T[], random: () => number): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i -= 1) {
+    const j = Math.min(i, Math.floor(random() * (i + 1)));
+    [result[i], result[j]] = [result[j]!, result[i]!];
+  }
+  return result;
+}
+
+export interface EventOutcome {
+  rewardRc: number;
+  before: number;
+  after: number;
+  reputation: number;
+  cleared: boolean;
+  /** A boss fell for the first time: four tokens are now waiting. */
+  newBossId: string | null;
+}
+
+/** `place` is 1-based; null means a false start or an unfinished run, which earns nothing. */
+export function applyEventResult(
+  state: CareerState, eventId: string, place: number | null, random: () => number = Math.random,
+): EventOutcome | null {
+  const item = getCareerEvent(eventId);
+  if (!item || !isEventOpen(state, item)) return null;
+  const before = state.credits;
+  const tier = getLeague(item.leagueId).tier;
+  state.completedRaces += 1;
+  if (place === 1) state.wins += 1;
+  else state.losses += 1;
+  const cleared = place !== null && place <= (item.mustWin ? 1 : 2);
+  let newBossId: string | null = null;
+  let rewardRc = place === null ? 0 : placePrize(item, place);
+  const reputation = place === null ? 0 : tier * Math.max(0, item.rivals.length + 2 - place) * 4;
+  if (cleared && !state.wonEventIds.includes(item.id)) state.wonEventIds.push(item.id);
+  if (cleared && item.bossId && !isBossBeaten(state, item.bossId)) {
+    const [low, high] = MONEY_TOKEN_RC[tier]!;
+    newBossId = item.bossId;
+    // The first victory over a boss pays in tokens instead of prize money.
+    rewardRc = 0;
+    state.bossRewards[item.bossId] = {
+      tokens: shuffled(TOKEN_KINDS, random),
+      moneyRc: low + Math.round(random() * (high - low) / 500) * 500,
+      picks: [],
+    };
+  }
+  state.credits += rewardRc;
+  state.reputation += reputation;
+  return { rewardRc, before, after: state.credits, reputation, cleared, newBossId };
+}
+
+/* Tokens */
+
+export function pendingBossReward(state: CareerState): string | null {
+  return BOSSES.find((boss) => (state.bossRewards[boss.id]?.picks.length ?? TOKEN_PICKS) < TOKEN_PICKS)?.id ?? null;
+}
+
+/** RC paid instead of a boss car the player already has. */
+export function bossCarValue(bossId: string): number {
+  const driver = getDriver(getBoss(bossId)!.driverId);
+  const parts = driver.parts.reduce((sum, id) => sum + getEnginePart(id)!.referencePriceCredits, 0);
+  return Math.round((CAR_PRICES[driver.vehicleId]! + parts * 0.6) / 500) * 500;
+}
+
+export interface TokenResult {
+  kind: TokenKind;
+  rc: number;
+  /** Set when a boss car was added to the garage. */
+  vehicleId?: string;
+}
+
+/** Opens one token and hands out its reward. Returns null when that is not allowed. */
+export function claimToken(state: CareerState, bossId: string, index: number): TokenResult | null {
+  const reward = state.bossRewards[bossId];
+  if (!reward || reward.picks.length >= TOKEN_PICKS) return null;
+  const kind = reward.tokens[index];
+  if (!kind || reward.picks.some((pick) => pick.index === index)) return null;
+  const result: TokenResult = { kind, rc: 0 };
+  if (kind === "money") result.rc = reward.moneyRc;
+  else if (kind === "service") state.vouchers.service += 1;
+  else if (kind === "upgrade") state.vouchers.upgrade += 1;
+  else {
+    const driver = getDriver(getBoss(bossId)!.driverId);
+    if (state.cars[driver.vehicleId]) result.rc = bossCarValue(bossId);
+    else {
+      state.cars[driver.vehicleId] = {
+        ...freshCar(driver.vehicleId), owned: [...driver.parts], installed: [...driver.parts], boss: bossId,
+      };
+      result.vehicleId = driver.vehicleId;
+    }
+  }
+  state.credits += result.rc;
+  reward.picks.push({ index, rc: result.rc });
+  return result;
+}
+
+/* Vouchers */
+
+export function needsService(vehicleId: string, condition: CarCondition): boolean {
+  return condition.fault !== null || condition.fuelL < (TANK_L[vehicleId] ?? 50) - 0.5
+    || [condition.oil, condition.coolant, condition.tyres, condition.clutch, condition.engine].some((v) => v < 0.995);
+}
+
+/** Restores everything on one owned car. The voucher is spent only when something was restored. */
+export function useServiceVoucher(state: CareerState, vehicleId: string): boolean {
+  const car = state.cars[vehicleId];
+  if (!car || state.vouchers.service < 1 || !needsService(vehicleId, car.condition)) return false;
+  Object.assign(car.condition, {
+    fuelL: TANK_L[vehicleId] ?? 50, oil: 1, coolant: 1, tyres: 1, clutch: 1, engine: 1, fault: null,
+  });
+  state.vouchers.service -= 1;
+  return true;
+}
+
+export function voucherPartAllowed(state: CareerState, vehicleId: string, partId: string): boolean {
+  const car = state.cars[vehicleId];
+  const vehicle = getVehicleById(vehicleId);
+  if (!car || !vehicle || car.owned.includes(partId) || !ENGINE_PART_CATALOG.some((part) => part.id === partId)) return false;
+  try { installEnginePart(vehicle, car.installed, partId); return true; } catch { return false; }
+}
+
+/** Fits one compatible part for free. */
+export function useUpgradeVoucher(state: CareerState, vehicleId: string, partId: string): boolean {
+  if (state.vouchers.upgrade < 1 || !voucherPartAllowed(state, vehicleId, partId)) return false;
+  const car = state.cars[vehicleId]!;
+  const category = getEnginePart(partId)!.category;
+  car.installed = installEnginePart(getVehicleById(vehicleId)!, car.installed, partId);
+  car.owned.push(partId);
+  if (category === "clutch") car.condition.clutch = 1;
+  if (category === "tyres") car.condition.tyres = 1;
+  state.vouchers.upgrade -= 1;
+  return true;
+}

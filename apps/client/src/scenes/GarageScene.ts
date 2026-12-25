@@ -1,4 +1,4 @@
-import { VEHICLE_CATALOG, summarizeVehicle } from "@rothmans/shared";
+import { VEHICLE_CATALOG, getBoss, summarizeVehicle } from "@rothmans/shared";
 import { VEHICLE_INFO, describeDriveline } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { CAR_PRICES, buyCar, loadCareer } from "../state/career";
@@ -42,13 +42,15 @@ export class GarageScene extends DomScene {
         },
           h("img", { src: vehicleSpriteUrl(car.id), alt: "" }),
           h("b", {}, VEHICLE_INFO[car.id]!.short),
-          h("span", { class: "hint" }, career.cars[car.id] ? "В гараже" : `${formatNumber(CAR_PRICES[car.id]!)} RC`)))),
+          h("span", { class: "hint" }, career.cars[car.id]?.boss ? `Трофей: ${getBoss(career.cars[car.id]!.boss!)!.name}` : career.cars[car.id] ? "В гараже" : `${formatNumber(CAR_PRICES[car.id]!)} RC`)))),
       h("section", { class: "panel showcase" },
         h("div", { class: "stage" },
           h("img", { src: vehicleSpriteUrl(vehicle.id), alt: vehicle.displayName, style: `--car:${info.lengthM}` })),
         h("div", { class: "showcase-head" },
           h("div", {},
             h("h2", {}, vehicle.displayName),
+            !forSale && career.cars[vehicle.id]!.boss
+              ? h("p", { class: "trophy" }, `Машина босса: ${getBoss(career.cars[vehicle.id]!.boss!)!.name}`) : false,
             h("p", {}, `${vehicle.modelYear} г., ${info.color.toLowerCase()}`),
             forSale
               ? career.credits < price && h("p", { class: "hint" }, `Не хватает ${formatNumber(price - career.credits)} RC`)
