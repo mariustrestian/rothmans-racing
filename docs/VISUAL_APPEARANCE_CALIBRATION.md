@@ -50,6 +50,10 @@ Every vehicle must have an explicit, reviewable profile for:
 
 The profile may use shared helpers and coordinate transforms, but the final geometry must be authored or verified per vehicle. Body-class templates may be used only as an initial draft, never as the accepted final mask.
 
+## Visual calibration viewer
+
+Run the client development server with `npm run dev:client`, then open `http://localhost:5173/appearance-calibration.html`. Select each vehicle and inspect the source alpha silhouette against the paint, glass, keep-colour, wheel and spoiler/intake overlays. This page imports the same `getCarMask` and `getWheelGeometry` functions used by the game; it does not maintain a duplicate calibration dataset. Use the browser screenshot when reporting a contour that crosses painted panels, glass, lamps, trim, tyres or the soft ground shadow.
+
 ## Acceptance checks per vehicle
 
 For every one of the 30 registered vehicles, inspect:

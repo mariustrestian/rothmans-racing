@@ -59,15 +59,24 @@ if (profileNumbers.some((value) => !Number.isFinite(value) || value < 0 || value
 
 assertSameSet("Per-vehicle paint hull coverage", additionalProfiles, additionalPaintHulls);
 const hullBody = objectBody(maskSource, "const ADDITIONAL_PAINT_HULLS");
-const normalizedCoordinates = [...hullBody.matchAll(/\[\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\]/g)]
-  .map((match) => [Number(match[1]), Number(match[2])]);
-if (normalizedCoordinates.length < additionalPaintHulls.length * 6) {
-  throw new Error("Paint hull definitions are missing valid polygon points");
-}
-for (const [x, y] of normalizedCoordinates) {
-  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
-    throw new Error("Paint hull coordinate outside normalized 0..1 range: " + x + "," + y);
+const hullRows = [...hullBody.matchAll(/^  "([^"]+)": \\[\\[(.*?)\\]\\],?$/gm)];
+assertSameSet("Parsed paint hull coverage", additionalPaintHulls, hullRows.map((match) => match[1]));
+const pairPattern = /\\[\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\]/g;
+for (const [, vehicleId, polygonText] of hullRows) {
+  const points = [...polygonText.matchAll(pairPattern)].map((match) => [Number(match[1]), Number(match[2])]);
+  if (points.length < 6) throw new Error(vehicleId + ": paint hull needs at least six vertices");
+  for (const [x, y] of points) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+      throw new Error(vehicleId + ": paint hull coordinate outside normalized 0..1 range: " + x + "," + y);
+    }
   }
+  let twiceArea = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const current = points[index];
+    const following = points[(index + 1) % points.length];
+    twiceArea += current[0] * following[1] - following[0] * current[1];
+  }
+  if (Math.abs(twiceArea) < 0.0001) throw new Error(vehicleId + ": paint hull polygon has zero/negligible area");
 }
 
 
@@ -130,5 +139,5 @@ if (errors.length) {
   console.error(errors.map((error) => "FAIL " + error).join("\n"));
   process.exitCode = 1;
 } else {
-  console.log("PASS: " + vehicleIds.length + " vehicles have wheel geometry, mask profiles and per-vehicle glass/anchor calibration. All tyre circles fit their source PNG bounds.");
+  console.log("PASS: " + vehicleIds.length + " vehicles have complete wheel/mask profiles, " + hullRows.length + " valid paint hull polygons and per-vehicle glass/anchor calibration. All tyre circles fit their source PNG bounds.");
 }
