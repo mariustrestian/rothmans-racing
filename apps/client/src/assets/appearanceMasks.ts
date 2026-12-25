@@ -118,10 +118,6 @@ export function getCarMask(vehicleId: string, width: number, height: number): Ca
   const roof = profile === "suv" || profile === "mpv" ? 0.045
     : profile === "coupe" ? 0.075 : 0.105;
   const shoulder = profile === "suv" || profile === "mpv" ? 0.43 : 0.47;
-  const lower = profile === "suv" || profile === "mpv" ? 0.88 : 0.86;
-  const rearShoulder = profile === "coupe" ? 0.17 : 0.13;
-  const frontShoulder = profile === "coupe" ? 0.83 : 0.84;
-
   // The supplied PNG has transparency around the vehicle. Use its alpha silhouette
   // as the true boundary and let the profile-specific windows/keep polygons cut holes.
   const paint: Point[] = [
