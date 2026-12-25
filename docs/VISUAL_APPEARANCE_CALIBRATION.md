@@ -29,7 +29,7 @@ The current appearance pipeline is split across:
 
 ## Change already made
 
-The wheel lookup now returns `undefined` for an unknown vehicle ID or invalid image dimensions instead of silently inventing generic wheel coordinates. The menu render path falls back to the dressed source image if wheel calibration is absent. This is a defensive correctness change, not a claim that the 30 vehicles are calibrated.
+The wheel lookup now returns `undefined` for an unknown vehicle ID, invalid image dimensions, non-finite coordinates, out-of-image wheel centres, reversed axle ordering or invalid tyre/rim radii instead of silently inventing generic wheel coordinates. The menu render path falls back to the dressed source image if wheel calibration is absent. This is a defensive correctness change, not a claim that the 30 vehicles are calibrated.
 
 ## Unified calibration standard
 
