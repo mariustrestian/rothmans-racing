@@ -47,8 +47,7 @@ assertSameSet("Wheel geometry coverage", vehicleIds, [...fixedWheels, ...normali
 const tracedMasks = topLevelKeys(maskSource, "export const CAR_MASKS");
 const additionalProfiles = topLevelKeys(maskSource, "const ADDITIONAL_MASK_PROFILES");
 const additionalMasks = topLevelKeys(maskSource, "const ADDITIONAL_MASK_GEOMETRY");
-assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles,
-  topLevelKeys(maskSource, "const ADDITIONAL_MASK_GEOMETRY"));
+assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles, additionalMasks);
 
 const alphaMaskMarker = 'paintMode: "source-alpha"';
 if (!maskSource.includes(alphaMaskMarker) || !maskSource.includes('if (traced) return { ...traced, paintMode: "source-alpha" }')) {

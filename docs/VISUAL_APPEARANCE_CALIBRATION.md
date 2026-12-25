@@ -22,11 +22,11 @@ The current appearance pipeline is split across:
 ### Confirmed implementation findings
 
 1. Seven vehicles have hand-authored masks in `CAR_MASKS`.
-2. The other 23 now have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in `ADDITIONAL_MASK_GEOMETRY`. All 30 vehicles now derive the repaint silhouette from the PNG alpha channel, suppressing soft-shadow pixels below a configurable near-opaque threshold. The temporary 23 guessed outer paint polygons have been removed from the renderer. The threshold can be previewed per vehicle in the calibration page; glass/keep regions and wheel geometry still require individual visual rework.
+2. The other 23 now have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in `ADDITIONAL_MASK_GEOMETRY`. All 30 vehicles now derive the repaint silhouette from the PNG alpha channel, suppressing soft-shadow pixels below a configurable near-opaque threshold. The temporary 23 guessed outer paint polygons have been removed from the renderer. The threshold can be previewed per vehicle in the calibration page; glass/keep regions and wheel geometry still require individual visual rework. The default cutoff is 248/255, and the page allows 200–254 to be previewed before changing the production default.
 3. Seven vehicles have fixed pixel wheel measurements. The other 23 have per-ID normalized measurements. Their first-pass centres and radii have now been re-aligned against the source sprite previews; these remain pending in-browser verification for tyre edge fit, wheel-arch occlusion and ride-height combinations.
 4. Existing visual options are shared across vehicles: paint, finish, wheels, rim colour, tint, ride-height drop, decals, decal colour, neon, spoiler and intake.
 5. The renderer uses a shared procedural drawing recipe for wheel styles, spoilers, intakes and decals. Their pixel dimensions and ride-height drop are now normalized against each vehicle’s measured tyre/rim radius, rather than being identical raw pixel values across sprites of very different resolutions. Garage neon is anchored to the measured tyre contact line instead of the bottom edge of the PNG canvas.
-6. The previous wheel lookup silently substituted generic coordinates for unknown IDs. That could make an uncalibrated vehicle appear to work while rendering wheels in the wrong place.
+6. The previous wheel lookup silently substituted generic coordinates for unknown IDs. That could make an uncalibrated vehicle appear to work while rendering wheels in the wrong place. The current alpha-mask change also invalidates the previous first-pass paint-hull polygons; those guessed contours are no longer used.
 
 ## Change already made
 

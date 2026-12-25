@@ -1,6 +1,7 @@
 /**
- * Where the paint and the glass are on each side-view PNG. Traced by hand at twice the
- * image size (hence `AT`); the files themselves are never changed.
+ * Vehicle-specific appearance geometry for side-view PNGs. Polygon coordinates are
+ * stored at twice the source image scale (`MASK_AT` converts them back at render time).
+ * Repaint silhouettes may be derived from the source PNG alpha instead of polygons.
  */
 export type Point = [number, number];
 

@@ -43,6 +43,7 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
   mask: CarMask, wheels: WheelGeometry, alphaCutoff = SOURCE_ALPHA_CUTOFF): HTMLCanvasElement {
   const { width, height } = source;
   const [element, c] = canvas(width, height);
+  const cutoff = Math.max(0, Math.min(SOURCE_ALPHA_FULL - 1, Math.round(alphaCutoff)));
   c.drawImage(source, 0, 0);
   if (mask.paintMode === "source-alpha") {
     // Most source PNGs include a semi-transparent floor shadow around the car.
@@ -53,7 +54,7 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
     for (let index = 3; index < data.length; index += 4) {
       const alpha = data[index]!;
       const linear = Math.max(0, Math.min(1,
-        (alpha - alphaCutoff) / (SOURCE_ALPHA_FULL - alphaCutoff)));
+        (alpha - cutoff) / (SOURCE_ALPHA_FULL - cutoff)));
       const coverage = linear * linear * (3 - 2 * linear);
       data[index] = Math.round(alpha * coverage);
     }
