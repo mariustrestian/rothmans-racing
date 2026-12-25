@@ -122,21 +122,11 @@ export function getCarMask(vehicleId: string, width: number, height: number): Ca
   const rearShoulder = profile === "coupe" ? 0.17 : 0.13;
   const frontShoulder = profile === "coupe" ? 0.83 : 0.84;
 
+  // The supplied PNG has transparency around the vehicle. Use its alpha silhouette
+  // as the true boundary and let the profile-specific windows/keep polygons cut holes.
   const paint: Point[] = [
-    scaled(width, height, 0.008, shoulder + 0.17),
-    scaled(width, height, 0.035, shoulder - 0.01),
-    scaled(width, height, rearShoulder, shoulder - 0.06),
-    scaled(width, height, 0.29, roof + 0.22),
-    scaled(width, height, 0.36, roof),
-    scaled(width, height, profile === "coupe" ? 0.61 : 0.64, roof),
-    scaled(width, height, 0.73, shoulder - 0.09),
-    scaled(width, height, frontShoulder, shoulder - 0.015),
-    scaled(width, height, 0.98, shoulder + 0.12),
-    scaled(width, height, 0.995, lower - 0.10),
-    scaled(width, height, 0.96, lower),
-    scaled(width, height, 0.77, lower + 0.015),
-    scaled(width, height, 0.22, lower + 0.015),
-    scaled(width, height, 0.045, lower - 0.02),
+    scaled(width, height, 0, 0), scaled(width, height, 1, 0),
+    scaled(width, height, 1, 1), scaled(width, height, 0, 1),
   ];
 
   const windows: Point[][] = profile === "coupe"
