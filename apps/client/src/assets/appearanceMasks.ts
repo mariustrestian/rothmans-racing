@@ -305,7 +305,7 @@ const ADDITIONAL_MASK_GEOMETRY: Record<string, AdditionalMaskGeometry> = {
 /**
  * Body-class fallback for future sprites without an individual trace. Existing seven cars keep their carefully hand-traced
  * masks above. All 23 currently registered additional vehicles use ADDITIONAL_MASK_GEOMETRY. This fallback adapts to each PNG's aspect ratio and body class so future models
- * supports repaint, glass tint, decals, spoiler and hood-intake styling from day one.
+ * support repaint, glass tint, decals, spoiler and hood-intake styling from day one.
  */
 export function getCarMask(vehicleId: string, width: number, height: number): CarMask | undefined {
   const traced = CAR_MASKS[vehicleId];
