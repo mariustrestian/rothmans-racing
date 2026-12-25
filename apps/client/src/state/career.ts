@@ -17,6 +17,7 @@ import {
   pruneIncompatibleParts,
   removeEnginePart,
   useServiceVoucher,
+  starterVehicles,
   useUpgradeVoucher,
   wearAfterRun,
 } from "@rothmans/shared";
@@ -66,7 +67,7 @@ function forgetSetup(vehicleId: string, namespaces: readonly string[] = ["ecu", 
 
 /** Begins from scratch: one stock car, no money. */
 export function startCareer(vehicleId: string): void {
-  if (!getVehicleById(vehicleId)) return;
+  if (!starterVehicles().some((car) => car.id === vehicleId)) return;
   for (const car of VEHICLE_CATALOG) forgetSetup(car.id);
   write(newCareer(vehicleId));
   saveSelectedVehicleId(vehicleId);

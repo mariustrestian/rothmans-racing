@@ -1,3 +1,5 @@
+import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
+import { summarizeVehicle } from "../vehicle/vehicleSummary.js";
 import type { VehicleSpec } from "../vehicle/types.js";
 /**
  * Career save: parsing, migration and every change that moves money, cars or rewards.
@@ -12,6 +14,14 @@ export const CAR_PRICES: Record<string, number> = {
   "lada-2114-21114": 4_500, "opel-astra-f-c16se": 5_500, "lada-priora-21126": 6_500, "dacia-duster-i-k9k": 7_000,
   "toyota-corolla-e120-3zzfe": 8_000, "mercedes-w202-c180-m111": 9_500, "bmw-e39-520i-m54b22": 12_000,
 };
+export const STARTER_COUNT = 3;
+
+/** The free first car is picked from the weakest stock cars by peak power, whatever the catalogue holds. */
+export function starterVehicles(catalog: readonly VehicleSpec[] = VEHICLE_CATALOG): VehicleSpec[] {
+  const power = (vehicle: VehicleSpec): number => summarizeVehicle(vehicle).peakPower.powerHp;
+  return [...catalog].sort((a, b) => power(a) - power(b)).slice(0, STARTER_COUNT);
+}
+
 const ODOMETER_KM: Record<string, number> = {
   "lada-2114-21114": 156_000, "lada-priora-21126": 128_000, "opel-astra-f-c16se": 297_000, "dacia-duster-i-k9k": 184_000,
   "toyota-corolla-e120-3zzfe": 212_000, "mercedes-w202-c180-m111": 268_000, "bmw-e39-520i-m54b22": 241_000,

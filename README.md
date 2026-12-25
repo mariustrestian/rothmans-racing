@@ -295,7 +295,7 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 
 ## Current milestone: Lada and Opel v1.3
 
-Three more cars, drawn from the owner's side-view pictures (scaled to 640 px wide). All are front-wheel drive with a five-speed manual, can be chosen as the free starter, bought later, tuned with the same parts as the Corolla and raced online.
+Three more cars, drawn from the owner's side-view pictures (scaled to 640 px wide). All are front-wheel drive with a five-speed manual, bought later, tuned with the same parts as the Corolla and raced online.
 
 | Car | Engine | Model output | Factory | Dealer price |
 | --- | --- | --- | --- | --- |
@@ -323,3 +323,5 @@ Known limitations:
 - Elite times depend heavily on a spooled launch and well-timed nitrous.
 - Saves live in the browser only and can be edited by the player.
 - Reputation gives a rank title only; it does not unlock anything.
+
+The free first car is always one of the three weakest stock cars by peak power (`starterVehicles`), currently Lada 2114, Dacia Duster and Lada Priora. New catalogue cars join the choice only if they are weak enough.

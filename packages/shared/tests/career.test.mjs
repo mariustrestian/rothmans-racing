@@ -207,3 +207,10 @@ test("an impossible part list does not lose the save", () => {
   const installed = state.cars["bmw-e39-520i-m54b22"].installed;
   assert.doesNotThrow(() => S.buildVehicleWithParts(S.getVehicleById("bmw-e39-520i-m54b22"), installed));
 });
+
+test("only the three least powerful cars are offered to start with", () => {
+  assert.deepEqual(S.starterVehicles().map((car) => car.id),
+    ["lada-2114-21114", "dacia-duster-i-k9k", "lada-priora-21126"]);
+  // The order of the catalogue does not matter.
+  assert.deepEqual(S.starterVehicles([...S.VEHICLE_CATALOG].reverse()), S.starterVehicles());
+});

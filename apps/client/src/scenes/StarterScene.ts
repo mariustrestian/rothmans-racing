@@ -1,4 +1,4 @@
-import { VEHICLE_CATALOG, summarizeVehicle } from "@rothmans/shared";
+import { starterVehicles, summarizeVehicle } from "@rothmans/shared";
 import { VEHICLE_INFO, describeDriveline } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { startCareer } from "../state/career";
@@ -15,7 +15,7 @@ export class StarterScene extends DomScene {
     return [
       pageTitle("Выберите первую машину",
         "Она достаётся бесплатно, в заводском состоянии. Денег на счету нет: зарабатывайте в заездах."),
-      h("div", { class: "grid two" }, VEHICLE_CATALOG.map((car) => {
+      h("div", { class: "grid two" }, starterVehicles().map((car) => {
         const info = VEHICLE_INFO[car.id]!;
         const summary = summarizeVehicle(car);
         return h("article", { class: "panel showcase" },
