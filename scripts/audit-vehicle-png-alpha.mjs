@@ -70,6 +70,13 @@ function inspectPng(path) {
   let transparent = 0;
   let translucent = 0;
   let opaque = 0;
+  let soft = 0;
+  let medium = 0;
+  let hardEdge = 0;
+  let solidMinX = width;
+  let solidMinY = height;
+  let solidMaxX = -1;
+  let solidMaxY = -1;
   let minX = width;
   let minY = height;
   let maxX = -1;
@@ -81,6 +88,15 @@ function inspectPng(path) {
       else {
         if (alpha < 255) translucent += 1;
         else opaque += 1;
+        if (alpha < 64) soft += 1;
+        else if (alpha < 192) medium += 1;
+        else if (alpha < 255) hardEdge += 1;
+        if (alpha >= 250) {
+          solidMinX = Math.min(solidMinX, x);
+          solidMinY = Math.min(solidMinY, y);
+          solidMaxX = Math.max(solidMaxX, x);
+          solidMaxY = Math.max(solidMaxY, y);
+        }
         minX = Math.min(minX, x);
         minY = Math.min(minY, y);
         maxX = Math.max(maxX, x);
@@ -94,7 +110,11 @@ function inspectPng(path) {
     transparentPct: +(transparent / total * 100).toFixed(2),
     translucentPct: +(translucent / total * 100).toFixed(2),
     opaquePct: +(opaque / total * 100).toFixed(2),
+    softAlphaPct: +(soft / total * 100).toFixed(2),
+    mediumAlphaPct: +(medium / total * 100).toFixed(2),
+    hardEdgePct: +(hardEdge / total * 100).toFixed(2),
     alphaBounds: maxX < 0 ? null : [minX, minY, maxX, maxY],
+    nearOpaqueBounds: solidMaxX < 0 ? null : [solidMinX, solidMinY, solidMaxX, solidMaxY],
     fullFrameOpaque: transparent === 0 && translucent === 0,
   };
 }
@@ -110,7 +130,7 @@ for (const file of files) {
   }
   const status = result.fullFrameOpaque ? "OPAQUE_FRAME" : result.transparentPct > 0 ? "HAS_TRANSPARENCY" : "NO_FULLY_TRANSPARENT_PIXELS";
   if (result.fullFrameOpaque) failed = true;
-  console.log(`${status.padEnd(24)} ${file.padEnd(42)} ${result.width}x${result.height} transparent=${result.transparentPct}% translucent=${result.translucentPct}% alphaBounds=${result.alphaBounds?.join(",") ?? "none"}`);
+  console.log(`${status.padEnd(24)} ${file.padEnd(42)} ${result.width}x${result.height} transparent=${result.transparentPct}% translucent=${result.translucentPct}% alpha[1-63/64-191/192-254]=${result.softAlphaPct}/${result.mediumAlphaPct}/${result.hardEdgePct}% solidBounds=${result.nearOpaqueBounds?.join(",") ?? "none"} alphaBounds=${result.alphaBounds?.join(",") ?? "none"}`);
 }
 console.log(`\\nAudited ${files.length} vehicle sprites. ${failed ? "Review failed/unsupported assets before calibration." : "All assets contain transparency and passed the PNG format/alpha check."}`);
 if (failed) process.exitCode = 1;
