@@ -38,6 +38,7 @@ function canvasTexture(scene: Phaser.Scene, key: string, width: number, height: 
 function buildTextures(scene: Phaser.Scene, sourceKey: string, geometry: WheelGeometry): void {
   const source = scene.textures.get(sourceKey).getSourceImage() as HTMLImageElement;
   const { tyreRadius: tyre, rimRadius: rim } = geometry;
+  const wheelDetailScale = rim / 33;
 
   canvasTexture(scene, `${sourceKey}:body`, source.width, source.height, (c) => {
     c.drawImage(source, 0, 0);
@@ -66,7 +67,7 @@ function buildTextures(scene: Phaser.Scene, sourceKey: string, geometry: WheelGe
       c.arc(0, 0, tyre, 0, Math.PI * 2);
       c.fill();
       c.strokeStyle = "#232326";
-      c.lineWidth = 2;
+      c.lineWidth = 2 * wheelDetailScale;
       c.beginPath();
       c.arc(0, 0, (tyre + rim) / 2, 0, Math.PI * 2);
       c.stroke();
@@ -81,7 +82,8 @@ function buildTextures(scene: Phaser.Scene, sourceKey: string, geometry: WheelGe
       } else {
         // A valve-stem mark keeps rotation readable on symmetric rims.
         c.fillStyle = "#d8d8d8";
-        c.fillRect(-2, -(tyre + rim) / 2 - 2, 4, 4);
+        c.fillRect(-2 * wheelDetailScale, -(tyre + rim) / 2 - 2 * wheelDetailScale,
+          4 * wheelDetailScale, 4 * wheelDetailScale);
       }
     };
     canvasTexture(scene, `${sourceKey}:${name}`, size, size, paint(false));
