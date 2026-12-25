@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 const root = process.cwd();
 const registryPath = resolve(root, "apps/client/src/assets/vehicleSprites.ts");
 const registry = readFileSync(registryPath, "utf8");
-const files = [...registry.matchAll(/file:\s*"([^"]+\\.png)"/g)].map((match) => match[1]);
+const files = [...registry.matchAll(/file:\s*"([^"]+\.png)"/g)].map((match) => match[1]);
 if (files.length === 0) throw new Error("No vehicle PNG paths found in vehicleSprites.ts");
 
 function paeth(a, b, c) {
