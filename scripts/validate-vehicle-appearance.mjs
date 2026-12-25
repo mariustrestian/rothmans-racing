@@ -59,9 +59,10 @@ if (profileNumbers.some((value) => !Number.isFinite(value) || value < 0 || value
 
 assertSameSet("Per-vehicle paint hull coverage", additionalProfiles, additionalPaintHulls);
 const hullBody = objectBody(maskSource, "const ADDITIONAL_PAINT_HULLS");
-const hullRows = [...hullBody.matchAll(/^  "([^"]+)": \\[\\[(.*?)\\]\\],?$/gm)];
+const hullRows = [...hullBody.matchAll(/^  "([^"]+)": \[\[(.*?)\]\],?$/gm)];
 assertSameSet("Parsed paint hull coverage", additionalPaintHulls, hullRows.map((match) => match[1]));
-const pairPattern = /\\[\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\]/g;
+const pairPattern = /\[\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\]/g;
+
 for (const [, vehicleId, polygonText] of hullRows) {
   const points = [...polygonText.matchAll(pairPattern)].map((match) => [Number(match[1]), Number(match[2])]);
   if (points.length < 6) throw new Error(vehicleId + ": paint hull needs at least six vertices");
