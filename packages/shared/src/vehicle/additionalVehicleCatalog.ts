@@ -5,17 +5,21 @@
  * taken from the cited manufacturer brochures, workshop data or model-specific
  * technical references listed in the accompanying research notes.
  *
+ * The stock dyno curves are calibrated to the supplied factory peak hp/Nm figures.
+ * The exact peak figures are targets; intermediate RPM points remain modelled, not
+ * measured OEM dyno data.
+ *
  * MODEL ESTIMATES, NOT FACTORY DATA: BMEP calibration, VE, cylinder-head flow,
  * cam duration/lift, stock injector flow, rotational inertia, CG height,
  * front weight distribution, Cd/frontal area where not published, tyre friction,
  * clutch capacity, drivetrain efficiency and several gear/final-drive values marked
- * below. They are starting values for the game's approximate simulation and must
- * be dyno-calibrated against the stated factory output before release.
+ * below. They still require validation against measured curves and vehicle tests.
  *
  * This module is intentionally separate from vehicleCatalog.ts so the new entries
  * can be reviewed and validated before merging them into VEHICLE_CATALOG.
  */
 import type { VehicleSpec } from "./types.js";
+import { calibrateEngineOutput } from "./engineSimulation.js";
 
 type Architecture = "inline" | "v" | "boxer";
 type Compressor = "turbo" | "roots" | "centrifugal";
@@ -36,6 +40,7 @@ interface VehicleInput extends Omit<VehicleSpec, "engine" | "frontTires" | "rear
   tankL: number;
   frontTyre: [number, number, number];
   rearTyre?: [number, number, number];
+  factoryOutput: { peakPowerHp: number; peakTorqueNm: number };
 }
 
 function makeEngine(o: EngineInput): VehicleSpec["engine"] {
@@ -113,11 +118,11 @@ function tyre([widthMm, aspectRatio, rimDiameterIn]: [number, number, number]) {
 }
 
 function makeVehicle(o: VehicleInput): VehicleSpec {
-  const { engine: engineInput, tankL, frontTyre, rearTyre, ...vehicle } = o;
+  const { engine: engineInput, tankL, frontTyre, rearTyre, factoryOutput, ...vehicle } = o;
   return {
     ...vehicle,
     chassis: { ...vehicle.chassis, fuelMassKg: tankL * 0.745 },
-    engine: makeEngine(engineInput),
+    engine: calibrateEngineOutput(makeEngine(engineInput), factoryOutput),
     frontTires: tyre(frontTyre),
     rearTires: tyre(rearTyre ?? frontTyre),
   };
@@ -128,6 +133,7 @@ export const ADDITIONAL_VEHICLES = [
   // Factory ratios/final drive and DIN mass are published; cam/flow/ECU values are estimates.
   makeVehicle({
     id: "mercedes-sls-amg-m159", displayName: "Mercedes-Benz SLS AMG", modelYear: 2011,
+    factoryOutput: { peakPowerHp: 563.2, peakTorqueNm: 650 },
     drivetrain: "rwd", transmissionType: "automatic", tankL: 85,
     chassis: { curbMassKg: 1620, driverMassKg: 75, wheelbaseMm: 2680, centerOfGravityHeightMm: 465,
       fuelMassKg: 0, frontWeightDistribution: 0.47, dragCoefficient: 0.36, frontalAreaM2: 2.05,
@@ -145,6 +151,7 @@ export const ADDITIONAL_VEHICLES = [
   // The mild-hybrid 16 kW/250 Nm transient assist is NOT represented by the current VehicleSpec schema.
   makeVehicle({
     id: "mercedes-amg-gt43-m256", displayName: "Mercedes-AMG GT 43 4-Door", modelYear: 2021,
+    factoryOutput: { peakPowerHp: 362, peakTorqueNm: 500 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 80,
     chassis: { curbMassKg: 2040, driverMassKg: 75, wheelbaseMm: 2951, centerOfGravityHeightMm: 525,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.32, frontalAreaM2: 2.35,
@@ -158,10 +165,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [255, 45, 19], rearTyre: [285, 40, 19],
   }),
 
-  // 3. Audi 100 C4 2.3E, AAR inline-five. European 98 kW / 133 PS, 186 Nm.
+  // 3. Audi 100 C4 2.3E, AAR inline-five. European 98 kW / 131.2 hp, 186 Nm.
   // AAR geometry/mass are sourced; 2WD 5MT ratios below are a close family-ratio estimate.
   makeVehicle({
     id: "audi-100-c4-23e-aar", displayName: "Audi 100 C4 2.3E", modelYear: 1993,
+    factoryOutput: { peakPowerHp: 131.2, peakTorqueNm: 186 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 80,
     chassis: { curbMassKg: 1450, driverMassKg: 75, wheelbaseMm: 2685, centerOfGravityHeightMm: 545,
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.30, frontalAreaM2: 2.12,
@@ -175,10 +183,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [195, 65, 15],
   }),
 
-  // 4. BMW E36 325i sedan, early M50B25 (non-TU) / 192 PS, 245 Nm.
+  // 4. BMW E36 325i sedan, early M50B25 (non-TU) / 189.4 hp, 245 Nm.
   // 1992 325i uses the Getrag 5-speed ratio set; ZF 4.20/2.49 belongs to later/different applications.
   makeVehicle({
     id: "bmw-e36-325i-m50b25", displayName: "BMW 325i E36", modelYear: 1992,
+    factoryOutput: { peakPowerHp: 189.4, peakTorqueNm: 245 },
     drivetrain: "rwd", transmissionType: "manual", tankL: 65,
     chassis: { curbMassKg: 1295, driverMassKg: 75, wheelbaseMm: 2700, centerOfGravityHeightMm: 505,
       fuelMassKg: 0, frontWeightDistribution: 0.50, dragCoefficient: 0.32, frontalAreaM2: 1.95,
@@ -196,6 +205,7 @@ export const ADDITIONAL_VEHICLES = [
   // Manual MN6 ratios and 3.73 axle are used; the 2SS sprite does not identify transmission type.
   makeVehicle({
     id: "chevrolet-camaro-2ss-lt1", displayName: "Chevrolet Camaro 2SS", modelYear: 2016,
+    factoryOutput: { peakPowerHp: 455, peakTorqueNm: 617 },
     drivetrain: "rwd", transmissionType: "manual", tankL: 72,
     chassis: { curbMassKg: 1705, driverMassKg: 75, wheelbaseMm: 2811, centerOfGravityHeightMm: 500,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.35, frontalAreaM2: 2.18,
@@ -209,10 +219,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [245, 40, 20], rearTyre: [275, 35, 20],
   }),
 
-  // 6. Dacia 1310 1.4 (1996): 1397 cc OHV, 63 PS, 100 Nm, 940 kg.
+  // 6. Dacia 1310 1.4 (1996): 1397 cc OHV, 62.1 hp, 100 Nm, 940 kg.
   // This is the carbureted 1.4 version; gearbox ratios/final drive are estimates. Injector flow below is only a game-model fuel-capacity proxy.
   makeVehicle({
     id: "dacia-1310-14", displayName: "Dacia 1310 1.4", modelYear: 1996,
+    factoryOutput: { peakPowerHp: 62.1, peakTorqueNm: 100 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 48,
     chassis: { curbMassKg: 940, driverMassKg: 75, wheelbaseMm: 2441, centerOfGravityHeightMm: 520,
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.45, frontalAreaM2: 1.78,
@@ -226,10 +237,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [165, 70, 13],
   }),
 
-  // 7. Mercedes-AMG G63 W463, 2019 M177 4.0 biturbo: 585 PS / 850 Nm (European spec).
+  // 7. Mercedes-AMG G63 W463, 2019 M177 4.0 biturbo: 577 hp / 850 Nm (European spec).
   // US brochure reports 577 hp; 9G-Tronic ratios are sourced, but the OEM specification lists final drive as TBA. 3.27 is a placeholder estimate.
   makeVehicle({
     id: "mercedes-amg-g63-w463-m177", displayName: "Mercedes-AMG G 63", modelYear: 2019,
+    factoryOutput: { peakPowerHp: 577, peakTorqueNm: 850 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 100,
     chassis: { curbMassKg: 2485, driverMassKg: 75, wheelbaseMm: 2890, centerOfGravityHeightMm: 760,
       fuelMassKg: 0, frontWeightDistribution: 0.55, dragCoefficient: 0.54, frontalAreaM2: 3.10,
@@ -244,9 +256,10 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [275, 50, 20],
   }),
 
-  // 8. Volkswagen Golf III GTI 16V ABF 2.0: 150 PS / 180 Nm, FWD, 5MT.
+  // 8. Volkswagen Golf III GTI 16V ABF 2.0: 147.9 hp / 180 Nm, FWD, 5MT.
   makeVehicle({
     id: "volkswagen-golf-3-gti-16v-abf", displayName: "Volkswagen Golf III GTI 16V", modelYear: 1994,
+    factoryOutput: { peakPowerHp: 147.9, peakTorqueNm: 180 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 55,
     chassis: { curbMassKg: 1200, driverMassKg: 75, wheelbaseMm: 2475, centerOfGravityHeightMm: 500,
       fuelMassKg: 0, frontWeightDistribution: 0.62, dragCoefficient: 0.32, frontalAreaM2: 1.92,
@@ -260,10 +273,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [205, 50, 15],
   }),
 
-  // 9. Honda Civic EK4 VTi hatch, B16A2 160 PS / 150 Nm, 5MT.
+  // 9. Honda Civic EK4 VTi hatch, B16A2 157.8 hp / 150 Nm, 5MT.
   // Factory engine geometry/output/weight are sourced; gear ratios are representative S4C values.
   makeVehicle({
     id: "honda-civic-ek4-vti-b16a2", displayName: "Honda Civic EK4 VTi", modelYear: 1996,
+    factoryOutput: { peakPowerHp: 157.8, peakTorqueNm: 150 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 45,
     chassis: { curbMassKg: 1080, driverMassKg: 75, wheelbaseMm: 2570, centerOfGravityHeightMm: 470,
       fuelMassKg: 0, frontWeightDistribution: 0.63, dragCoefficient: 0.32, frontalAreaM2: 1.88,
@@ -277,10 +291,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [195, 55, 15],
   }),
 
-  // 10. Lamborghini Huracán LP610-4: 610 PS / 560 Nm, 5.2 V10, AWD, 7-speed LDF.
+  // 10. Lamborghini Huracán LP610-4: 601.7 hp / 560 Nm, 5.2 V10, AWD, 7-speed LDF.
   // 1422 kg is the published dry mass; 1530 kg here is a gameplay kerb-mass estimate.
   makeVehicle({
     id: "lamborghini-huracan-lp610-4", displayName: "Lamborghini Huracán LP610-4", modelYear: 2014,
+    factoryOutput: { peakPowerHp: 601.7, peakTorqueNm: 560 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 80,
     chassis: { curbMassKg: 1530, driverMassKg: 75, wheelbaseMm: 2620, centerOfGravityHeightMm: 445,
       fuelMassKg: 0, frontWeightDistribution: 0.42, dragCoefficient: 0.33, frontalAreaM2: 2.02,
@@ -294,10 +309,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [245, 30, 20], rearTyre: [305, 30, 20],
   }),
 
-  // 11. Mitsubishi Lancer Evolution VIII GSR (JDM), 4G63 twin-scroll turbo: 280 PS / 392 Nm.
+  // 11. Mitsubishi Lancer Evolution VIII GSR (JDM), 4G63 twin-scroll turbo: 276.2 hp / 392 Nm.
   // 6MT ratios and 4.583 final reduction are from the 2003 factory technical information.
   makeVehicle({
     id: "mitsubishi-lancer-evo-viii-4g63", displayName: "Mitsubishi Lancer Evolution VIII GSR", modelYear: 2003,
+    factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 392 },
     drivetrain: "awd", transmissionType: "manual", tankL: 55,
     chassis: { curbMassKg: 1480, driverMassKg: 75, wheelbaseMm: 2625, centerOfGravityHeightMm: 510,
       fuelMassKg: 0, frontWeightDistribution: 0.58, dragCoefficient: 0.36, frontalAreaM2: 2.12,
@@ -311,10 +327,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [235, 45, 17],
   }),
 
-  // 12. BMW M5 F90 2018, S63B44T4 4.4 biturbo: 600 PS / 750 Nm, M xDrive, 8AT.
+  // 12. BMW M5 F90 2018, S63B44T4 4.4 biturbo: 591.8 hp / 750 Nm, M xDrive, 8AT.
   // Official ratios/final drive, engine geometry and EG kerb weight.
   makeVehicle({
     id: "bmw-m5-f90-s63b44t4", displayName: "BMW M5 F90", modelYear: 2018,
+    factoryOutput: { peakPowerHp: 591.8, peakTorqueNm: 750 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 68,
     chassis: { curbMassKg: 1930, driverMassKg: 75, wheelbaseMm: 2982, centerOfGravityHeightMm: 535,
       fuelMassKg: 0, frontWeightDistribution: 0.53, dragCoefficient: 0.33, frontalAreaM2: 2.35,
@@ -329,10 +346,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [275, 40, 19], rearTyre: [285, 40, 19],
   }),
 
-  // 13. Renault Mégane III hatch 1.6 16V K4M 858: 110 PS / 151 Nm.
+  // 13. Renault Mégane III hatch 1.6 16V K4M 858: 108.5 hp / 151 Nm.
   // 5-speed manual selected for the hatchback; chassis and gearing remain model estimates.
   makeVehicle({
     id: "renault-megane-3-16-k4m", displayName: "Renault Mégane III 1.6 16V", modelYear: 2010,
+    factoryOutput: { peakPowerHp: 108.5, peakTorqueNm: 151 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 60,
     chassis: { curbMassKg: 1215, driverMassKg: 75, wheelbaseMm: 2640, centerOfGravityHeightMm: 510,
       fuelMassKg: 0, frontWeightDistribution: 0.61, dragCoefficient: 0.32, frontalAreaM2: 2.15,
@@ -350,6 +368,7 @@ export const ADDITIONAL_VEHICLES = [
   // Factory TR6060 ratios and 3.31 rear axle ratio.
   makeVehicle({
     id: "ford-shelby-gt500-2013-trinity", displayName: "Ford Mustang Shelby GT500", modelYear: 2013,
+    factoryOutput: { peakPowerHp: 662, peakTorqueNm: 856 },
     drivetrain: "rwd", transmissionType: "manual", tankL: 60,
     chassis: { curbMassKg: 1756, driverMassKg: 75, wheelbaseMm: 2720, centerOfGravityHeightMm: 525,
       fuelMassKg: 0, frontWeightDistribution: 0.57, dragCoefficient: 0.37, frontalAreaM2: 2.20,
@@ -363,10 +382,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [265, 40, 19], rearTyre: [285, 35, 20],
   }),
 
-  // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 280 PS / 343 Nm, RWD 5MT.
+  // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 276.2 hp / 343 Nm, RWD 5MT.
   // Gear ratios/final drive are factory ER34 manual values. Coupe curb mass differs from sedan.
   makeVehicle({
     id: "nissan-skyline-r34-25gt-turbo-rb25det", displayName: "Nissan Skyline R34 25GT Turbo", modelYear: 2000,
+    factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 343 },
     drivetrain: "rwd", transmissionType: "manual", tankL: 65,
     chassis: { curbMassKg: 1430, driverMassKg: 75, wheelbaseMm: 2665, centerOfGravityHeightMm: 520,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.33, frontalAreaM2: 1.98,
@@ -380,10 +400,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [225, 45, 17],
   }),
 
-  // 16. Škoda Octavia I (1U) 1.8T 150 PS, early AGU engine, FWD 5MT.
+  // 16. Škoda Octavia I (1U) 1.8T 147.9 hp, early AGU engine, FWD 5MT.
   // Factory engine figures are known; chosen 02J gearing/final ratio are representative, not VIN-specific.
   makeVehicle({
     id: "skoda-octavia-1u-18t-agu", displayName: "Škoda Octavia I 1.8T", modelYear: 1999,
+    factoryOutput: { peakPowerHp: 147.9, peakTorqueNm: 210 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 55,
     chassis: { curbMassKg: 1240, driverMassKg: 75, wheelbaseMm: 2512, centerOfGravityHeightMm: 525,
       fuelMassKg: 0, frontWeightDistribution: 0.61, dragCoefficient: 0.31, frontalAreaM2: 2.12,
@@ -397,10 +418,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [205, 55, 16],
   }),
 
-  // 17. Volkswagen Passat B5 1.8T AEB 150 PS / 210 Nm, FWD 5MT.
+  // 17. Volkswagen Passat B5 1.8T AEB 147.9 hp / 210 Nm, FWD 5MT.
   // AEB bore/stroke/power/torque are workshop data; 012 gearbox final-drive variant selected by estimate.
   makeVehicle({
     id: "volkswagen-passat-b5-18t-aeb", displayName: "Volkswagen Passat B5 1.8T", modelYear: 1998,
+    factoryOutput: { peakPowerHp: 147.9, peakTorqueNm: 210 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 62,
     chassis: { curbMassKg: 1360, driverMassKg: 75, wheelbaseMm: 2703, centerOfGravityHeightMm: 535,
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.27, frontalAreaM2: 2.18,
@@ -414,10 +436,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [195, 65, 15],
   }),
 
-  // 18. Audi RS6 C7 Avant 4.0 TFSI, CRDB/CWUB: 560 PS / 700 Nm, quattro 8-speed tiptronic.
+  // 18. Audi RS6 C7 Avant 4.0 TFSI, CRDB/CWUB: 552.3 hp / 700 Nm, quattro 8-speed tiptronic.
   // Official Audi data provides engine geometry, gearbox ratios, final drive, and EG kerb weight.
   makeVehicle({
     id: "audi-rs6-c7-40tfsi-v8", displayName: "Audi RS6 Avant C7", modelYear: 2014,
+    factoryOutput: { peakPowerHp: 552.3, peakTorqueNm: 700 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 75,
     chassis: { curbMassKg: 1950, driverMassKg: 75, wheelbaseMm: 2915, centerOfGravityHeightMm: 555,
       fuelMassKg: 0, frontWeightDistribution: 0.58, dragCoefficient: 0.35, frontalAreaM2: 2.35,
@@ -432,10 +455,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [275, 35, 20], rearTyre: [275, 35, 20],
   }),
 
-  // 19. Renault Scénic III 1.6 16V K4M R858, 110 PS / 151 Nm, 6MT.
+  // 19. Renault Scénic III 1.6 16V K4M R858, 108.5 hp / 151 Nm, 6MT.
   // Factory technical sheet gives K4M geometry and six-speed manual; mass and ratios are estimates.
   makeVehicle({
     id: "renault-scenic-3-16-k4m", displayName: "Renault Scénic III 1.6 16V", modelYear: 2010,
+    factoryOutput: { peakPowerHp: 108.5, peakTorqueNm: 151 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 60,
     chassis: { curbMassKg: 1330, driverMassKg: 75, wheelbaseMm: 2702, centerOfGravityHeightMm: 570,
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.34, frontalAreaM2: 2.45,
@@ -449,10 +473,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [205, 60, 16],
   }),
 
-  // 20. Subaru Impreza WRX GD 2002, EJ205 boxer turbo: 218 PS / 292 Nm, AWD 5MT.
+  // 20. Subaru Impreza WRX GD 2002, EJ205 boxer turbo: 215 hp / 292 Nm, AWD 5MT.
   // Factory manual data specifies ratios and distinct front/rear final reductions; this model has one final-drive field.
   makeVehicle({
     id: "subaru-impreza-wrx-gd-ej205", displayName: "Subaru Impreza WRX GD", modelYear: 2002,
+    factoryOutput: { peakPowerHp: 215, peakTorqueNm: 292 },
     drivetrain: "awd", transmissionType: "manual", tankL: 60,
     chassis: { curbMassKg: 1390, driverMassKg: 75, wheelbaseMm: 2525, centerOfGravityHeightMm: 520,
       fuelMassKg: 0, frontWeightDistribution: 0.59, dragCoefficient: 0.34, frontalAreaM2: 2.05,
@@ -466,10 +491,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [215, 45, 17],
   }),
 
-  // 21. Volkswagen Touareg I 7L 3.2 V6, 220 PS / 305 Nm, 6-speed Tiptronic AWD.
+  // 21. Volkswagen Touareg I 7L 3.2 V6, 217 hp / 305 Nm, 6-speed Tiptronic AWD.
   // Factory brochure: 3189 cc, 84.0 x 95.9 mm, 2170 kg manual / 2220 kg automatic, permanent 4WD.
   makeVehicle({
     id: "volkswagen-touareg-7l-32-v6", displayName: "Volkswagen Touareg I 3.2 V6", modelYear: 2003,
+    factoryOutput: { peakPowerHp: 217, peakTorqueNm: 305 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 100,
     chassis: { curbMassKg: 2220, driverMassKg: 75, wheelbaseMm: 2855, centerOfGravityHeightMm: 690,
       fuelMassKg: 0, frontWeightDistribution: 0.56, dragCoefficient: 0.38, frontalAreaM2: 2.75,
@@ -488,6 +514,7 @@ export const ADDITIONAL_VEHICLES = [
   // The 21065-00 five-speed gearbox is selected; published ratios are included. The 2106 is carbureted: injector flow below is only a game-model fuel-capacity proxy.
   makeVehicle({
     id: "lada-vaz-2106-16", displayName: "VAZ-2106 1.6", modelYear: 1990,
+    factoryOutput: { peakPowerHp: 74.5, peakTorqueNm: 116 },
     drivetrain: "rwd", transmissionType: "manual", tankL: 39,
     chassis: { curbMassKg: 1045, driverMassKg: 75, wheelbaseMm: 2424, centerOfGravityHeightMm: 535,
       fuelMassKg: 0, frontWeightDistribution: 0.52, dragCoefficient: 0.45, frontalAreaM2: 1.75,
@@ -501,10 +528,11 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [175, 70, 13],
   }),
 
-  // 23. Mercedes-Benz S 500 W140 facelift, M119.980 5.0 V8: 320 PS / 470 Nm, 5G-Tronic RWD.
+  // 23. Mercedes-Benz S 500 W140 facelift, M119.980 5.0 V8: 315.6 hp / 470 Nm, 5G-Tronic RWD.
   // Model year 1996 selected because it corresponds to the facelift/5G-Tronic version.
   makeVehicle({
     id: "mercedes-s500-w140-m119", displayName: "Mercedes-Benz S 500 W140", modelYear: 1996,
+    factoryOutput: { peakPowerHp: 315.6, peakTorqueNm: 470 },
     drivetrain: "rwd", transmissionType: "automatic", tankL: 100,
     chassis: { curbMassKg: 2000, driverMassKg: 75, wheelbaseMm: 3040, centerOfGravityHeightMm: 555,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.31, frontalAreaM2: 2.35,

@@ -10,6 +10,8 @@ const STANDARD_AIR_DENSITY_KG_M3 = 1.184;
 const STANDARD_PRESSURE_PA = 101_325;
 const FUEL_LOWER_HEATING_VALUE_J_KG = 43_000_000;
 const KILOWATTS_PER_MECHANICAL_HP = 0.745699872;
+const WATTS_PER_MECHANICAL_HP = 745.699872;
+const FACTORY_CALIBRATION_STEP_RPM = 25;
 const CFM_TO_M3_S = 0.00047194745;
 
 function clamp(value: number, min: number, max: number): number {
@@ -98,7 +100,7 @@ export function calculateEngineFrictionTorqueNm(engine: EngineSpec, rpm: number)
  * approximate cylinder-head flow capacity and injector flow limits.
  * It is a game simulation model, not a CFD or combustion-kernel solver.
  */
-export function calculateEnginePoint(
+function calculateUncalibratedEnginePoint(
   engine: EngineSpec,
   requestedRpm: number,
   ambientTemperatureC = 25,
@@ -226,9 +228,114 @@ export function calculateEnginePoint(
   };
 }
 
+
+/**
+ * Fits a fixed, smooth RPM-dependent correction to the first-principles estimate.
+ * Only the supplied factory peak power and torque are authoritative; intermediate
+ * points remain a modelled curve, not claimed OEM dyno data. The coefficients are
+ * stored on the stock engine, so parts and ECU changes still affect output.
+ */
+export function calibrateEngineOutput(
+  engine: EngineSpec,
+  rating: { peakPowerHp: number; peakTorqueNm: number },
+): EngineSpec {
+  validateEngineSpec(engine);
+  if (!Number.isFinite(rating.peakPowerHp) || rating.peakPowerHp <= 0
+    || !Number.isFinite(rating.peakTorqueNm) || rating.peakTorqueNm <= 0) {
+    throw new RangeError("Factory peak power and torque must be finite positive values.");
+  }
+
+  const referenceRpm = 1_000;
+  const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
+  const startRpm = Math.ceil(engine.geometry.idleRpm / FACTORY_CALIBRATION_STEP_RPM) * FACTORY_CALIBRATION_STEP_RPM;
+  const points: Array<{ rpm: number; torqueNm: number; angularSpeed: number }> = [];
+  for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += FACTORY_CALIBRATION_STEP_RPM) {
+    const point = calculateUncalibratedEnginePoint(engine, rpm);
+    if (point.torqueNm > 0) {
+      points.push({ rpm: point.rpm, torqueNm: point.torqueNm, angularSpeed: point.rpm * 2 * Math.PI / 60 });
+    }
+  }
+  const finalPoint = calculateUncalibratedEnginePoint(engine, effectiveRevLimit);
+  if (finalPoint.torqueNm > 0) {
+    points.push({ rpm: finalPoint.rpm, torqueNm: finalPoint.torqueNm, angularSpeed: finalPoint.rpm * 2 * Math.PI / 60 });
+  }
+  if (points.length < 2) throw new Error(`Cannot calibrate engine ${engine.id}: insufficient positive dyno points.`);
+
+  // P/T = angular speed at the two curve maxima. Fit the exponent so this ratio
+  // matches the supplied rating, then fit one scale factor to the torque maximum.
+  const targetAngularSpeed = rating.peakPowerHp * WATTS_PER_MECHANICAL_HP / rating.peakTorqueNm;
+  const ratioForExponent = (exponent: number): number => {
+    let peakTorque = 0;
+    let peakPower = 0;
+    for (const point of points) {
+      const weight = Math.exp(exponent * Math.log(point.rpm / referenceRpm));
+      const weightedTorque = point.torqueNm * weight;
+      peakTorque = Math.max(peakTorque, weightedTorque);
+      peakPower = Math.max(peakPower, weightedTorque * point.angularSpeed);
+    }
+    return peakPower / peakTorque;
+  };
+
+  let lower = -32;
+  let upper = 32;
+  const lowerRatio = ratioForExponent(lower);
+  const upperRatio = ratioForExponent(upper);
+  if (targetAngularSpeed < lowerRatio - 1e-6 || targetAngularSpeed > upperRatio + 1e-6) {
+    throw new RangeError(
+      `Factory rating for ${engine.id} implies an impossible peak-power/torque RPM ratio for its rev range.`,
+    );
+  }
+  for (let iteration = 0; iteration < 72; iteration += 1) {
+    const middle = (lower + upper) / 2;
+    if (ratioForExponent(middle) < targetAngularSpeed) lower = middle;
+    else upper = middle;
+  }
+  const rpmExponent = (lower + upper) / 2;
+  let peakWeightedTorque = 0;
+  for (const point of points) {
+    const weight = Math.exp(rpmExponent * Math.log(point.rpm / referenceRpm));
+    peakWeightedTorque = Math.max(peakWeightedTorque, point.torqueNm * weight);
+  }
+  const torqueScale = rating.peakTorqueNm / peakWeightedTorque;
+
+  return {
+    ...engine,
+    factoryOutputCalibration: {
+      ratedPeakPowerHp: rating.peakPowerHp,
+      ratedPeakTorqueNm: rating.peakTorqueNm,
+      torqueScale,
+      rpmExponent,
+      referenceRpm,
+    },
+  };
+}
+
+/** Returns one dyno point with the engine's fixed factory-output curve calibration applied. */
+export function calculateEnginePoint(
+  engine: EngineSpec,
+  requestedRpm: number,
+  ambientTemperatureC = 25,
+  ambientPressurePa = STANDARD_PRESSURE_PA,
+): EngineSimulationPoint {
+  const point = calculateUncalibratedEnginePoint(engine, requestedRpm, ambientTemperatureC, ambientPressurePa);
+  const calibration = engine.factoryOutputCalibration;
+  if (!calibration) return point;
+
+  const multiplier = calibration.torqueScale
+    * Math.exp(calibration.rpmExponent * Math.log(point.rpm / calibration.referenceRpm));
+  const torqueNm = point.torqueNm * multiplier;
+  const powerKw = torqueNm * (point.rpm * 2 * Math.PI / 60) / 1_000;
+  return {
+    ...point,
+    torqueNm,
+    powerKw,
+    powerHp: powerKw / KILOWATTS_PER_MECHANICAL_HP,
+  };
+}
+
 export function createEngineDynoCurve(
   engine: EngineSpec,
-  stepRpm = 250,
+  stepRpm = 25,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
 ): EngineSimulationPoint[] {

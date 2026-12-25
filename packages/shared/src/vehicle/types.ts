@@ -77,6 +77,16 @@ export interface EngineCondition {
   coolantTemperatureC: number;
 }
 
+export interface EngineFactoryOutputCalibration {
+  /** Factory-rated peak output, in mechanical horsepower and newton-metres. */
+  ratedPeakPowerHp: number;
+  ratedPeakTorqueNm: number;
+  /** Fixed stock-engine curve correction; it remains in place when parts are upgraded. */
+  torqueScale: number;
+  rpmExponent: number;
+  referenceRpm: number;
+}
+
 export interface EngineSpec {
   id: string;
   name: string;
@@ -95,6 +105,8 @@ export interface EngineSpec {
   ecu: EngineECUSettings;
   turbocharger?: TurbochargerSpec;
   condition: EngineCondition;
+  /** Empirical stock-dyno calibration against known factory peak figures. */
+  factoryOutputCalibration?: EngineFactoryOutputCalibration;
 }
 
 export interface TireSpec {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENGINE_PART_CATALOG, VEHICLE_CATALOG, installEnginePart, validateVehicleSpec } from '../dist/index.js';
+import { ENGINE_PART_CATALOG, VEHICLE_CATALOG, installEnginePart, summarizeVehicle, validateVehicleSpec } from '../dist/index.js';
 
 test('production vehicles are present and pass schema validation', () => {
   assert.deepEqual(VEHICLE_CATALOG.map((vehicle) => vehicle.id), [
@@ -61,5 +61,19 @@ test('the new cars accept the same upgrades as the Corolla', () => {
   assert.ok(reference.length > 0);
   for (const id of ['lada-2114-21114', 'lada-priora-21126', 'opel-astra-f-c16se']) {
     assert.deepEqual(fits(id), reference, id);
+  }
+});
+
+
+test('all 23 additional cars reproduce their factory peak power and torque', () => {
+  const additional = VEHICLE_CATALOG.filter((vehicle) => vehicle.engine.factoryOutputCalibration);
+  assert.equal(additional.length, 23);
+  for (const vehicle of additional) {
+    const rating = vehicle.engine.factoryOutputCalibration;
+    const summary = summarizeVehicle(vehicle);
+    const powerError = Math.abs(summary.peakPower.powerHp - rating.ratedPeakPowerHp) / rating.ratedPeakPowerHp;
+    const torqueError = Math.abs(summary.peakTorque.torqueNm - rating.ratedPeakTorqueNm) / rating.ratedPeakTorqueNm;
+    assert.ok(powerError < 0.001, `${vehicle.id}: peak power ${summary.peakPower.powerHp} hp vs ${rating.ratedPeakPowerHp} hp`);
+    assert.ok(torqueError < 0.001, `${vehicle.id}: peak torque ${summary.peakTorque.torqueNm} Nm vs ${rating.ratedPeakTorqueNm} Nm`);
   }
 });

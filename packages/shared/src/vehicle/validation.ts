@@ -54,6 +54,13 @@ export function validateEngineSpec(engine: EngineSpec): void {
   requireFinitePositive(engine.camshaft.exhaustValveLiftMm, "Exhaust valve lift");
   requireRange(engine.camshaft.lobeSeparationAngleDeg, 80, 140, "Cam lobe separation angle");
   requireRange(engine.condition.health, 0, 1, "Engine health");
+  if (engine.factoryOutputCalibration) {
+    requireFinitePositive(engine.factoryOutputCalibration.ratedPeakPowerHp, "Factory-rated peak power");
+    requireFinitePositive(engine.factoryOutputCalibration.ratedPeakTorqueNm, "Factory-rated peak torque");
+    requireFinitePositive(engine.factoryOutputCalibration.torqueScale, "Factory dyno torque scale");
+    requireFinitePositive(engine.factoryOutputCalibration.referenceRpm, "Factory dyno reference RPM");
+    requireRange(engine.factoryOutputCalibration.rpmExponent, -32, 32, "Factory dyno RPM exponent");
+  }
   if (!Number.isFinite(engine.condition.oilTemperatureC) || !Number.isFinite(engine.condition.coolantTemperatureC)) {
     throw new Error("Engine temperatures must be finite numbers.");
   }
