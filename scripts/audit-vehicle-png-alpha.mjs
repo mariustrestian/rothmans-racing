@@ -112,5 +112,5 @@ for (const file of files) {
   if (result.fullFrameOpaque) failed = true;
   console.log(`${status.padEnd(24)} ${file.padEnd(42)} ${result.width}x${result.height} transparent=${result.transparentPct}% translucent=${result.translucentPct}% alphaBounds=${result.alphaBounds?.join(",") ?? "none"}`);
 }
-console.log(`\\nAudited ${files.length} vehicle sprites. Opaque/unsupported files require silhouette verification before appearance-mask calibration.`);
+console.log(`\\nAudited ${files.length} vehicle sprites. ${failed ? "Review failed/unsupported assets before calibration." : "All assets contain transparency and passed the PNG format/alpha check."}`);
 if (failed) process.exitCode = 1;
