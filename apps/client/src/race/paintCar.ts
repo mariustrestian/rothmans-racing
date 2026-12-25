@@ -268,8 +268,9 @@ function stillCar(source: HTMLImageElement, vehicleId: string, look: Look): HTML
   const neon = neonColor(look);
   if (neon) {
     c.save();
-    c.translate((rear.x + front.x) / 2, source.height - 6);
-    c.scale((front.x - rear.x) * 0.7, 16);
+    const contactY = Math.max(rear.y, front.y) + tyre;
+    c.translate((rear.x + front.x) / 2, contactY - tyre * 0.1);
+    c.scale((front.x - rear.x) * 0.7, tyre * 0.34);
     const glow = c.createRadialGradient(0, 0, 0, 0, 0, 1);
     glow.addColorStop(0, neon);
     glow.addColorStop(1, `${neon}00`);
