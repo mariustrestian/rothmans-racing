@@ -1,4 +1,5 @@
 import type { VehicleSpec } from "./types.js";
+import { ADDITIONAL_VEHICLES } from "./additionalVehicleCatalog.js";
 
 function engine(o: {
   id: string; name: string; cc: number; bore: number; stroke: number; compression: number;
@@ -113,6 +114,7 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
       clutchTorqueCapacityNm: 200, clutchHealth: 1, transmissionHealth: 1 },
     frontTires: tire(175, 65, 14), rearTires: tire(175, 65, 14),
   },
+  ...ADDITIONAL_VEHICLES,
 ];
 
 export function getVehicleById(id: string): VehicleSpec | undefined {
