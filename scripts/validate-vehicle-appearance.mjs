@@ -47,8 +47,10 @@ assertSameSet("Wheel geometry coverage", vehicleIds, [...fixedWheels, ...normali
 const tracedMasks = topLevelKeys(maskSource, "export const CAR_MASKS");
 const additionalProfiles = topLevelKeys(maskSource, "const ADDITIONAL_MASK_PROFILES");
 const additionalMasks = topLevelKeys(maskSource, "const ADDITIONAL_MASK_GEOMETRY");
+const additionalPaintHulls = topLevelKeys(maskSource, "const ADDITIONAL_PAINT_HULLS");
 assertSameSet("Mask profile coverage", vehicleIds, [...tracedMasks, ...additionalProfiles]);
 assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles, additionalMasks);
+assertSameSet("Per-vehicle paint hull coverage", additionalProfiles, additionalPaintHulls);
 
 const imageFiles = new Map(
   [...vehicleSource.matchAll(/^  "([^"]+)": \{[\s\S]*?file: "([^"]+\.png)"/gm)]

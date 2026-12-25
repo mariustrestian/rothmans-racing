@@ -329,13 +329,8 @@ const ADDITIONAL_PAINT_HULLS: Record<string, RelativePolygon[]> = {
   "mercedes-s500-w140-m119": [[[0.015,0.48],[0.03,0.31],[0.16,0.30],[0.22,0.18],[0.29,0.055],[0.40,0.035],[0.63,0.035],[0.78,0.30],[0.995,0.50],[0.96,0.82],[0.57,0.84],[0.025,0.68]]],
 };
 
-/** 
- * Body-class fallback for future sprites without an individual trace.
- */ 
 /**
- * Body-class fallback for future sprites without an individual trace. Existing seven cars keep their carefully hand-traced
- * masks above. All 23 currently registered additional vehicles use ADDITIONAL_MASK_GEOMETRY. This fallback adapts to each PNG's aspect ratio and body class so future models
- * support repaint, glass tint, decals, spoiler and hood-intake styling from day one.
+ * Body-class fallback for future sprites not yet registered in the explicit profile maps.
  */
 export function getCarMask(vehicleId: string, width: number, height: number): CarMask | undefined {
   const traced = CAR_MASKS[vehicleId];
