@@ -19,10 +19,10 @@ The current appearance pipeline is split across:
 - `apps/client/src/scenes/AppearanceScene.ts`: appearance preview and purchase UI.
 - `apps/client/src/assets/vehicleSprites.ts`: the 30 side-view sprite registrations.
 
-### Confirmed baseline findings
+### Confirmed implementation findings
 
 1. Seven vehicles have hand-authored masks in `CAR_MASKS`.
-2. The other 23 vehicles use body-class starter masks. Their paint hull is the full image rectangle clipped by the source PNG alpha; window and keep-out regions are estimated from normalized body-class coordinates. This is not a per-vehicle traced paint/window mask.
+2. The other 23 now have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in ADDITIONAL_MASK_GEOMETRY. Their paint hull remains the full image rectangle clipped by source PNG alpha; this hull still needs individual body-boundary tracing where it captures soft shadows or background remnants.
 3. Seven vehicles have fixed pixel wheel measurements. The other 23 have per-ID normalized measurements. Their first-pass centres and radii have now been re-aligned against the source sprite previews; these remain pending in-browser verification for tyre edge fit, wheel-arch occlusion and ride-height combinations.
 4. Existing visual options are shared across vehicles: paint, finish, wheels, rim colour, tint, ride-height drop, decals, decal colour, neon, spoiler and intake.
 5. The renderer uses a shared procedural drawing recipe for wheel styles, spoilers, intakes and decals. Correct anchors and scale are therefore essential for every vehicle.
@@ -54,7 +54,7 @@ The profile may use shared helpers and coordinate transforms, but the final geom
 
 For every one of the 30 registered vehicles, inspect:
 
-1. Source PNG integrity: confirm transparent/opaque pixels and identify any baked-in background or ground shadow; record whether the current mask renderer can safely use the asset.
+1. Source PNG integrity: confirm transparent/opaque pixels and identify any baked-in background or ground shadow; record whether the current mask renderer can safely use the asset. Pixel-level alpha audit is complete for all 30 assets (all 8-bit RGBA; transparent coverage 29.51%–48.82%; partially transparent coverage 0.12%–8.45%), but visual edge/shadow suitability still needs review.
 2. Stock sprite at native aspect ratio.
 3. Every available paint colour and both finishes.
 4. Light, medium and dark tint; confirm glass boundaries and no tint spill onto body/lamps.
@@ -110,10 +110,10 @@ All 30 registered IDs must be accounted for. The list below is the expected rost
 
 1. Obtain/inspect the actual 30 PNG assets and record image dimensions, PNG colour type, sampled alpha coverage, alpha bounds and visible wheel centres. Do not infer transparency from a preview alone; verify pixel alpha. All 30 registered PNGs were decoded and sampled at the pixel level. Every sprite contains fully transparent pixels (29.51%–48.82% of the full frame) and partially transparent pixels (0.12%–8.45%). The gray surround visible in previews is therefore not a fully opaque rectangular background. This audit confirms alpha presence and coverage, but does not by itself certify that every semi-transparent edge or shadow is visually clean.
 2. Build a per-vehicle calibration sheet with image-space measurements and review screenshots.
-3. Replace starter masks with individually traced/verified paint, glass and keep-out geometry.
+3. Verify the 23 individual glass/keep-out traces in-game. Trace the paint hull individually where the alpha-clipped full-frame mask catches visible ground shadows or background remnants.
 4. Verify wheel geometry and wheel-arch occlusion for each sprite.
 5. Calibrate decal/aero anchors and per-vehicle scale where required.
-6. Add automated structural checks for complete IDs, finite coordinates, positive radii and geometry within each source image.
+6. Add automated structural checks for complete IDs, finite coordinates, positive radii and geometry within each source image. npm run validate:vehicle-appearance now checks ID coverage and tyre-circle bounds against the source PNG dimensions.
 7. Run the complete visual matrix and regression checks for garage, race, save/load and online looks.
 
 ## Non-goals
