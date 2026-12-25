@@ -48,16 +48,27 @@ const ADDITIONAL_WHEEL_LAYOUTS: Record<string, [number, number, number, number, 
   "mercedes-s500-w140-m119": [0.22, 0.81, 0.74, 0.23, 0.16],
 };
 
-/** Returns measured legacy geometry or a normalized layout for a new sprite. */
-export function getWheelGeometry(vehicleId: string, imageWidth: number, imageHeight: number): WheelGeometry {
+/**
+ * Returns the vehicle's explicit wheel calibration.
+ *
+ * Unknown IDs deliberately return undefined: silently assigning generic wheel
+ * coordinates makes an uncalibrated vehicle look supported while producing
+ * visibly incorrect wheel placement.
+ */
+export function getWheelGeometry(vehicleId: string, imageWidth: number, imageHeight: number): WheelGeometry | undefined {
+  if (imageWidth <= 0 || imageHeight <= 0) return undefined;
   const measured = WHEEL_GEOMETRY[vehicleId];
   if (measured) return measured;
-  const [rearX, frontX, y, tyre, rim] = ADDITIONAL_WHEEL_LAYOUTS[vehicleId]
-    ?? [0.22, 0.80, 0.73, 0.22, 0.15];
-  return {
+
+  const layout = ADDITIONAL_WHEEL_LAYOUTS[vehicleId];
+  if (!layout) return undefined;
+
+  const [rearX, frontX, y, tyre, rim] = layout;
+  const geometry: WheelGeometry = {
     rear: { x: imageWidth * rearX, y: imageHeight * y },
     front: { x: imageWidth * frontX, y: imageHeight * y },
     tyreRadius: imageHeight * tyre,
     rimRadius: imageHeight * rim,
   };
+  return geometry;
 }
