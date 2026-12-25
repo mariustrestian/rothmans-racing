@@ -13,21 +13,21 @@ function winUntil(state, eventId, random = fixed(0.4)) {
   }
 }
 
-test("four leagues each end in a four-car boss race with real cars and parts", () => {
+test("four leagues each end in a one-on-one boss race with real cars and parts", () => {
   assert.equal(S.LEAGUES.length, 4);
   for (const league of S.LEAGUES) {
     const events = S.leagueEvents(league.id);
     const bosses = events.filter((event) => event.bossId);
     assert.deepEqual(bosses.map((event) => event.distanceM), [500, 1000]);
     assert.deepEqual(events.slice(-2), bosses);
-    assert.equal(bosses[0].rivals.length, 3);
+    assert.ok(bosses.every((event) => event.rivals.length === 1));
     assert.equal(S.getDriver(bosses[0].rivals[0]), S.getDriver(S.getBoss(bosses[0].bossId).driverId));
   }
   for (const driver of S.DRIVERS) {
     const vehicle = S.buildDriverVehicle(driver);
     assert.doesNotThrow(() => S.validateVehicleSpec(vehicle), driver.id);
   }
-  assert.ok(S.EVENTS.every((event) => event.rivals.length === 2 || event.rivals.length === 3));
+  assert.ok(S.EVENTS.every((event) => event.bossId || event.rivals.length === 2 || event.rivals.length === 3));
 });
 
 test("drivers are simulated independently and ranked by their own times", () => {
@@ -244,7 +244,7 @@ test("rivals grow with the player's car and close in as the career goes on", () 
   assert.ok(S.difficultyMargin(S.getCareerEvent("l1-first")) > S.difficultyMargin(S.getCareerEvent("c-sprint")));
   assert.ok(S.difficultyMargin(S.getCareerEvent("c-sprint")) > S.difficultyMargin(S.getCareerEvent("e-boss")));
   // Upgrades still pay off: the stock car is nowhere in the final, the fully built one wins it.
-  assert.ok(places("e-boss", stock, S.referenceTime) >= 3);
+  assert.equal(places("e-boss", stock, S.referenceTime), 2);
   const full = ["cold-air-intake", "sport-exhaust", "tyres-drag", "weight-stage-2", "turbo-kit-race", "front-mount-intercooler",
     "forged-race-internals", "clutch-race", "sequential-gearbox", "ported-cylinder-head", "nitrous-shot-150"]
     .reduce((list, id) => S.installEnginePart(stock, list, id), []);

@@ -31,7 +31,7 @@ export interface CareerEvent {
   title: string;
   blurb: string;
   distanceM: 500 | 1000;
-  /** Opponents; with the player the grid has three or four cars. */
+  /** Opponents; boss events are one on one, other grids have three or four cars with the player. */
   rivals: string[];
   /** RC for first place. */
   prize: number;
@@ -122,27 +122,27 @@ export const EVENTS: readonly CareerEvent[] = [
   event("l1-night", "local", "Ночная смена", "Километр через промзону после смены.", 1000, ["petru", "vlad"], 1_600),
   event("l1-four", "local", "Местная четвёрка", "Четыре машины в ряд. Места хватит не всем.", 500, ["sanya", "petru", "vlad"], 1_900),
   event("l1-champ", "local", "Чемпионат района", "Победитель получает право вызвать Саню Чёрного.", 1000, ["vlad", "petru", "sanya"], 2_600, true),
-  event("l1-boss", "local", "Саня Чёрный: 500 м", "Хозяин парковки ждёт.", 500, ["boss-zheka", "vlad", "petru"], 2000, true, "zheka"),
-  event("l1-boss2", "local", "Саня Чёрный: 1000 м", "Хозяин парковки ждёт.", 1000, ["boss-zheka", "vlad", "petru"], 2000, true, "zheka"),
+  event("l1-boss", "local", "Саня Чёрный: 500 м", "Хозяин парковки ждёт.", 500, ["boss-zheka"], 2000, true, "zheka"),
+  event("l1-boss2", "local", "Саня Чёрный: 1000 м", "Хозяин парковки ждёт.", 1000, ["boss-zheka"], 2000, true, "zheka"),
   event("c-sprint", "city", "Городской спринт", "Светофорный спринт по центру.", 500, ["marin", "dasha"], 2_600),
   event("c-industrial", "city", "Индустриальный район", "Длинная прямая между цехами.", 1000, ["marin", "kostya"], 3_200),
   event("c-highway", "city", "Короли трассы", "Километр на объездной.", 1000, ["marin", "kostya", "dasha"], 3_800),
   event("c-eliminator", "city", "Четвёрка на вылет", "Плотная сетка, ошибаться некогда.", 500, ["dasha", "kostya", "marin"], 4_000),
   event("c-champ", "city", "Чемпионат города", "Только первый поедет дальше.", 1000, ["kostya", "marin", "dasha"], 5_200, true),
-  event("c-boss", "city", "Фома и его Astra: 500 м", "Первая машина Фомы снова на старте.", 500, ["boss-irina", "marin", "dasha"], 4000, true, "irina"),
-  event("c-boss2", "city", "Фома и его Astra: 1000 м", "Первая машина Фомы снова на старте.", 1000, ["boss-irina", "marin", "dasha"], 4000, true, "irina"),
+  event("c-boss", "city", "Фома и его Astra: 500 м", "Первая машина Фомы снова на старте.", 500, ["boss-irina"], 4000, true, "irina"),
+  event("c-boss2", "city", "Фома и его Astra: 1000 м", "Первая машина Фомы снова на старте.", 1000, ["boss-irina"], 4000, true, "irina"),
   event("s-private", "syndicate", "Частный трек", "Приглашение в закрытый клуб.", 500, ["artur", "nika"], 5_500),
   event("s-turbo", "syndicate", "Война турбин", "Наддув против наддува.", 1000, ["artur", "rustam"], 6_500),
   event("s-forced", "syndicate", "Испытание наддувом", "Турбины и компрессоры на одной прямой.", 500, ["nika", "rustam", "artur"], 7_500),
   event("s-champ", "syndicate", "Полночный чемпионат", "Главный кубок клуба.", 1000, ["nika", "rustam", "artur"], 10_000, true),
-  event("s-boss", "syndicate", "Влад Дракула: 500 м", "Хозяин ночного клуба выходит сам.", 500, ["boss-baron", "nika", "rustam"], 8000, true, "baron"),
-  event("s-boss2", "syndicate", "Влад Дракула: 1000 м", "Хозяин ночного клуба выходит сам.", 1000, ["boss-baron", "nika", "rustam"], 8000, true, "baron"),
+  event("s-boss", "syndicate", "Влад Дракула: 500 м", "Хозяин ночного клуба выходит сам.", 500, ["boss-baron"], 8000, true, "baron"),
+  event("s-boss2", "syndicate", "Влад Дракула: 1000 м", "Хозяин ночного клуба выходит сам.", 1000, ["boss-baron"], 8000, true, "baron"),
   event("e-qualifier", "elite", "Элитная квалификация", "Слабых здесь не осталось.", 500, ["maks", "elena"], 9_000),
   event("e-killer", "elite", "Убийца суперкаров", "Километр против проектов без потолка.", 1000, ["elena", "timur"], 11_000),
   event("e-grid", "elite", "Последняя сетка", "Три лучших пилота и вы.", 500, ["maks", "elena", "timur"], 13_000),
   event("e-champ", "elite", "Элитный чемпионат", "Пропуск к финалу.", 1000, ["maks", "elena", "timur"], 18_000, true),
-  event("e-boss", "elite", "Реванш с Фомой: 500 м", "Ваш W202 против вас.", 500, ["boss-rothman", "elena", "timur"], 15000, true, "rothman"),
-  event("e-boss2", "elite", "Реванш с Фомой: 1000 м", "Ваш W202 против вас.", 1000, ["boss-rothman", "elena", "timur"], 15000, true, "rothman"),
+  event("e-boss", "elite", "Реванш с Фомой: 500 м", "Ваш W202 против вас.", 500, ["boss-rothman"], 15000, true, "rothman"),
+  event("e-boss2", "elite", "Реванш с Фомой: 1000 м", "Ваш W202 против вас.", 1000, ["boss-rothman"], 15000, true, "rothman"),
 ];
 
 export const BOSSES: readonly Boss[] = [

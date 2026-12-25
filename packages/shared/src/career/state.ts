@@ -216,6 +216,8 @@ export const RANKS: ReadonlyArray<[number, string]> = [
 export const rankTitle = (reputation: number): string => RANKS.filter(([min]) => reputation >= min).at(-1)![1];
 
 export function placePrize(item: CareerEvent, place: number): number {
+  // Boss races are one on one: losing pays nothing.
+  if (item.bossId && place !== 1) return 0;
   return Math.round(item.prize * (PLACE_SHARE[place - 1] ?? 0));
 }
 
@@ -261,7 +263,9 @@ export function applyEventResult(
   const cleared = place !== null && place <= (item.mustWin ? 1 : 2);
   let newBossId: string | null = null;
   let rewardRc = place === null ? 0 : placePrize(item, place);
-  const reputation = place === null ? 0 : tier * Math.max(0, item.rivals.length + 2 - place) * 4;
+  // A boss win is worth as much reputation as beating a field of three.
+  const fieldSize = item.bossId && place === 1 ? 3 : item.rivals.length;
+  const reputation = place === null ? 0 : tier * Math.max(0, fieldSize + 2 - place) * 4;
   if (cleared && !state.wonEventIds.includes(item.id)) state.wonEventIds.push(item.id);
   if (cleared && item.bossId && !isBossBeaten(state, item.bossId)
     && bossEvents(item.bossId).every((leg) => state.wonEventIds.includes(leg.id))) {
