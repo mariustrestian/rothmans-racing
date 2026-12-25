@@ -51,7 +51,7 @@ const additionalPaintHulls = topLevelKeys(maskSource, "const ADDITIONAL_PAINT_HU
 assertSameSet("Mask profile coverage", vehicleIds, [...tracedMasks, ...additionalProfiles]);
 assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles, additionalMasks);
 const additionalProfileBody = objectBody(maskSource, "const ADDITIONAL_MASK_GEOMETRY");
-const profileNumbers = [...additionalProfileBody.matchAll(/(?<![A-Za-z0-9_])(?:0?\\.\\d+|1(?:\\.0+)?)(?![A-Za-z0-9_])/g)]
+const profileNumbers = [...additionalProfileBody.matchAll(/(?<![A-Za-z0-9_])(?:0?\.\d+|1(?:\.0+)?)(?![A-Za-z0-9_])/g)]
   .map((match) => Number(match[0]));
 if (profileNumbers.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
   throw new Error("Glass, keep-out or styling anchor coordinate outside normalized 0..1 range");
