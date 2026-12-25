@@ -51,8 +51,14 @@ assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles,
   topLevelKeys(maskSource, "const ADDITIONAL_MASK_GEOMETRY"));
 
 const alphaMaskMarker = 'paintMode: "source-alpha"';
-if (!maskSource.includes(alphaMaskMarker)) {
-  throw new Error("Vehicle masks are missing the source-alpha paint mode");
+if (!maskSource.includes(alphaMaskMarker) || !maskSource.includes('if (traced) return { ...traced, paintMode: "source-alpha" }')) {
+  throw new Error("Legacy vehicle masks are missing the source-alpha paint mode");
+}
+if (!maskSource.includes('paint: [],\n      paintMode: "source-alpha"')) {
+  throw new Error("Additional vehicle masks are missing the source-alpha paint mode");
+}
+if (maskSource.includes("ADDITIONAL_PAINT_HULLS")) {
+  throw new Error("Obsolete guessed paint hulls must not be used");
 }
 
 

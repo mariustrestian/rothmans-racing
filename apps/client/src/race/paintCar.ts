@@ -40,7 +40,7 @@ function path(context: CanvasRenderingContext2D, polygons: Point[][]): void {
 
 /** Opaque where the car has paint. */
 export function buildPaintMask(source: CanvasImageSource & { width: number; height: number },
-  mask: CarMask, wheels: WheelGeometry): HTMLCanvasElement {
+  mask: CarMask, wheels: WheelGeometry, alphaCutoff = SOURCE_ALPHA_CUTOFF): HTMLCanvasElement {
   const { width, height } = source;
   const [element, c] = canvas(width, height);
   c.drawImage(source, 0, 0);
@@ -53,7 +53,7 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
     for (let index = 3; index < data.length; index += 4) {
       const alpha = data[index]!;
       const linear = Math.max(0, Math.min(1,
-        (alpha - SOURCE_ALPHA_CUTOFF) / (SOURCE_ALPHA_FULL - SOURCE_ALPHA_CUTOFF)));
+        (alpha - alphaCutoff) / (SOURCE_ALPHA_FULL - alphaCutoff)));
       const coverage = linear * linear * (3 - 2 * linear);
       data[index] = Math.round(alpha * coverage);
     }

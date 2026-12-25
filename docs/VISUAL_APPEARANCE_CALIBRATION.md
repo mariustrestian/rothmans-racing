@@ -22,7 +22,7 @@ The current appearance pipeline is split across:
 ### Confirmed implementation findings
 
 1. Seven vehicles have hand-authored masks in `CAR_MASKS`.
-2. The other 23 now have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in `ADDITIONAL_MASK_GEOMETRY`. The 23 additional vehicles no longer use guessed outer paint polygons. All 30 now derive the repaint silhouette from the PNG alpha channel, suppressing low-alpha shadow pixels with a near-opaque threshold. The visible result still needs visual review, and glass/keep regions remain vehicle-specific polygons.
+2. The other 23 now have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in `ADDITIONAL_MASK_GEOMETRY`. All 30 vehicles now derive the repaint silhouette from the PNG alpha channel, suppressing soft-shadow pixels below a configurable near-opaque threshold. The temporary 23 guessed outer paint polygons have been removed from the renderer. The threshold can be previewed per vehicle in the calibration page; glass/keep regions and wheel geometry still require individual visual rework.
 3. Seven vehicles have fixed pixel wheel measurements. The other 23 have per-ID normalized measurements. Their first-pass centres and radii have now been re-aligned against the source sprite previews; these remain pending in-browser verification for tyre edge fit, wheel-arch occlusion and ride-height combinations.
 4. Existing visual options are shared across vehicles: paint, finish, wheels, rim colour, tint, ride-height drop, decals, decal colour, neon, spoiler and intake.
 5. The renderer uses a shared procedural drawing recipe for wheel styles, spoilers, intakes and decals. Their pixel dimensions and ride-height drop are now normalized against each vehicle’s measured tyre/rim radius, rather than being identical raw pixel values across sprites of very different resolutions. Garage neon is anchored to the measured tyre contact line instead of the bottom edge of the PNG canvas.
@@ -52,7 +52,7 @@ The profile may use shared helpers and coordinate transforms, but the final geom
 
 ## Visual calibration viewer
 
-Run the client development server with `npm run dev:client`, then open `http://localhost:5173/appearance-calibration.html`. Select each vehicle and inspect the source alpha silhouette against the paint, glass, keep-colour, wheel and spoiler/intake overlays. This page imports the same `getCarMask` and `getWheelGeometry` functions used by the game; it does not maintain a duplicate calibration dataset. Use the browser screenshot when reporting a contour that crosses painted panels, glass, lamps, trim, tyres or the soft ground shadow.
+Run the client development server with `npm run dev:client`, then open `http://localhost:5173/appearance-calibration.html`. Select each vehicle and inspect the source-alpha paint mask against the glass, keep-colour, wheel and spoiler/intake overlays. The alpha-cutoff slider previews how aggressively semi-transparent shadow pixels are excluded; the game's default is 248. This page imports the same `getCarMask` and `getWheelGeometry` functions used by the game; it does not maintain a duplicate calibration dataset. Use the browser screenshot when reporting a contour that crosses painted panels, glass, lamps, trim, tyres or the soft ground shadow.
 
 ## Acceptance checks per vehicle
 
@@ -114,7 +114,7 @@ All 30 registered IDs must be accounted for. The list below is the expected rost
 
 1. Pixel-audit all 30 source PNGs. Complete: all are 8-bit RGBA, all contain transparent pixels, and the audit records alpha coverage and bounds. The extended audit also separates soft, medium and near-opaque alpha bands to distinguish soft shadows from the solid vehicle silhouette. All 30 registered PNGs were decoded and sampled at the pixel level. Every sprite contains fully transparent pixels (29.51%–48.82% of the full frame) and partially transparent pixels (0.12%–8.45%). The gray surround visible in previews is therefore not a fully opaque rectangular background. This audit confirms alpha presence and coverage, but does not by itself certify that every semi-transparent edge or shadow is visually clean.
 2. Re-align all 23 normalized wheel layouts against their source previews. Complete as a first pass; strict source-bound checks now reject tyre circles that would be clipped by the PNG. In-browser arch fit and suspension QA remain pending.
-3. Verify source-alpha paint isolation and all vehicle-specific glass/keep-out traces in-game. Refine the alpha cutoff if a source has a baked shadow with near-opaque alpha; refine any window polygon that spills onto painted panels.
+3. Verify source-alpha paint isolation and all vehicle-specific glass/keep-out traces in-game. Tune a per-asset alpha threshold if needed; refine any window polygon that spills onto painted panels.
 4. Verify wheel geometry and wheel-arch occlusion for each sprite.
 5. Calibrate decal/aero anchors and per-vehicle scale where required.
 6. Add automated structural checks for complete IDs, finite coordinates, positive radii and geometry within each source image. `npm run validate:vehicle-appearance` checks ID coverage, per-vehicle glass/anchor coverage, source-alpha paint mode and tyre-circle bounds against the source PNG dimensions.
