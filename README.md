@@ -324,7 +324,7 @@ Known limitations:
 - Saves live in the browser only and can be edited by the player.
 - Reputation gives a rank title only; it does not unlock anything.
 
-The free first car is always one of the three weakest stock cars by peak power (`starterVehicles`), currently Lada 2114, Dacia Duster and Lada Priora. New catalogue cars join the choice only if they are weak enough.
+The free first car is always one of the three weakest stock cars by simulated peak power (`starterVehicles`). With the expanded catalogue, the current choices are Dacia 1310 1.4, VAZ-2106 1.6 and Lada 2114. The choice is derived from the catalogue, not hard-coded.
 
 ## Rival balancing (v2.1)
 
@@ -351,7 +351,28 @@ Wear is ignored when matching, so servicing the car stays worthwhile. A boss car
 
 - Только косметика: на скорость и управление не влияет.
 - Исходные PNG не меняются: всё рисуется поверх в canvas (`apps/client/src/race/paintCar.ts`).
-- Разметка кузова и стёкол задана вручную в `apps/client/src/assets/appearanceMasks.ts`.
-  Для новой машины нужна своя запись там, иначе она останется заводской.
-- Разметка приблизительная: у кромок кузова местами может оставаться заводской цвет.
+- Для первых семи автомобилей используются вручную размеченные маски в `apps/client/src/assets/appearanceMasks.ts`; дополнительные PNG используют профильные маски, обрезанные по исходной прозрачности спрайта.
+- Геометрия колёс первых семи машин измерена отдельно; для новых спрайтов добавлены нормализованные макеты в `apps/client/src/assets/wheelGeometry.ts`. Их можно уточнять независимо по каждому PNG.
+- Новые профильные маски — первоначальная аппроксимация. Перед выпуском нужно визуально проверить границы окон, фар и кузова для каждой машины.
 - Соперники карьеры и Фома в прологе ездят на заводских машинах.
+
+
+## Расширение автопарка: 23 новых автомобиля
+
+В каталоге теперь 30 автомобилей. Дополнительные 23 модели лежат в
+`apps/client/public/assets/vehicles/racing/additional/` и подключены к
+`packages/shared/src/vehicle/additionalVehicleCatalog.ts`.
+
+Добавлены: Mercedes-Benz SLS AMG, Mercedes-AMG GT 43, Audi 100 C4, BMW E36 325i,
+Chevrolet Camaro 2SS, Dacia 1310 1.4, Mercedes-AMG G 63, Volkswagen Golf III GTI 16V,
+Honda Civic EK4 VTi, Lamborghini Huracán LP610-4, Mitsubishi Lancer Evolution VIII,
+BMW M5 F90, Renault Mégane III, Shelby GT500, Nissan Skyline R34 25GT Turbo,
+Škoda Octavia I 1.8T, Volkswagen Passat B5 1.8T, Audi RS6 Avant C7,
+Renault Scénic III, Subaru Impreza WRX GD, Volkswagen Touareg I 3.2,
+VAZ-2106 1.6 и Mercedes-Benz S 500 W140.
+
+- Для каждого автомобиля добавлены двигатель, геометрия цилиндров, модельные параметры наполнения и топлива, масса, привод, КПП, передаточные числа и шины.
+- Заводские мощность и момент в паспорте автомобиля не являются автоматическим результатом симуляции. BMEP, VE, потоки ГБЦ, длительность распредвалов, инерция, сцепление шин и некоторые передаточные числа — расчётные стартовые значения для упрощённой модели.
+- Новые машины подключены к ценам автосалона, начальному пробегу и объёму бака в `packages/shared/src/career/state.ts`.
+- Все 23 PNG зарегистрированы в `vehicleSprites.ts`; новые машины получают профильные маски стайлинга и нормализованную геометрию колёс.
+- Первичный отдельный валидатор новых спецификаций проверил 23 записи: геометрия рабочего объёма, порядок передач и основные числовые диапазоны прошли. Полный `npm run typecheck`, `npm run test:shared` и `npm run build` после интеграции ещё нужно выполнить.
