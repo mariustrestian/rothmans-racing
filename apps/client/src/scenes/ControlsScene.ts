@@ -32,7 +32,7 @@ export class ControlsScene extends DomScene {
   protected build(): HTMLElement[] {
     const bindings = loadControlBindings();
     return [
-      pageTitle("Управление", "Нажмите на клавишу в списке, затем новую клавишу на клавиатуре.",
+      pageTitle("Управление", "Нажмите на клавишу в списке, затем новую клавишу на клавиатуре. Esc отменяет выбор.",
         button("Сбросить", () => { saveControlBindings({ ...DEFAULT_CONTROL_BINDINGS }); this.capturing = null; this.refresh(); }, "ghost")),
       panel("", h("ul", { class: "keys" }, RACE_ACTIONS.map((action) => h("li", {},
         h("span", {}, sentence(RACE_ACTION_LABELS[action])),
@@ -53,6 +53,12 @@ export class ControlsScene extends DomScene {
     if (!this.capturing || !event.code) return;
     event.preventDefault();
     event.stopPropagation();
+    // Esc cancels, except for the pause action, where Esc is the normal key.
+    if (event.code === "Escape" && this.capturing !== "pause") {
+      this.capturing = null;
+      this.refresh();
+      return;
+    }
     const bindings = loadControlBindings();
     const previous = bindings[this.capturing];
     const conflict = RACE_ACTIONS.find((action) => action !== this.capturing && bindings[action] === event.code);

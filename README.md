@@ -334,3 +334,11 @@ Career rivals are matched to the car the player brings and to career progress (`
 - later: the margin falls from 7 % to about 0.5 %, and the target follows the player's car only by 75 %, so upgrades still matter.
 
 Wear is ignored when matching, so servicing the car stays worthwhile. A boss car won from a token keeps its catalogue parts without the race scaling. Checked with simulated drivers only.
+
+## Сюжет и боссы
+
+Пролог: гонка на машину с Фомой, из-за подрезанного топливного патрубка W202 достаётся ему. Дальше игрок берёт простую машину и идёт по четырём лигам: Саня Чёрный (2114), Фома (Astra F, первая машина), Влад Дракула (E39) и финал — Фома на W202. Каждый босс — два заезда, 500 и 1000 м. Победа в финале возвращает W202.
+
+Выход, перезагрузка или закрытие страницы после зелёного считаются поражением с расходом топлива и износом. Ставка сетевого заезда списывается на старте и при обрыве связи не возвращается.
+
+Сервер не моделирует машины сам: он отбрасывает только невозможные времена. Полностью авторитетная физика на сервере пока не реализована.

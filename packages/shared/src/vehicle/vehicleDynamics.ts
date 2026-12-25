@@ -237,6 +237,10 @@ export function calculateVehicleDynamics(
 
     appliedDriveForceN = clamp(requestedDriveForceN, -drivenAxleGripLimitN, drivenAxleGripLimitN);
     brakingForceN = input.brakePedal * (frontGripForceN + rearGripForceN);
+    // A standing car is only held: brakes cannot push it backwards.
+    if (speedMps <= 0) {
+      brakingForceN = Math.min(brakingForceN, Math.max(0, appliedDriveForceN - aerodynamicDragN - rollingResistanceN));
+    }
     netLongitudinalForceN = appliedDriveForceN - aerodynamicDragN - rollingResistanceN - brakingForceN;
     accelerationMps2 = netLongitudinalForceN / mass;
   }

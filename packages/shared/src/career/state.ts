@@ -8,7 +8,7 @@ import type { VehicleSpec } from "../vehicle/types.js";
 import { ENGINE_PART_CATALOG, getEnginePart, installEnginePart, pruneIncompatibleParts } from "../vehicle/partsCatalog.js";
 import { getVehicleById } from "../vehicle/vehicleCatalog.js";
 import { FAULTS, createCarCondition, type CarCondition, type FaultId } from "../vehicle/wear.js";
-import { BOSSES, EVENTS, LEAGUES, getBoss, getCareerEvent, getDriver, getLeague, leagueEvents, type CareerEvent, type LeagueId } from "./content.js";
+import { BOSSES, EVENTS, FINAL_BOSS_ID, HERO_CAR_ID, bossEvents, LEAGUES, getBoss, getCareerEvent, getDriver, getLeague, leagueEvents, type CareerEvent, type LeagueId } from "./content.js";
 
 export const CAR_PRICES: Record<string, number> = {
   "lada-2114-21114": 4_500, "opel-astra-f-c16se": 5_500, "lada-priora-21126": 6_500, "dacia-duster-i-k9k": 7_000,
@@ -196,7 +196,7 @@ export function isLeagueOpen(state: CareerState, leagueId: LeagueId): boolean {
 }
 
 export function isEventCleared(state: CareerState, item: CareerEvent): boolean {
-  return item.bossId ? isBossBeaten(state, item.bossId) : state.wonEventIds.includes(item.id);
+  return state.wonEventIds.includes(item.id) || (item.bossId !== undefined && isBossBeaten(state, item.bossId));
 }
 
 export function isEventOpen(state: CareerState, item: CareerEvent): boolean {
@@ -238,6 +238,15 @@ export interface EventOutcome {
   newBossId: string | null;
 }
 
+/** The finale always gives the player's W202 back, as Foma built it. */
+function returnHeroCar(state: CareerState): void {
+  const { parts } = getDriver(getBoss(FINAL_BOSS_ID)!.driverId);
+  const owned = state.cars[HERO_CAR_ID]?.owned ?? [];
+  state.cars[HERO_CAR_ID] = {
+    ...freshCar(HERO_CAR_ID), owned: [...new Set([...owned, ...parts])], installed: [...parts], boss: FINAL_BOSS_ID,
+  };
+}
+
 /** `place` is 1-based; null means a false start or an unfinished run, which earns nothing. */
 export function applyEventResult(
   state: CareerState, eventId: string, place: number | null, random: () => number = Math.random,
@@ -254,7 +263,8 @@ export function applyEventResult(
   let rewardRc = place === null ? 0 : placePrize(item, place);
   const reputation = place === null ? 0 : tier * Math.max(0, item.rivals.length + 2 - place) * 4;
   if (cleared && !state.wonEventIds.includes(item.id)) state.wonEventIds.push(item.id);
-  if (cleared && item.bossId && !isBossBeaten(state, item.bossId)) {
+  if (cleared && item.bossId && !isBossBeaten(state, item.bossId)
+    && bossEvents(item.bossId).every((leg) => state.wonEventIds.includes(leg.id))) {
     const [low, high] = MONEY_TOKEN_RC[tier]!;
     newBossId = item.bossId;
     // The first victory over a boss pays in tokens instead of prize money.
@@ -264,6 +274,7 @@ export function applyEventResult(
       moneyRc: low + Math.round(random() * (high - low) / 500) * 500,
       picks: [],
     };
+    if (item.bossId === FINAL_BOSS_ID) returnHeroCar(state);
   }
   state.credits += rewardRc;
   state.reputation += reputation;

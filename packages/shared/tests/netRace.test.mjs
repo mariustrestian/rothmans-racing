@@ -100,3 +100,24 @@ test("a balanced money race pays second place", () => {
   session.report("c", { finishS: 25 });
   assert.deepEqual(["b", "a", "c"].map((id) => payoutFor(session.view(), id)), [1800, 900, 0]);
 });
+
+test("impossible times do not win the pot", () => {
+  const room = new RaceSession();
+  room.add("a", "A"); room.add("b", "B");
+  room.setRules("a", { stakeRc: 5000 });
+  room.setReady("a", true); room.setReady("b", true);
+  room.start();
+  room.report("a", { finishS: 0 }, 40);
+  room.report("b", { finishS: 20 }, 40);
+  assert.equal(payoutFor(room.view(), "a"), 0);
+  assert.equal(payoutFor(room.view(), "b"), 10000);
+});
+
+test("a time longer than the race has run is rejected", () => {
+  const room = new RaceSession();
+  room.add("a", "A"); room.add("b", "B");
+  room.setReady("a", true); room.setReady("b", true);
+  room.start();
+  room.report("a", { finishS: 14 }, 5);
+  assert.equal(room.view().players[0].result.finishS, null);
+});

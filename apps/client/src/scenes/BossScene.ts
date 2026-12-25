@@ -36,7 +36,7 @@ export class BossScene extends DomScene {
     const fuelled = hasFuel(career.cars[mine.id]!, event.distanceM);
     return [
       h("section", { class: "boss-hero" },
-        h("p", { class: "boss-kind" }, `${getLeague(event.leagueId).title}, финал лиги`),
+        h("p", { class: "boss-kind" }, `${getLeague(event.leagueId).title}, финал лиги. Заезд ${event.distanceM === 500 ? 1 : 2} из 2`),
         h("h1", {}, boss.name),
         h("p", { class: "boss-title" }, boss.title),
         h("div", { class: "boss-stage" },
@@ -63,7 +63,7 @@ export class BossScene extends DomScene {
             })),
           h("p", { class: "hint" }, isBossBeaten(career, boss.id)
             ? "Босс уже побеждён: за реванш платят призовые."
-            : "Нужно первое место. Проигрыш ничего не закрывает: вызов можно повторить."))),
+            : "Нужно первое место и на 500, и на 1000 м. Проигрыш ничего не закрывает: заезд можно повторить."))),
       h("div", { class: "actions boss-actions" },
         fuelled
           ? button("Начать заезд", () => this.go("RacingScene", { eventId: event.id }), "primary", { "data-focus": "start" })

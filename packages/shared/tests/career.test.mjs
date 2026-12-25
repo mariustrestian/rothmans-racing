@@ -18,8 +18,8 @@ test("four leagues each end in a four-car boss race with real cars and parts", (
   for (const league of S.LEAGUES) {
     const events = S.leagueEvents(league.id);
     const bosses = events.filter((event) => event.bossId);
-    assert.equal(bosses.length, 1);
-    assert.equal(events.at(-1), bosses[0]);
+    assert.deepEqual(bosses.map((event) => event.distanceM), [500, 1000]);
+    assert.deepEqual(events.slice(-2), bosses);
     assert.equal(bosses[0].rivals.length, 3);
     assert.equal(S.getDriver(bosses[0].rivals[0]), S.getDriver(S.getBoss(bosses[0].bossId).driverId));
   }
@@ -76,7 +76,10 @@ test("a boss opens the next league and rolls its tokens only once", () => {
   winUntil(state, "l1-champ");
   assert.equal(S.applyEventResult(state, "l1-boss", 2).newBossId, null);
   assert.equal(S.isLeagueOpen(state, "city"), false);
-  assert.equal(S.applyEventResult(state, "l1-boss", 1, fixed(0.4)).newBossId, "zheka");
+  assert.equal(S.applyEventResult(state, "l1-boss2", 1), null, "1000 m opens after 500 m");
+  assert.equal(S.applyEventResult(state, "l1-boss", 1, fixed(0.4)).newBossId, null, "one leg is not enough");
+  assert.equal(S.isLeagueOpen(state, "city"), false);
+  assert.equal(S.applyEventResult(state, "l1-boss2", 1, fixed(0.4)).newBossId, "zheka");
   assert.equal(S.isLeagueOpen(state, "city"), true);
   const reward = structuredClone(state.bossRewards.zheka);
   assert.deepEqual([...reward.tokens].sort(), ["car", "money", "service", "upgrade"]);
@@ -92,7 +95,7 @@ test("token positions are random", () => {
   for (let seed = 1; seed < 40; seed += 1) {
     const state = start();
     let value = seed * 7919;
-    winUntil(state, "l1-boss", () => (value = (value * 16807) % 2147483647) / 2147483647);
+    winUntil(state, "l1-boss2", () => (value = (value * 16807) % 2147483647) / 2147483647);
     orders.add(state.bossRewards.zheka.tokens.join());
   }
   assert.ok(orders.size > 8, String(orders.size));
@@ -100,7 +103,7 @@ test("token positions are random", () => {
 
 test("exactly two tokens can be opened, and a reload neither reshuffles nor repeats them", () => {
   const state = start();
-  winUntil(state, "l1-boss");
+  winUntil(state, "l1-boss2");
   const order = [...state.bossRewards.zheka.tokens];
   assert.ok(S.claimToken(state, "zheka", 0));
   const reloaded = S.parseCareer(JSON.parse(JSON.stringify(state)));
@@ -116,14 +119,14 @@ test("exactly two tokens can be opened, and a reload neither reshuffles nor repe
 
 function beatenWith(kind, carId = "toyota-corolla-e120-3zzfe") {
   const state = S.newCareer(carId);
-  winUntil(state, "l1-boss");
+  winUntil(state, "l1-boss2");
   const result = S.claimToken(state, "zheka", state.bossRewards.zheka.tokens.indexOf(kind));
   return { state, result };
 }
 
 test("the money token pays the amount fixed at victory", () => {
   const state = start();
-  winUntil(state, "l1-boss");
+  winUntil(state, "l1-boss2");
   const before = state.credits;
   S.claimToken(state, "zheka", state.bossRewards.zheka.tokens.indexOf("money"));
   assert.equal(state.credits - before, state.bossRewards.zheka.moneyRc);
@@ -246,4 +249,22 @@ test("rivals grow with the player's car and close in as the career goes on", () 
     "forged-race-internals", "clutch-race", "sequential-gearbox", "ported-cylinder-head", "nitrous-shot-150"]
     .reduce((list, id) => S.installEnginePart(stock, list, id), []);
   assert.equal(places("e-boss", S.buildVehicleWithParts(stock, full).vehicle, S.referenceTime), 1);
+});
+
+test("beating Foma in the finale gives the W202 back as he built it", () => {
+  const state = start();
+  winUntil(state, "e-boss");
+  assert.equal(state.cars[S.HERO_CAR_ID], undefined);
+  assert.equal(S.applyEventResult(state, "e-boss2", 1, fixed(0.4)).newBossId, S.FINAL_BOSS_ID);
+  const car = state.cars[S.HERO_CAR_ID];
+  assert.equal(car.boss, S.FINAL_BOSS_ID);
+  assert.deepEqual(car.installed, S.getDriver("boss-rothman").parts);
+});
+
+test("no grid has two rivals under one name", () => {
+  for (const event of S.EVENTS) {
+    const names = event.rivals.map((id) => S.getDriver(id).name);
+    assert.equal(new Set(names).size, names.length, event.id);
+  }
+  assert.doesNotThrow(() => S.buildDriverVehicle(S.HERO_DRIVER));
 });

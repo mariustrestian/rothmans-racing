@@ -17,7 +17,14 @@ import {
   getCareerEvent,
   getDriver,
   isEventOpen,
+  isBossBeaten,
+  FINAL_BOSS_ID,
+  HERO_DRIVER,
+  PROLOGUE_DISTANCE_M,
+  PROLOGUE_RIVAL,
+  buildDriverVehicle,
   nextGoal,
+  START_COUNTDOWN_S,
 } from "@rothmans/shared";
 import type { PowertrainControls, PowertrainState, RaceResult, Racer, RoomView, RunReport, VehicleSpec, CareerEvent, DriverPlan } from "@rothmans/shared";
 import { EngineSound, engineVoiceSpec, setAudioPaused, type EngineVoiceSpec } from "../audio/engineAudio";
@@ -56,7 +63,7 @@ interface SimCar {
 
 const AMBIENT_TEMPERATURE_C = 20;
 const ROAD_SURFACE = "prepared-drag-strip" as const;
-const COUNTDOWN_S = 3.2;
+const COUNTDOWN_S = START_COUNTDOWN_S;
 const RACE_TIME_LIMIT_S = 60;
 const FALSE_START_DISTANCE_M = 0.5;
 const SIXTY_FEET_M = 18.288;
@@ -68,6 +75,8 @@ const CLUTCH_LAUNCH_RELEASE_RATE = 2;
 const CLUTCH_SHIFT_RELEASE_RATE = 6;
 const MARKER_STEP_M = 100;
 const SNAPSHOT_INTERVAL_S = 0.05;
+/** Where the rigged fuel line gives way in the prologue. */
+const BREAKDOWN_AT_M = 280;
 /** A silent rival is not extrapolated further than this. */
 const MAX_EXTRAPOLATION_S = 0.3;
 
@@ -118,6 +127,8 @@ export class RacingScene extends Phaser.Scene {
   private player!: SimCar;
   private rivals: Rival[] = [];
   private online = false;
+  private prologue = false;
+  private brokenDown = false;
   private snapshotClock = 0;
   private resultSent = false;
   private stakeRc = 0;
@@ -144,11 +155,13 @@ export class RacingScene extends Phaser.Scene {
     super("RacingScene");
   }
 
-  init(data: { eventId?: string; online?: boolean }): void {
+  init(data: { eventId?: string; online?: boolean; prologue?: boolean }): void {
     this.online = data.online === true;
+    this.prologue = data.prologue === true;
     const career = loadCareer();
     this.event = getCareerEvent(data.eventId) ?? (career && nextGoal(career)) ?? getCareerEvent("l1-first")!;
-    this.targetDistanceM = this.online ? netSession.view?.distanceM ?? 500 : this.event.distanceM;
+    this.targetDistanceM = this.prologue ? PROLOGUE_DISTANCE_M
+      : this.online ? netSession.view?.distanceM ?? 500 : this.event.distanceM;
   }
 
   preload(): void {
@@ -163,18 +176,22 @@ export class RacingScene extends Phaser.Scene {
       this.scene.start("OnlineScene");
       return;
     }
-    const vehicle = room && me ? buildRaceCar(me.vehicleId) : loadCurrentVehicle();
-    const car = loadCareer()?.cars[vehicle.id];
-    if (!this.online && (!car || !hasFuel(car, this.targetDistanceM))) {
+    const vehicle = this.prologue ? buildDriverVehicle(HERO_DRIVER)
+      : room && me ? buildRaceCar(me.vehicleId) : loadCurrentVehicle();
+    // The prologue runs before there is a career, and never touches one.
+    const car = this.prologue ? undefined : loadCareer()?.cars[vehicle.id];
+    const solo = !this.online && !this.prologue;
+    if (solo && (!car || !hasFuel(car, this.targetDistanceM))) {
       this.scene.start(car ? "ServiceScene" : "StarterScene");
       return;
     }
     const career = loadCareer();
-    if (!this.online && (!career || !isEventOpen(career, this.event))) {
+    if (solo && (!career || !isEventOpen(career, this.event))) {
       this.scene.start("MainMenuScene");
       return;
     }
     this.playerFinishedForS = 0;
+    this.brokenDown = false;
     this.run = {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0,
@@ -211,6 +228,13 @@ export class RacingScene extends Phaser.Scene {
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
         .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id))
+      : this.prologue ? [(() => {
+        const spec = buildDriverVehicle(PROLOGUE_RIVAL);
+        const rival = makeRival(spec, PROLOGUE_RIVAL.name, 0);
+        rival.plan = createDriverPlan(spec, PROLOGUE_RIVAL.personality, PROLOGUE_RIVAL.skill);
+        rival.car.upshiftRpm = rival.plan.upshiftRpm;
+        return rival;
+      })()]
       : balancedGrid(this.event.id, loadBalanceVehicle()).map(({ id: driverId, driver, vehicle: spec }, i) => {
         const rival = makeRival(spec, driver.name, i);
         // Every driver gets an own plan, so no two cars start alike.
@@ -220,9 +244,9 @@ export class RacingScene extends Phaser.Scene {
         return rival;
       });
     this.player.glow = !this.online && car?.boss !== undefined;
-    this.player.sound = new EngineSound(engineVoiceSpec(vehicle, loadInstalledPartIds(vehicle.id)));
+    this.player.sound = new EngineSound(engineVoiceSpec(vehicle, this.prologue ? HERO_DRIVER.parts : loadInstalledPartIds(vehicle.id)));
     this.rivals.forEach((rival, i) => {
-      const parts = this.online ? [] : getDriver(this.event.rivals[i]!).parts;
+      const parts = this.online ? [] : this.prologue ? PROLOGUE_RIVAL.parts : getDriver(this.event.rivals[i]!).parts;
       rival.car.sound = new EngineSound(engineVoiceSpec(rival.car.vehicle, parts));
     });
     setAudioPaused(false);
@@ -251,6 +275,8 @@ export class RacingScene extends Phaser.Scene {
     window.addEventListener("keydown", this.handleKeyDown, true);
     window.addEventListener("keyup", this.handleKeyUp, true);
     window.addEventListener("blur", this.releaseAll);
+    // Closing or reloading the page counts the same as quitting the race.
+    window.addEventListener("pagehide", this.abandonRun);
     if (this.online) {
       netSession.listen({
         onChange: () => { if (this.phase === "finished") this.showStandings(); },
@@ -261,13 +287,11 @@ export class RacingScene extends Phaser.Scene {
       window.removeEventListener("keydown", this.handleKeyDown, true);
       window.removeEventListener("keyup", this.handleKeyUp, true);
       window.removeEventListener("blur", this.releaseAll);
+      window.removeEventListener("pagehide", this.abandonRun);
+      this.abandonRun();
       this.hud.root.remove();
       for (const car of [this.player, ...this.rivals.map((rival) => rival.car)]) car.sound?.dispose();
-      if (this.online) {
-        netSession.listen({});
-        // Walking out of a money race still wears the car.
-        this.wearFromMoneyRace();
-      }
+      if (this.online) netSession.listen({});
     });
     this.ready = true;
     this.render(0);
@@ -297,6 +321,24 @@ export class RacingScene extends Phaser.Scene {
     this.touchPressed.clear();
   }
 
+  /** Leaving after the green light: the run is booked, so restarting cannot undo a defeat. */
+  private abandonRun = (): void => {
+    if (this.online) {
+      if (this.phase !== "countdown") this.wearFromMoneyRace();
+      return;
+    }
+    if (this.prologue || this.phase !== "racing") return;
+    if (this.player.finished) {
+      // Already across the line: keep the result that was driven.
+      this.fastForward();
+      this.finishRace(false);
+      return;
+    }
+    this.phase = "finished";
+    finishEvent(this.event.id, null);
+    recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+  };
+
   private simulate(dt: number): void {
     const automatic = this.player.vehicle.transmissionType === "automatic";
     if (automatic) updateAutomaticShifting(this.player.vehicle, this.player.powertrain, this.player.upshiftRpm);
@@ -311,7 +353,13 @@ export class RacingScene extends Phaser.Scene {
       clutchTarget - this.playerClutchEngagement, -clutchRate * dt, clutchRate * dt,
     );
 
-    this.advanceCar(this.player, this.playerControls(), dt);
+    if (this.prologue && !this.brokenDown && this.player.powertrain.dynamics.distanceM >= BREAKDOWN_AT_M) {
+      this.brokenDown = true;
+      this.notice = "Лопнул топливный патрубок! Двигатель глохнет";
+      this.noticeSeconds = 30;
+    }
+    this.advanceCar(this.player, this.brokenDown
+      ? { throttle: 0, brake: 0.45, clutchEngagement: 0 } : this.playerControls(), dt);
     this.advanceOpponents(dt);
     this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
     this.trackAbuse(dt);
@@ -320,6 +368,7 @@ export class RacingScene extends Phaser.Scene {
       this.countdownSeconds -= dt;
       if (this.player.powertrain.dynamics.distanceM > FALSE_START_DISTANCE_M) {
         if (this.online) this.finishOnline(true);
+        else if (this.prologue) this.restart();
         else this.finishRace(true);
       } else if (this.countdownSeconds <= 0) {
         this.phase = "racing";
@@ -329,6 +378,12 @@ export class RacingScene extends Phaser.Scene {
 
     this.raceElapsedSeconds += dt;
     this.recordSplits(this.player);
+    if (this.prologue) {
+      for (const rival of this.rivals) this.recordSplits(rival.car);
+      // Foma wins whatever happens: the race was rigged.
+      if (this.rivals[0]!.car.finished || this.player.finished) this.finishPrologue();
+      return;
+    }
     for (const rival of this.rivals) if (!rival.remoteId) this.recordSplits(rival.car);
     if (this.online) {
       if (this.player.finished) this.finishOnline(false);
@@ -429,6 +484,14 @@ export class RacingScene extends Phaser.Scene {
     car.finishTimeSeconds = time - (speedMps > 0 ? (distanceM - this.targetDistanceM) / speedMps : 0);
   }
 
+  private finishPrologue(): void {
+    this.phase = "finished";
+    this.hud.showResult("Фома забирает ваш W202", [], [],
+      "Патрубок лопнул не сам: его подрезали. Но уговор есть уговор, гонка была на машину. "
+      + "Фома забрал W202, починит его и станет лучшим гонщиком города. Начните сначала и верните своё.",
+      [{ label: "Выбрать новую машину", run: () => this.scene.start("StarterScene", { lost: true }) }]);
+  }
+
   /** Ranks the whole grid by the measured times and books the result. */
   private finishRace(foul: boolean): void {
     if (this.phase === "finished") return;
@@ -451,6 +514,9 @@ export class RacingScene extends Phaser.Scene {
     const notes = [
       !outcome ? "" : outcome.newBossId ? "Босс побеждён. Вас ждут четыре жетона."
         : `Награда ${formatNumber(outcome.rewardRc)} RC, репутация +${outcome.reputation}. Баланс: ${formatNumber(outcome.after)} RC.`,
+      outcome?.cleared && this.event.bossId && !outcome.newBossId && this.event.distanceM === 500
+        && !isBossBeaten(loadCareer()!, this.event.bossId) ? "Первый заезд за вами. Теперь выиграйте 1000 м." : "",
+      outcome?.newBossId === FINAL_BOSS_ID ? "Ваш W202 вернулся в гараж, со всем, что поставил Фома." : "",
       outcome && !outcome.cleared ? (this.event.mustWin ? "Чтобы пройти дальше, нужно первое место." : "Чтобы пройти дальше, нужно первое или второе место.") : "",
       fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "",
       this.run.throttleShifts > 0 ? `Переключений с нажатым газом: ${this.run.throttleShifts}.` : "",
@@ -608,7 +674,7 @@ export class RacingScene extends Phaser.Scene {
   }
 
   private restart(): void {
-    this.scene.restart({ eventId: this.event.id });
+    this.scene.restart({ eventId: this.event.id, prologue: this.prologue });
   }
 
   private togglePause(): void {
@@ -626,7 +692,7 @@ export class RacingScene extends Phaser.Scene {
         run: () => this.leaveRoom(),
       }]
       : [resume, { label: "Заново", run: () => this.restart() },
-        { label: "К заездам", run: () => this.scene.start("MainMenuScene") }]);
+        { label: "К заездам", run: () => this.scene.start(this.prologue ? "StarterScene" : "MainMenuScene") }]);
   }
 
   private toggleTelemetry(): void {
@@ -793,8 +859,9 @@ export class RacingScene extends Phaser.Scene {
 
   private isActionDown(action: RaceAction): boolean {
     if (this.heldCodes.has(this.bindings[action]) || this.touchHeld.has(action)) return true;
-    if (action === "throttle" && this.heldCodes.has("ArrowUp")) return true;
-    return action === "brake" && this.heldCodes.has("ArrowDown");
+    // Arrows duplicate the pedals only while the player has not given them another job.
+    const arrow = action === "throttle" ? "ArrowUp" : action === "brake" ? "ArrowDown" : null;
+    return arrow !== null && this.heldCodes.has(arrow) && !Object.values(this.bindings).includes(arrow);
   }
 
   private consumeAction(action: RaceAction): boolean {

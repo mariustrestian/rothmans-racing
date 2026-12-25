@@ -59,7 +59,7 @@ export class MainMenuScene extends DomScene {
             ` репутация ${formatNumber(career.reputation)}${next ? `, до ранга «${next[1]}» ещё ${formatNumber(next[0] - career.reputation)}` : ""}`),
           h("p", { class: "goal" }, goal
             ? `Ближайшая цель: ${goal.title} (${getLeague(goal.leagueId).title})`
-            : "Все четыре босса побеждены. Заезды можно повторять ради денег и рекордов.")),
+            : "Фома повержен, W202 снова ваш. Заезды можно повторять ради денег и рекордов.")),
         voucherChips(career, (scene) => this.go(scene))),
       ...(pending ? [h("section", { class: "voucher" },
         h("b", {}, `Жетоны босса ${getBoss(pending)!.name} ждут вас`),
@@ -92,7 +92,7 @@ export class MainMenuScene extends DomScene {
         h("h2", {}, league.title),
         h("p", { class: "hint" }, open ? league.tagline
           : `Откроется после победы над боссом: ${BOSSES[league.tier - 2]!.name}.`)),
-      this.bossCard(career, events.find((event) => event.bossId)!),
+      this.bossCard(career, events.filter((event) => event.bossId)),
       h("ol", { class: "events" }, events.filter((event) => !event.bossId)
         .map((event) => this.eventRow(career, event, vehicle.id, goal))),
       h("div", { class: "grid two" },
@@ -113,21 +113,25 @@ export class MainMenuScene extends DomScene {
     ];
   }
 
-  private bossCard(career: CareerState, event: CareerEvent): HTMLElement {
-    const boss = getBoss(event.bossId!)!;
+  private bossCard(career: CareerState, legs: CareerEvent[]): HTMLElement {
+    const boss = getBoss(legs[0]!.bossId!)!;
     const driver = getDriver(boss.driverId);
     const beaten = isBossBeaten(career, boss.id);
-    const open = isEventOpen(career, event);
+    const open = isEventOpen(career, legs[0]!);
     return h("article", { class: `boss-card${open ? "" : " locked"}` },
       h("div", { class: "boss-copy" },
         h("p", { class: "boss-kind" }, beaten ? "Босс побеждён" : "Босс лиги"),
         h("h3", {}, boss.name),
         h("p", { class: "boss-title" }, boss.title),
-        h("p", {}, `${VEHICLE_INFO[driver.vehicleId]!.short}, ${formatNumber(event.distanceM)} м`),
-        h("p", { class: "hint" }, beaten ? "Реванш приносит призовые RC." : "Награда: два жетона из четырёх."),
-        button(open ? (beaten ? "Реванш" : "Принять вызов") : "Пройдите заезды лиги",
-          () => this.go("BossScene", { eventId: event.id }), open && !beaten ? "primary" : "ghost",
-          { disabled: !open, "data-focus": event.id })),
+        h("p", {}, `${VEHICLE_INFO[driver.vehicleId]!.short}, два заезда: 500 и 1000 м`),
+        h("p", { class: "hint" }, beaten ? "Реванш приносит призовые RC." : "Выиграйте оба. Награда: два жетона из четырёх."),
+        h("div", { class: "actions" }, legs.map((event) => {
+          const legOpen = isEventOpen(career, event);
+          const done = isEventCleared(career, event);
+          return button(`${formatNumber(event.distanceM)} м${done ? " ✓" : ""}`,
+            () => this.go("BossScene", { eventId: event.id }), legOpen && !done ? "primary" : "ghost",
+            { disabled: !legOpen, "data-focus": event.id });
+        }))),
       h("img", { src: vehicleSpriteUrl(driver.vehicleId), alt: `Машина босса ${boss.name}` }));
   }
 

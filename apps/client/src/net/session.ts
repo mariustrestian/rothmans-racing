@@ -65,16 +65,15 @@ class NetSession {
     this.room = room;
     room.onMessage("room", (view: RoomView) => {
       this.view = view;
+      // The stake is gone as soon as the race is on: leaving or losing the connection keeps it charged.
+      if (view.phase === "racing") this.takeStake(view);
       // Settled here so it happens whichever screen the player is on.
       if (view.phase === "results") settleStake(this.raceKey(view), payoutFor(view, this.id));
       this.listeners.onChange?.();
     });
     room.onMessage("start", () => {
       this.snapshots.clear();
-      const view = this.view;
-      if (view && view.stakeRc > 0 && view.players.some((p) => p.id === this.id && p.inRace)) {
-        placeStake(this.raceKey(view), view.stakeRc);
-      }
+      if (this.view) this.takeStake(this.view);
       this.listeners.onStart?.();
     });
     room.onMessage("snapshot", (message: CarSnapshot & { id: string }) => {
@@ -87,6 +86,12 @@ class NetSession {
       this.listeners.onClose?.();
     });
     room.send("hello");
+  }
+
+  private takeStake(view: RoomView): void {
+    if (view.stakeRc > 0 && view.players.some((p) => p.id === this.id && p.inRace)) {
+      placeStake(this.raceKey(view), view.stakeRc);
+    }
   }
 
   private raceKey(view: RoomView): string {

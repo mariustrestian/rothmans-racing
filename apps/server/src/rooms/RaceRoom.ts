@@ -15,6 +15,7 @@ export class RaceRoom extends Room {
   override maxClients = MAX_RACERS;
   private readonly session = new RaceSession();
   private deadline?: { clear(): void };
+  private startedAt = 0;
 
   override onCreate(): void {
     this.roomId = Array.from({ length: ROOM_CODE_LENGTH },
@@ -41,7 +42,7 @@ export class RaceRoom extends Room {
       }
     });
     this.onMessage("result", (client: Client, result: unknown) => {
-      this.session.report(client.sessionId, result);
+      this.session.report(client.sessionId, result, (Date.now() - this.startedAt) / 1_000);
       this.publish();
     });
   }
@@ -59,6 +60,7 @@ export class RaceRoom extends Room {
   private startIfReady(): void {
     if (!this.session.canStart()) return this.publish();
     this.session.start();
+    this.startedAt = Date.now();
     this.deadline?.clear();
     this.deadline = this.clock.setTimeout(() => {
       this.session.end();

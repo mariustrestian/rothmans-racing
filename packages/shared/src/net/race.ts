@@ -9,6 +9,12 @@ export const ROOM_CODE_LENGTH = 5;
 /** No look-alike characters, so a code can be read aloud. */
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+/** The client counts this long before its green light. */
+export const START_COUNTDOWN_S = 3.2;
+/** Floor well under the fastest possible build. */
+export const MIN_FINISH_S: Record<RaceRules["distanceM"], number> = { 500: 9, 1000: 15 };
+const CLOCK_SLACK_S = 0.5;
+
 export type RacePhaseName = "lobby" | "racing" | "results";
 export const MIN_STAKE_RC = 100;
 export const MAX_STAKE_RC = 5_000;
@@ -226,10 +232,15 @@ export class RaceSession {
     return this.phase === "racing" && Boolean(racer?.inRace);
   }
 
-  report(id: string, value: unknown): void {
+  /** `elapsedS` is the server's own clock since it sent the start signal. */
+  report(id: string, value: unknown, elapsedS = Number.POSITIVE_INFINITY): void {
     const racer = this.players.get(id);
     if (!racer || !this.isRacing(id) || racer.result) return;
-    racer.result = readResult(value);
+    const result = readResult(value);
+    // A time no car can do, or one longer than the race has been running, is not counted.
+    const impossible = result.finishS !== null && (result.finishS < MIN_FINISH_S[this.rules.distanceM]
+      || result.finishS + START_COUNTDOWN_S > elapsedS + CLOCK_SLACK_S);
+    racer.result = impossible ? { ...NO_RESULT } : result;
     if (this.isOver()) this.end();
   }
 

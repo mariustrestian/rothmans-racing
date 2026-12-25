@@ -1,6 +1,8 @@
 import {
   CAR_PRICES,
   FAULTS,
+  FINAL_BOSS_ID,
+  HERO_CAR_ID,
   TANK_L,
   VEHICLE_CATALOG,
   applyEventResult,
@@ -76,7 +78,7 @@ export function startCareer(vehicleId: string): void {
 export function buyCar(vehicleId: string): boolean {
   const state = loadCareer();
   const price = CAR_PRICES[vehicleId];
-  if (!state || price === undefined || state.cars[vehicleId] || state.credits < price) return false;
+  if (!state || vehicleId === HERO_CAR_ID || price === undefined || state.cars[vehicleId] || state.credits < price) return false;
   state.credits -= price;
   state.cars[vehicleId] = freshCar(vehicleId);
   forgetSetup(vehicleId);
@@ -125,24 +127,26 @@ export function togglePart(vehicleId: string, partId: string): boolean {
 }
 
 export function finishEvent(eventId: string, place: number | null): EventOutcome | null {
-  return change((state) => applyEventResult(state, eventId, place));
+  const outcome = change((state) => applyEventResult(state, eventId, place));
+  if (outcome?.newBossId === FINAL_BOSS_ID) restoreBossSetup(HERO_CAR_ID, FINAL_BOSS_ID);
+  return outcome;
+}
+
+/** A boss car arrives exactly as the boss ran it: factory gearbox apart from the final drive. */
+function restoreBossSetup(vehicleId: string, bossId: string): void {
+  forgetSetup(vehicleId);
+  const driver = getDriver(getBoss(bossId)!.driverId);
+  if (!driver.finalDrive) return;
+  try {
+    window.localStorage.setItem(getVehicleStorageKey("transmission", vehicleId), JSON.stringify({
+      gearRatios: getVehicleById(vehicleId)!.transmission.gearRatios, finalDriveRatio: driver.finalDrive,
+    }));
+  } catch { /* the car still works with the factory final drive */ }
 }
 
 export function claimBossToken(bossId: string, index: number): TokenResult | null {
   const result = change((state) => claimToken(state, bossId, index));
-  if (result?.vehicleId) {
-    // The car arrives exactly as the boss ran it: factory gearbox apart from the final drive.
-    forgetSetup(result.vehicleId);
-    const driver = getDriver(getBoss(bossId)!.driverId);
-    if (driver.finalDrive) {
-      const transmission = getVehicleById(result.vehicleId)!.transmission;
-      try {
-        window.localStorage.setItem(getVehicleStorageKey("transmission", result.vehicleId), JSON.stringify({
-          gearRatios: transmission.gearRatios, finalDriveRatio: driver.finalDrive,
-        }));
-      } catch { /* the car still works with the factory final drive */ }
-    }
-  }
+  if (result?.vehicleId) restoreBossSetup(result.vehicleId, bossId);
   return result;
 }
 

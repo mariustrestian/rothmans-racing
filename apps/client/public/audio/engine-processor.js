@@ -72,6 +72,9 @@ class EngineProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const voice = options.processorOptions;
+    // Without this a finished race's voices keep computing forever and starve the audio thread.
+    this.alive = true;
+    this.port.onmessage = (event) => { if (event.data === "stop") this.alive = false; };
     this.voice = voice;
     this.seed = 22222;
     this.rpm = voice.idleRpm;
@@ -108,6 +111,16 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.hiss = new Filter("band", 2600, 0.9);
   }
 
+  /** A bad number would stay in the filters and mute this voice for good. */
+  reset() {
+    for (const value of Object.values(this)) {
+      if (value instanceof Filter) value.z1 = value.z2 = 0;
+      if (value instanceof Pipe) { value.buffer.fill(0); value.low = 0; }
+    }
+    this.pulse = this.knock = this.dc = this.boost = this.load = 0;
+    this.rpm = this.voice.idleRpm;
+  }
+
   noise() {
     this.seed = (this.seed * 16807) % 2147483647;
     return this.seed / 1073741823.5 - 1;
@@ -129,6 +142,7 @@ class EngineProcessor extends AudioWorkletProcessor {
   }
 
   process(_inputs, outputs, parameters) {
+    if (!this.alive) return false;
     const out = outputs[0][0];
     const voice = this.voice;
     const targetRpm = Math.max(300, parameters.rpm[0]);
@@ -210,7 +224,9 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       exhaust *= (1.8 + 0.2 * load + 0.1 * revs) * (voice.sport ? 1.35 : 1);
       this.dc += (exhaust - this.dc) * 0.002;
-      out[i] = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + extra * 0.55) * 0.75;
+      const sample = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + extra * 0.55) * 0.75;
+      out[i] = Number.isFinite(sample) ? sample : 0;
+      if (!Number.isFinite(sample)) this.reset();
     }
     for (let channel = 1; channel < outputs[0].length; channel += 1) outputs[0][channel].set(out);
     return true;

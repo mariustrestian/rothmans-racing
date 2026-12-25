@@ -81,9 +81,16 @@ function unlock(): void {
     // On iPhone this keeps the game audible with the silent switch on.
     const session = (navigator as { audioSession?: { type: string } }).audioSession;
     if (session) session.type = "playback";
-    context = new AudioContext();
+    // A slightly larger buffer than the default: phones crackle on the smallest one.
+    context = new AudioContext({ latencyHint: "balanced" });
     master = context.createGain();
-    master.connect(context.createDynamicsCompressor()).connect(context.destination);
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    master.connect(limiter).connect(context.destination);
+    // Phones interrupt audio for calls and notifications without asking.
+    context.addEventListener("statechange", resume);
     // AudioWorklet needs https or localhost; without it the game stays silent.
     processor = context.audioWorklet
       ? context.audioWorklet.addModule(`${import.meta.env.BASE_URL}audio/engine-processor.js`)
@@ -94,7 +101,13 @@ function unlock(): void {
       : Promise.resolve(false);
     applyMaster();
   }
-  if (context.state !== "running" && !document.hidden) void context.resume();
+  resume();
+}
+
+function resume(): void {
+  if (context && context.state !== "running" && context.state !== "closed" && !document.hidden) {
+    void context.resume().catch(() => { /* the next tap tries again */ });
+  }
 }
 
 export function installAudioUnlock(): void {
@@ -128,21 +141,35 @@ export class EngineSound {
   private panner: StereoPannerNode | null = null;
   private boost = 0;
   private disposed = false;
+  private restarts = 0;
 
   constructor(private readonly spec: EngineVoiceSpec) {
+    this.connect();
+  }
+
+  private connect(): void {
     void processor.then((available) => {
       if (!available || this.disposed || !context || !master) return;
-      this.node = new AudioWorkletNode(context, "engine-voice", {
-        numberOfInputs: 0, outputChannelCount: [1], processorOptions: spec,
+      const node = new AudioWorkletNode(context, "engine-voice", {
+        numberOfInputs: 0, outputChannelCount: [1], processorOptions: this.spec,
       });
-      this.gain = context.createGain();
-      this.gain.gain.value = 0;
-      this.panner = context.createStereoPanner();
-      this.node.connect(this.gain).connect(this.panner).connect(master);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      const panner = context.createStereoPanner();
+      node.connect(gain).connect(panner).connect(master);
+      // A crashed processor stays silent, so replace it.
+      node.onprocessorerror = () => {
+        this.release();
+        if (this.restarts++ < 3) this.connect();
+      };
+      this.node = node;
+      this.gain = gain;
+      this.panner = panner;
     });
   }
 
   update(frame: EngineFrame, dt: number): void {
+    resume();
     if (!context || !this.node || !this.gain || !this.panner) return;
     // Boost lags behind the pedal while the turbine spools.
     const spool = this.spec.induction === "turbo"
@@ -164,9 +191,20 @@ export class EngineSound {
 
   dispose(): void {
     this.disposed = true;
-    this.node?.disconnect();
-    this.gain?.disconnect();
-    this.panner?.disconnect();
-    this.node = null;
+    this.release();
+  }
+
+  /** Fades out (no click), then ends the processor itself. */
+  private release(): void {
+    const { node, gain, panner } = this;
+    this.node = this.gain = this.panner = null;
+    if (!node || !gain || !panner || !context) return;
+    gain.gain.setTargetAtTime(0, context.currentTime, 0.02);
+    window.setTimeout(() => {
+      node.port.postMessage("stop");
+      node.disconnect();
+      gain.disconnect();
+      panner.disconnect();
+    }, 120);
   }
 }
