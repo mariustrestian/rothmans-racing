@@ -166,7 +166,7 @@ export function getCarMask(vehicleId: string, width: number, height: number): Ca
     paint: [paint],
     windows,
     keep,
-    spoiler: [width * 0.105, height * (shoulder - 0.075)],
-    hood: [width * 0.89, height * (shoulder + 0.12)],
+    spoiler: [width * 0.105 * 2, height * (shoulder - 0.075) * 2],
+    hood: [width * 0.89 * 2, height * (shoulder + 0.12) * 2],
   };
 }
