@@ -15,3 +15,49 @@ export const WHEEL_GEOMETRY: Record<string, WheelGeometry> = {
   "lada-priora-21126": { rear: { x: 136, y: 180 }, front: { x: 528, y: 180 }, tyreRadius: 44.5, rimRadius: 37.5 },
   "opel-astra-f-c16se": { rear: { x: 122, y: 184 }, front: { x: 548.5, y: 180 }, tyreRadius: 51, rimRadius: 38.5 },
 };
+
+
+/**
+ * Wheel layouts for the additional side-profile sprites. Values are normalized to
+ * each supplied PNG because the source images use different resolutions.
+ * They are visual starting measurements and can be fine-tuned independently.
+ */
+const ADDITIONAL_WHEEL_LAYOUTS: Record<string, [number, number, number, number, number]> = {
+  "mercedes-sls-amg-m159": [0.20, 0.80, 0.73, 0.25, 0.17],
+  "mercedes-amg-gt43-m256": [0.21, 0.83, 0.70, 0.23, 0.16],
+  "audi-100-c4-23e-aar": [0.24, 0.81, 0.72, 0.22, 0.15],
+  "bmw-e36-325i-m50b25": [0.23, 0.80, 0.73, 0.26, 0.19],
+  "chevrolet-camaro-2ss-lt1": [0.22, 0.81, 0.73, 0.24, 0.16],
+  "dacia-1310-14": [0.23, 0.81, 0.78, 0.19, 0.13],
+  "mercedes-amg-g63-w463-m177": [0.22, 0.82, 0.70, 0.24, 0.16],
+  "volkswagen-golf-3-gti-16v-abf": [0.21, 0.82, 0.74, 0.22, 0.15],
+  "honda-civic-ek4-vti-b16a2": [0.16, 0.79, 0.75, 0.21, 0.15],
+  "lamborghini-huracan-lp610-4": [0.22, 0.79, 0.74, 0.22, 0.16],
+  "mitsubishi-lancer-evo-viii-4g63": [0.22, 0.80, 0.73, 0.22, 0.16],
+  "bmw-m5-f90-s63b44t4": [0.22, 0.80, 0.73, 0.22, 0.16],
+  "renault-megane-3-16-k4m": [0.22, 0.80, 0.75, 0.21, 0.15],
+  "ford-shelby-gt500-2013-trinity": [0.23, 0.80, 0.73, 0.23, 0.16],
+  "nissan-skyline-r34-25gt-turbo-rb25det": [0.23, 0.81, 0.76, 0.23, 0.16],
+  "skoda-octavia-1u-18t-agu": [0.23, 0.81, 0.73, 0.22, 0.15],
+  "volkswagen-passat-b5-18t-aeb": [0.24, 0.81, 0.72, 0.22, 0.15],
+  "audi-rs6-c7-40tfsi-v8": [0.22, 0.81, 0.73, 0.22, 0.16],
+  "renault-scenic-3-16-k4m": [0.22, 0.80, 0.76, 0.21, 0.15],
+  "subaru-impreza-wrx-gd-ej205": [0.21, 0.80, 0.75, 0.24, 0.17],
+  "volkswagen-touareg-7l-32-v6": [0.20, 0.81, 0.72, 0.25, 0.17],
+  "lada-vaz-2106-16": [0.22, 0.81, 0.76, 0.21, 0.14],
+  "mercedes-s500-w140-m119": [0.22, 0.81, 0.74, 0.23, 0.16],
+};
+
+/** Returns measured legacy geometry or a normalized layout for a new sprite. */
+export function getWheelGeometry(vehicleId: string, imageWidth: number, imageHeight: number): WheelGeometry {
+  const measured = WHEEL_GEOMETRY[vehicleId];
+  if (measured) return measured;
+  const [rearX, frontX, y, tyre, rim] = ADDITIONAL_WHEEL_LAYOUTS[vehicleId]
+    ?? [0.22, 0.80, 0.73, 0.22, 0.15];
+  return {
+    rear: { x: imageWidth * rearX, y: imageHeight * y },
+    front: { x: imageWidth * frontX, y: imageHeight * y },
+    tyreRadius: imageHeight * tyre,
+    rimRadius: imageHeight * rim,
+  };
+}
