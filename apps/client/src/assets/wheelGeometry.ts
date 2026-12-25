@@ -56,9 +56,12 @@ const ADDITIONAL_WHEEL_LAYOUTS: Record<string, [number, number, number, number, 
  * visibly incorrect wheel placement.
  */
 export function getWheelGeometry(vehicleId: string, imageWidth: number, imageHeight: number): WheelGeometry | undefined {
-  if (imageWidth <= 0 || imageHeight <= 0) return undefined;
+  if (!Number.isFinite(imageWidth) || !Number.isFinite(imageHeight) || imageWidth <= 0 || imageHeight <= 0) {
+    return undefined;
+  }
+
   const measured = WHEEL_GEOMETRY[vehicleId];
-  if (measured) return measured;
+  if (measured) return isValidWheelGeometry(measured, imageWidth, imageHeight) ? measured : undefined;
 
   const layout = ADDITIONAL_WHEEL_LAYOUTS[vehicleId];
   if (!layout) return undefined;
@@ -70,5 +73,22 @@ export function getWheelGeometry(vehicleId: string, imageWidth: number, imageHei
     tyreRadius: imageHeight * tyre,
     rimRadius: imageHeight * rim,
   };
-  return geometry;
+  return isValidWheelGeometry(geometry, imageWidth, imageHeight) ? geometry : undefined;
+}
+
+/** Reject malformed or out-of-image measurements before they reach the renderer. */
+export function isValidWheelGeometry(geometry: WheelGeometry, imageWidth: number, imageHeight: number): boolean {
+  const values = [
+    geometry.rear.x, geometry.rear.y, geometry.front.x, geometry.front.y,
+    geometry.tyreRadius, geometry.rimRadius,
+  ];
+  return values.every(Number.isFinite)
+    && geometry.rear.x >= 0 && geometry.rear.x < imageWidth
+    && geometry.front.x >= 0 && geometry.front.x < imageWidth
+    && geometry.rear.y >= 0 && geometry.rear.y < imageHeight
+    && geometry.front.y >= 0 && geometry.front.y < imageHeight
+    && geometry.rear.x < geometry.front.x
+    && geometry.tyreRadius > 0
+    && geometry.rimRadius > 0
+    && geometry.rimRadius < geometry.tyreRadius;
 }
