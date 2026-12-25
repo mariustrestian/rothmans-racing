@@ -16,7 +16,8 @@
     "dev:server": "npm run build:shared && npm run dev --workspace=@rothmans/server",
     "build": "npm run build:shared && npm run build --workspace=@rothmans/client && npm run build --workspace=@rothmans/server",
     "typecheck": "npm run build:shared && npm run typecheck --workspace=@rothmans/shared && npm run typecheck --workspace=@rothmans/client && npm run typecheck --workspace=@rothmans/server",
-    "test:shared": "npm run test --workspace=@rothmans/shared"
+    "test:shared": "npm run test --workspace=@rothmans/shared",
+    "audit:vehicle-alpha": "node scripts/audit-vehicle-png-alpha.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
