@@ -51,7 +51,7 @@ assertSameSet("Mask profile coverage", vehicleIds, [...tracedMasks, ...additiona
 assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles, additionalMasks);
 
 const imageFiles = new Map(
-  [...vehicleSource.matchAll(/^  "([^"]+)": \{[\s\\S]*?file: "([^"]+\.png)"/gm)]
+  [...vehicleSource.matchAll(/^  "([^"]+)": \{[\s\S]*?file: "([^"]+\.png)"/gm)]
     .map((match) => [match[1], match[2]]),
 );
 if (imageFiles.size !== vehicleIds.length) {
@@ -70,7 +70,7 @@ const layouts = new Map([...layoutBody.matchAll(/^  "([^"]+)": \[([^\]]+)\],?$/g
   .map((match) => [match[1], match[2].split(",").map((part) => Number(part.trim()))]));
 
 const fixedBody = objectBody(wheelSource, "export const WHEEL_GEOMETRY");
-const fixed = new Map([...fixedBody.matchAll(/^  "([^"]+)": \{ rear: \{ x: ([\d.]+), y: ([\d.]+) \\}, front: \{ x: ([\d.]+), y: ([\d.]+) \\}, tyreRadius: ([\d.]+), rimRadius: ([\d.]+) \\},?$/gm)]
+const fixed = new Map([...fixedBody.matchAll(/^  "([^"]+)": \{ rear: \{ x: ([\d.]+), y: ([\d.]+) \}, front: \{ x: ([\d.]+), y: ([\d.]+) \}, tyreRadius: ([\d.]+), rimRadius: ([\d.]+) \},?$/gm)]
   .map((match) => [match[1], match.slice(2).map(Number)]));
 
 const errors = [];
@@ -106,7 +106,7 @@ for (const id of vehicleIds) {
 }
 
 if (errors.length) {
-  console.error(errors.map((error) => "FAIL " + error).join("\\n"));
+  console.error(errors.map((error) => "FAIL " + error).join("\n"));
   process.exitCode = 1;
 } else {
   console.log("PASS: " + vehicleIds.length + " vehicles have wheel geometry, mask profiles and per-vehicle glass/anchor calibration. All tyre circles fit their source PNG bounds.");
