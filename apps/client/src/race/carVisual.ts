@@ -121,10 +121,10 @@ export class CarVisual {
     if (!scene.textures.exists(key)) {
       scene.textures.addCanvas(key, dressCar(scene.textures.get(base).getSourceImage() as HTMLImageElement, vehicleId, look));
     }
+    const source = scene.textures.get(key).getSourceImage();
     this.geometry = getWheelGeometry(vehicleId, source.width, source.height);
     this.drop = dropPx(look);
     buildTextures(scene, key, this.geometry);
-    const source = scene.textures.get(key).getSourceImage();
     this.sourceWidth = source.width;
     this.pivot = {
       x: (this.geometry.rear.x + this.geometry.front.x) / 2,
