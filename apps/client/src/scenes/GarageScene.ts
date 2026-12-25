@@ -1,7 +1,7 @@
 import { HERO_CAR_ID, VEHICLE_CATALOG, getBoss, summarizeVehicle } from "@rothmans/shared";
 import { VEHICLE_INFO, describeDriveline } from "../assets/vehicleInfo";
-import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { CAR_PRICES, buyCar, loadCareer } from "../state/career";
+import { carImage } from "../race/paintCar";
+import { CAR_PRICES, buyCar, loadCareer, lookOf } from "../state/career";
 import { loadCurrentVehicle } from "../state/currentBuild";
 import { getSelectedVehicle, saveSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
@@ -40,12 +40,12 @@ export class GarageScene extends DomScene {
             this.refresh();
           },
         },
-          h("img", { src: vehicleSpriteUrl(car.id), alt: "" }),
+          carImage(car.id, lookOf(car.id)),
           h("b", {}, VEHICLE_INFO[car.id]!.short),
           h("span", { class: "hint" }, career.cars[car.id]?.boss ? `Трофей: ${getBoss(career.cars[car.id]!.boss!)!.name}` : career.cars[car.id] ? "В гараже" : car.id === HERO_CAR_ID ? "Ваш, у Фомы" : `${formatNumber(CAR_PRICES[car.id]!)} RC`)))),
       h("section", { class: "panel showcase" },
         h("div", { class: "stage" },
-          h("img", { src: vehicleSpriteUrl(vehicle.id), alt: vehicle.displayName, style: `--car:${info.lengthM}` })),
+          carImage(vehicle.id, lookOf(vehicle.id), { alt: vehicle.displayName, style: `--car:${info.lengthM}` })),
         h("div", { class: "showcase-head" },
           h("div", {},
             h("h2", {}, vehicle.displayName),

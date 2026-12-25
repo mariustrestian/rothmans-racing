@@ -5,7 +5,7 @@ import {
   MAX_RACERS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, RaceSession, readSnapshot,
 } from "@rothmans/shared";
 
-type JoinOptions = { name?: unknown; vehicleId?: unknown };
+type JoinOptions = { name?: unknown; vehicleId?: unknown; look?: unknown };
 
 /** Countdown plus the 60 s run limit, with room for a slow client. */
 const RACE_DEADLINE_MS = 75_000;
@@ -23,8 +23,9 @@ export class RaceRoom extends Room {
 
     // Sent once the client has attached its handlers.
     this.onMessage("hello", (client: Client) => client.send("room", this.session.view()));
-    this.onMessage("car", (client: Client, vehicleId: unknown) => {
-      this.session.setCar(client.sessionId, vehicleId);
+    this.onMessage("car", (client: Client, message: unknown) => {
+      const car = (typeof message === "object" && message !== null ? message : {}) as JoinOptions;
+      this.session.setCar(client.sessionId, car.vehicleId, car.look);
       this.publish();
     });
     this.onMessage("rules", (client: Client, rules: unknown) => {
@@ -48,7 +49,7 @@ export class RaceRoom extends Room {
   }
 
   override onJoin(client: Client, options: JoinOptions): void {
-    this.session.add(client.sessionId, options?.name, options?.vehicleId);
+    this.session.add(client.sessionId, options?.name, options?.vehicleId, options?.look);
     this.publish();
   }
 

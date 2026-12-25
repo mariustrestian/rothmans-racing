@@ -1,7 +1,7 @@
 import type { Room } from "@colyseus/sdk";
 import { payoutFor } from "@rothmans/shared";
 import type { CarSnapshot, RaceResult, RaceRules, RoomView } from "@rothmans/shared";
-import { placeStake, settleStake } from "../state/career";
+import { placeStake, settleStake, lookOf } from "../state/career";
 
 const configured: string | undefined = import.meta.env.VITE_GAME_SERVER_URL;
 // A localhost address from a developer's .env file must not be baked into the build friends open.
@@ -60,7 +60,7 @@ class NetSession {
     await this.leave();
     const { Client } = await import("@colyseus/sdk");
     const client = new Client(SERVER_URL);
-    const options = { name, vehicleId };
+    const options = { name, vehicleId, look: lookOf(vehicleId) };
     const room = code ? await client.joinById(code, options) : await client.create("race", options);
     this.room = room;
     room.onMessage("room", (view: RoomView) => {
@@ -106,7 +106,7 @@ class NetSession {
     await room?.leave();
   }
 
-  setCar(vehicleId: string): void { this.room?.send("car", vehicleId); }
+  setCar(vehicleId: string): void { this.room?.send("car", { vehicleId, look: lookOf(vehicleId) }); }
   setReady(ready: boolean): void { this.room?.send("ready", ready); }
   setRules(rules: RaceRules): void { this.room?.send("rules", rules); }
   sendSnapshot(snapshot: CarSnapshot): void { this.room?.send("snapshot", snapshot); }

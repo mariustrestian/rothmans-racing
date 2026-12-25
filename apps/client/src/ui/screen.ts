@@ -3,13 +3,13 @@ import { loadCareer } from "../state/career";
 import { saveSelectedVehicleId, loadSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "./dom";
 
-export type NavKey = "starter" | "home" | "boss" | "reward" | "online" | "garage" | "service" | "lab" | "parts" | "ecu" | "gearbox" | "bench" | "controls";
+export type NavKey = "starter" | "home" | "boss" | "reward" | "online" | "garage" | "service" | "lab" | "parts" | "ecu" | "gearbox" | "chassis" | "look" | "bench" | "controls";
 
 const MAIN_NAV: Array<{ label: string; scene: string; keys: NavKey[] }> = [
   { label: "Карьера", scene: "MainMenuScene", keys: ["home", "boss", "reward"] },
   { label: "С друзьями", scene: "OnlineScene", keys: ["online"] },
   { label: "Гараж", scene: "GarageScene", keys: ["garage"] },
-  { label: "Тюнинг", scene: "PartsCatalogScene", keys: ["lab", "parts", "ecu", "gearbox", "bench"] },
+  { label: "Тюнинг", scene: "PartsCatalogScene", keys: ["lab", "parts", "ecu", "gearbox", "chassis", "look", "bench"] },
   { label: "Сервис", scene: "ServiceScene", keys: ["service"] },
   { label: "Управление", scene: "ControlsScene", keys: ["controls"] },
 ];
@@ -20,6 +20,7 @@ const TUNING_NAV: Array<{ key: NavKey; label: string; scene: string }> = [
   { key: "ecu", label: "Блок управления", scene: "EngineTuningScene" },
   { key: "gearbox", label: "Коробка передач", scene: "TransmissionTuningScene" },
   { key: "chassis", label: "Шасси", scene: "ChassisTuningScene" },
+  { key: "look", label: "Внешний вид", scene: "AppearanceScene" },
   { key: "bench", label: "Стенд сцепления", scene: "VehicleDynamicsScene" },
 ];
 

@@ -6,7 +6,8 @@ import type { CareerEvent, LeagueId } from "@rothmans/shared";
 import { invitedRoomCode } from "../net/session";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { hasFuel, loadCareer, type CareerState } from "../state/career";
+import { carImage } from "../race/paintCar";
+import { hasFuel, loadCareer, type CareerState, lookOf } from "../state/career";
 import { carWarnings } from "../state/warnings";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { voucherChips } from "../ui/careerWidgets";
@@ -79,7 +80,7 @@ export class MainMenuScene extends DomScene {
       })),
       h("section", { class: "current-car panel" },
         h("div", { class: "stage" },
-          h("img", { src: vehicleSpriteUrl(vehicle.id), alt: "", style: `--car:${VEHICLE_INFO[vehicle.id]!.lengthM}` })),
+          carImage(vehicle.id, lookOf(vehicle.id), { style: `--car:${VEHICLE_INFO[vehicle.id]!.lengthM}` })),
         h("div", {},
           h("h2", {}, vehicle.displayName),
           h("p", { class: "hint" }, "На этой машине вы выйдете на старт."),

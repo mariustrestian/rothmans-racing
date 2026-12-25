@@ -1,3 +1,4 @@
+import { LOOK_SLOTS, findLookOption, parseLook, type Look, type LookSlot } from "./appearance.js";
 import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
 import { summarizeVehicle } from "../vehicle/vehicleSummary.js";
 import type { VehicleSpec } from "../vehicle/types.js";
@@ -60,6 +61,10 @@ export interface CarState {
   condition: CarCondition;
   /** Set on a car won from a boss. */
   boss?: string;
+  /** Cosmetic setup; absent while the car is stock. */
+  look?: Look;
+  /** Cosmetic options already paid for on this car, as `slot:option`. */
+  paidLooks?: string[];
 }
 
 export interface CareerState {
@@ -161,6 +166,9 @@ export function parseCareer(data: unknown): CareerState | null {
       installed: validParts(vehicle, partIds(car.installed)),
       condition: readCondition(id, car.condition),
       ...(typeof car.boss === "string" && getBoss(car.boss) ? { boss: car.boss } : {}),
+      ...(car.look === undefined ? {} : { look: parseLook(car.look) }),
+      ...(Array.isArray(car.paidLooks)
+        ? { paidLooks: [...new Set(car.paidLooks.filter((key): key is string => typeof key === "string"))] } : {}),
     };
   }
   if (Object.keys(cars).length === 0) return null;
@@ -184,6 +192,35 @@ export function parseCareer(data: unknown): CareerState | null {
     vouchers: { service: count(vouchers.service), upgrade: count(vouchers.upgrade) },
     bossRewards: rewards,
   };
+}
+
+/* Appearance */
+
+/** Fits a cosmetic option, charging for it the first time only. */
+export function applyLook(state: CareerState, vehicleId: string, slot: LookSlot, optionId: string): boolean {
+  const car = state.cars[vehicleId];
+  const chosen = findLookOption(slot, optionId);
+  if (!car || !chosen) return false;
+  const key = `${slot}:${optionId}`;
+  const paid = car.paidLooks ?? [];
+  if (chosen.price > 0 && !paid.includes(key)) {
+    if (state.credits < chosen.price) return false;
+    state.credits -= chosen.price;
+    car.paidLooks = [...paid, key];
+  }
+  car.look = { ...parseLook(car.look), [slot]: optionId };
+  return true;
+}
+
+/** Fits a whole setup at once: all of it or nothing. */
+export function applyLooks(state: CareerState, vehicleId: string, look: Look): boolean {
+  const car = state.cars[vehicleId];
+  if (!car) return false;
+  const wanted = parseLook(look);
+  const total = LOOK_SLOTS.reduce((sum, { slot }) =>
+    sum + (car.paidLooks?.includes(`${slot}:${wanted[slot]}`) ? 0 : findLookOption(slot, wanted[slot])!.price), 0);
+  if (total > state.credits) return false;
+  return LOOK_SLOTS.every(({ slot }) => applyLook(state, vehicleId, slot, wanted[slot]));
 }
 
 /* Progression */

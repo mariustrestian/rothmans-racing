@@ -1,6 +1,7 @@
 import { getVehicleById } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
-import { vehicleSpriteUrl } from "../assets/vehicleSprites";
+import { carImage } from "../race/paintCar";
+import { lookOf } from "../state/career";
 import type { CareerState } from "../state/career";
 import { saveSelectedVehicleId } from "../state/selectedVehicle";
 import { h } from "./dom";
@@ -11,7 +12,7 @@ export function carPicker(career: CareerState, selected: string, onPick: () => v
     Object.keys(career.cars).filter((id) => getVehicleById(id)).map((id) => h("button", {
       type: "button", class: "car-option", "aria-pressed": String(id === selected), "data-focus": `car-${id}`,
       onclick: () => { saveSelectedVehicleId(id); onPick(); },
-    }, h("img", { src: vehicleSpriteUrl(id), alt: "" }), VEHICLE_INFO[id]!.short)));
+    }, carImage(id, lookOf(id)), VEHICLE_INFO[id]!.short)));
 }
 
 export function voucherBanner(kind: "service" | "upgrade", count: number, text: string, action: HTMLElement): HTMLElement {

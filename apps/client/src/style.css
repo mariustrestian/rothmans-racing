@@ -297,3 +297,20 @@ h3 { font-size: 18px; }
   .nav-link { padding-inline: 8px; }
   .wallet { margin-left: auto; flex: none; }
 }
+
+/* Appearance */
+.look-showcase { position: sticky; top: 0; z-index: 2; }
+.look-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.look-option { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #3a3d43;
+  border-radius: 4px; background: #1a1c20; color: inherit; cursor: pointer; font: inherit; }
+.look-option[aria-pressed="true"] { border-color: #d5232e; background: #2a1a1d; }
+.look-option i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #ffffff55; flex: none; }
+.look-option b { font-weight: 600; }
+.look-option span { color: #9a9ea6; font-size: 0.85em; }
+@media (max-height: 560px), (max-width: 600px) { .look-showcase .showcase-head p { display: none; } }
+/* Keep the pinned preview small enough to leave room for the options. */
+@media (max-height: 560px), (max-width: 600px) {
+  .look-showcase { gap: 8px; }
+  .look-showcase .stage { min-height: 100px; padding-block: 6px 10px; }
+  .look-showcase .stage img { max-height: 120px; }
+}

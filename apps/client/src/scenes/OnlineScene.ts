@@ -3,9 +3,9 @@ import {
 } from "@rothmans/shared";
 import type { RaceRules, Racer, RoomView } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
-import { vehicleSpriteUrl } from "../assets/vehicleSprites";
+import { carImage } from "../race/paintCar";
 import { invitedRoomCode, netSession, setInviteInAddressBar } from "../net/session";
-import { hasFuel, loadCareer } from "../state/career";
+import { hasFuel, loadCareer, lookOf } from "../state/career";
 import { loadSelectedVehicleId } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -145,7 +145,7 @@ export class OnlineScene extends DomScene {
         h("div", { class: "car-choice" }, cars.map((car) => h("button", {
           type: "button", class: "car-option", "aria-pressed": String(car.id === me.vehicleId),
           "data-focus": car.id, disabled: racing || me.ready, onclick: () => netSession.setCar(car.id),
-        }, h("img", { src: vehicleSpriteUrl(car.id), alt: "" }), VEHICLE_INFO[car.id]!.short)))),
+        }, carImage(car.id, lookOf(car.id)), VEHICLE_INFO[car.id]!.short)))),
       h("div", { class: "actions ready-bar" },
         racing
           ? h("p", { role: "status" }, "Идёт заезд. Вы участвуете в следующем.")

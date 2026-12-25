@@ -18,3 +18,4 @@ export * from "./career/ai.js";
 export * from "./career/content.js";
 export * from "./career/state.js";
 export * from "./career/balance.js";
+export * from "./career/appearance.js";

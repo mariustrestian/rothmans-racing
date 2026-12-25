@@ -10,8 +10,8 @@ import {
 } from "@rothmans/shared";
 import type { EnginePartCategory, EnginePartDefinition, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
-import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { loadCareer, spendUpgradeVoucher, togglePart, type CareerState } from "../state/career";
+import { carImage } from "../race/paintCar";
+import { loadCareer, spendUpgradeVoucher, togglePart, type CareerState, lookOf } from "../state/career";
 import { carPicker, voucherBanner } from "../ui/careerWidgets";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
@@ -141,7 +141,7 @@ export class PartsCatalogScene extends DomScene {
       ] : []),
       h("section", { class: "panel build" },
         h("div", { class: "stage" },
-          h("img", { src: vehicleSpriteUrl(base.id), alt: "", style: `--car:${VEHICLE_INFO[base.id]!.lengthM}` })),
+          carImage(base.id, lookOf(base.id), { style: `--car:${VEHICLE_INFO[base.id]!.lengthM}` })),
         h("div", { class: "meters" },
           meter("Мощность", `${formatNumber(now.hp)} л.с.`, now.hp / 450, stock.hp / 450),
           meter("Момент", `${formatNumber(now.nm)} Н·м`, now.nm / 600, stock.nm / 600),

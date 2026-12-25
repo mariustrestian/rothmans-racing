@@ -1,6 +1,8 @@
 import Phaser from "phaser";
 import { VEHICLE_SPRITE_ASSETS, type VehicleSpriteId } from "../assets/vehicleSprites";
 import { WHEEL_GEOMETRY, type WheelGeometry } from "../assets/wheelGeometry";
+import { stockLook, type Look } from "@rothmans/shared";
+import { dressCar, dropPx, lookKey, neonColor } from "./paintCar";
 
 /** Body pitch per g of acceleration. Exaggerated so it reads at side-view scale. */
 const PITCH_DEG_PER_G = 4.6;
@@ -97,6 +99,8 @@ interface Wheel {
 export class CarVisual {
   private readonly geometry: WheelGeometry;
   private readonly body: Phaser.GameObjects.Image;
+  private readonly neon?: Phaser.GameObjects.Ellipse;
+  private readonly drop: number;
   private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly rear: Wheel;
   private readonly front: Wheel;
@@ -110,9 +114,15 @@ export class CarVisual {
   private frame?: { x: number; groundY: number; scale: number };
 
   constructor(scene: Phaser.Scene, vehicleId: string, depth: number,
-    private readonly drivetrain: "fwd" | "rwd" | "awd") {
-    const { key } = VEHICLE_SPRITE_ASSETS[vehicleId as VehicleSpriteId];
+    private readonly drivetrain: "fwd" | "rwd" | "awd", look: Look = stockLook()) {
+    const base = VEHICLE_SPRITE_ASSETS[vehicleId as VehicleSpriteId].key;
+    // Each setup gets textures of its own, so two equal cars can look different.
+    const key = `${base}:${lookKey(look)}`;
+    if (!scene.textures.exists(key)) {
+      scene.textures.addCanvas(key, dressCar(scene.textures.get(base).getSourceImage() as HTMLImageElement, vehicleId, look));
+    }
     this.geometry = WHEEL_GEOMETRY[vehicleId]!;
+    this.drop = dropPx(look);
     buildTextures(scene, key, this.geometry);
     const source = scene.textures.get(key).getSourceImage();
     this.sourceWidth = source.width;
@@ -121,6 +131,11 @@ export class CarVisual {
       y: (this.geometry.rear.y + this.geometry.front.y) / 2,
     };
     this.shadow = scene.add.ellipse(0, 0, 10, 10, 0x000000, 0.45).setDepth(depth);
+    const glow = neonColor(look);
+    if (glow) {
+      this.neon = scene.add.ellipse(0, 0, 10, 10, Phaser.Display.Color.HexStringToColor(glow).color, 0.55)
+        .setDepth(depth + 0.05).setBlendMode(Phaser.BlendModes.ADD);
+    }
     const makeWheel = (name: "rear" | "front"): Wheel => ({
       well: scene.add.circle(0, 0, this.geometry.tyreRadius + 1, 0x08080a).setDepth(depth + 0.1),
       sharp: scene.add.image(0, 0, `${key}:${name}`).setDepth(depth + 0.2),
@@ -172,7 +187,9 @@ export class CarVisual {
     const bounce = Math.sin(this.time * 47) * 0.7 * roughness + this.heave;
     const axleY = frame.groundY - radiusPx;
 
-    this.body.setScale(scale).setAngle(this.pitch).setPosition(frame.x, axleY + bounce).setAlpha(frame.alpha);
+    this.body.setScale(scale).setAngle(this.pitch).setPosition(frame.x, axleY + bounce + this.drop * scale).setAlpha(frame.alpha);
+    this.neon?.setPosition(frame.x, frame.groundY - 1).setSize(frame.width * 0.85, Math.max(10, radiusPx * 0.9))
+      .setAlpha(0.7 * frame.alpha);
     this.shadow.setPosition(frame.x, frame.groundY - 1).setSize(frame.width * 0.92, Math.max(6, radiusPx * 0.45))
       .setAlpha(frame.alpha);
 

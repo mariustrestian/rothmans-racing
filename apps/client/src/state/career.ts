@@ -1,4 +1,6 @@
 import {
+  applyLooks,
+  parseLook,
   CAR_PRICES,
   FAULTS,
   FINAL_BOSS_ID,
@@ -23,7 +25,7 @@ import {
   useUpgradeVoucher,
   wearAfterRun,
 } from "@rothmans/shared";
-import type { CarState, CareerState, EventOutcome, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
+import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
 import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
 
 export { CAR_PRICES, TANK_L };
@@ -248,4 +250,10 @@ export function recordWear(vehicleId: string, vehicle: VehicleSpec, run: RunRepo
   car.condition = result.condition;
   write(state);
   return result.newFault;
+}
+
+export const lookOf = (vehicleId: string): Look => parseLook(loadCareer()?.cars[vehicleId]?.look);
+
+export function buyLooks(vehicleId: string, look: Look): boolean {
+  return change((state) => applyLooks(state, vehicleId, look)) === true;
 }

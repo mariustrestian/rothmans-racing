@@ -11,6 +11,8 @@ import {
   payoutFor,
   rankRacers,
   balancedGrid,
+  type Look,
+  stockLook,
   createDriverPlan,
   driverControls,
   getBoss,
@@ -31,7 +33,7 @@ import { EngineSound, engineVoiceSpec, setAudioPaused, type EngineVoiceSpec } fr
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { netSession, setInviteInAddressBar } from "../net/session";
-import { finishEvent, hasFuel, loadCareer, loadInstalledPartIds, recordWear } from "../state/career";
+import { finishEvent, hasFuel, loadCareer, loadInstalledPartIds, recordWear, lookOf } from "../state/career";
 import { FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { buildRaceCar, loadBalanceVehicle, loadCurrentVehicle } from "../state/currentBuild";
@@ -216,9 +218,9 @@ export class RacingScene extends Phaser.Scene {
 
     this.world = this.add.graphics();
     this.flames = this.add.graphics().setDepth(5);
-    const makeRival = (spec: VehicleSpec, name: string, index: number, remoteId?: string): Rival => ({
+    const makeRival = (spec: VehicleSpec, name: string, index: number, remoteId?: string, look?: Look): Rival => ({
       car: makeSimCar(spec),
-      visual: new CarVisual(this, spec.id, 1.5 + index * 0.5, spec.drivetrain),
+      visual: new CarVisual(this, spec.id, 1.5 + index * 0.5, spec.drivetrain, look),
       name,
       remoteId,
       label: this.add.text(0, 0, name, {
@@ -228,7 +230,7 @@ export class RacingScene extends Phaser.Scene {
     });
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
-        .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id))
+        .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id, player.look))
       : this.prologue ? [(() => {
         const spec = buildDriverVehicle(PROLOGUE_RIVAL);
         const rival = makeRival(spec, PROLOGUE_RIVAL.name, 0);
@@ -251,7 +253,9 @@ export class RacingScene extends Phaser.Scene {
       rival.car.sound = new EngineSound(engineVoiceSpec(rival.car.vehicle, parts));
     });
     setAudioPaused(false);
-    this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain);
+    // Foma's car in the prologue is not the player's to dress.
+    this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain,
+      this.prologue ? undefined : lookOf(this.player.vehicle.id));
     this.effects = new TyreEffects(this);
     this.markers = Array.from({ length: this.targetDistanceM / MARKER_STEP_M + 1 }, (_, i) =>
       this.add.text(0, 0, i === 0 ? "Старт" : i * MARKER_STEP_M === this.targetDistanceM ? "Финиш" : `${i * MARKER_STEP_M} м`, {
@@ -498,7 +502,7 @@ export class RacingScene extends Phaser.Scene {
     if (this.phase === "finished") return;
     this.phase = "finished";
     const entry = (id: string, name: string, car: SimCar, fouled: boolean): Racer => ({
-      id, name, vehicleId: car.vehicle.id, ready: false, inRace: true,
+      id, name, vehicleId: car.vehicle.id, look: stockLook(), ready: false, inRace: true,
       result: {
         finishS: fouled ? null : car.finishTimeSeconds, reactionS: car.reactionS, sixtyFootS: car.sixtyFootS,
         hundredS: car.hundredS, trapKph: car.trapKph, foul: fouled,

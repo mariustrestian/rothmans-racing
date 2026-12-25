@@ -1,3 +1,4 @@
+import { parseLook, type Look } from "../career/appearance.js";
 /**
  * Rules of a friendly network race, free of any transport so they can be tested.
  * Each client simulates its own car; the server only relays positions and ranks results.
@@ -55,6 +56,7 @@ export interface Racer {
   id: string;
   name: string;
   vehicleId: string;
+  look: Look;
   ready: boolean;
   /** Took part in the current or last race. */
   inRace: boolean;
@@ -177,9 +179,9 @@ export class RaceSession {
     };
   }
 
-  add(id: string, name: unknown, vehicleId: unknown): void {
+  add(id: string, name: unknown, vehicleId: unknown, look?: unknown): void {
     this.players.set(id, {
-      id, name: sanitizePilotName(name), vehicleId: knownVehicle(vehicleId),
+      id, name: sanitizePilotName(name), vehicleId: knownVehicle(vehicleId), look: parseLook(look),
       ready: false, inRace: false, result: null,
     });
     this.hostId ||= id;
@@ -191,10 +193,11 @@ export class RaceSession {
     if (this.phase === "racing" && this.isOver()) this.end();
   }
 
-  setCar(id: string, vehicleId: unknown): void {
+  setCar(id: string, vehicleId: unknown, look?: unknown): void {
     const racer = this.players.get(id);
     if (!racer || this.phase === "racing") return;
     racer.vehicleId = knownVehicle(vehicleId);
+    racer.look = parseLook(look);
   }
 
   setReady(id: string, ready: boolean): void {

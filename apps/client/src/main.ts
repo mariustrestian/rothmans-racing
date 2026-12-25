@@ -8,6 +8,7 @@ import { ChassisTuningScene } from "./scenes/ChassisTuningScene";
 import { TransmissionTuningScene } from "./scenes/TransmissionTuningScene";
 import { VehicleDynamicsScene } from "./scenes/VehicleDynamicsScene";
 import { ControlsScene } from "./scenes/ControlsScene";
+import { AppearanceScene } from "./scenes/AppearanceScene";
 import { RacingScene } from "./scenes/RacingScene";
 import { StarterScene } from "./scenes/StarterScene";
 import { ServiceScene } from "./scenes/ServiceScene";
@@ -67,6 +68,7 @@ try {
       VehicleDynamicsScene,
       ControlsScene,
       RacingScene,
+      AppearanceScene,
       StarterScene,
       ServiceScene,
       OnlineScene,
