@@ -1,8 +1,8 @@
 /** Draws a player's cosmetic setup over a side-view PNG on a canvas. The files are never changed. */
 import { findLookOption, type Look, type LookSlot } from "@rothmans/shared";
-import { CAR_MASKS, MASK_AT, type CarMask, type Point } from "../assets/appearanceMasks";
+import { getCarMask, MASK_AT, type CarMask, type Point } from "../assets/appearanceMasks";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
-import { WHEEL_GEOMETRY, type WheelGeometry } from "../assets/wheelGeometry";
+import { getWheelGeometry, type WheelGeometry } from "../assets/wheelGeometry";
 import { h } from "../ui/dom";
 
 /** How far the body sits down, in sprite pixels. */
@@ -218,8 +218,8 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
   look: Look): HTMLCanvasElement {
   const [element, c] = canvas(source.width, source.height);
   c.drawImage(source, 0, 0);
-  const mask = CAR_MASKS[vehicleId];
-  const wheels = WHEEL_GEOMETRY[vehicleId];
+  const mask = getCarMask(vehicleId, source.width, source.height);
+  const wheels = getWheelGeometry(vehicleId, source.width, source.height);
   if (!mask || !wheels || isStock(look)) return element;
 
   const painted = paintMask(source.width, source.height, mask, wheels);
@@ -248,7 +248,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
 /** A still picture for menus: neon on the road, wheels, and the body at its ride height. */
 function stillCar(source: HTMLImageElement, vehicleId: string, look: Look): HTMLCanvasElement {
   const dressed = dressCar(source, vehicleId, look);
-  const { rear, front, tyreRadius: tyre } = WHEEL_GEOMETRY[vehicleId]!;
+  const { rear, front, tyreRadius: tyre } = getWheelGeometry(vehicleId, source.width, source.height);
   const [element, c] = canvas(source.width, source.height);
   const neon = neonColor(look);
   if (neon) {
