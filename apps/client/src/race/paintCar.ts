@@ -7,10 +7,13 @@ import { h } from "../ui/dom";
 
 /** How far the body sits down, in sprite pixels. */
 const DROP_PX: Record<string, number> = { stock: 0, low: 5, slammed: 10 };
+const REFERENCE_TYRE_RADIUS = 47;
+const wheelStyleScale = (wheels: WheelGeometry): number => wheels.tyreRadius / REFERENCE_TYRE_RADIUS;
 const TINT_ALPHA: Record<string, number> = { light: 0.3, medium: 0.55, dark: 0.85 };
 
 const colorOf = (look: Look, slot: LookSlot): string | undefined => findLookOption(slot, look[slot])?.color;
-export const dropPx = (look: Look): number => DROP_PX[look.drop] ?? 0;
+export const dropPx = (look: Look, tyreRadius = REFERENCE_TYRE_RADIUS): number =>
+  (DROP_PX[look.drop] ?? 0) * (tyreRadius / REFERENCE_TYRE_RADIUS);
 export const neonColor = (look: Look): string | undefined => colorOf(look, "neon");
 export const lookKey = (look: Look): string => Object.values(look).join(".");
 const isStock = (look: Look): boolean => Object.values(look).every((value) => value === "stock");
@@ -98,11 +101,12 @@ function drawDecal(c: CanvasRenderingContext2D, look: Look, mask: HTMLCanvasElem
   const color = colorOf(look, "decalColor") ?? "#f2f2ee";
   const { rear, front, tyreRadius: tyre } = wheels;
   const middle = (rear.y + front.y) / 2 - tyre * 0.85;
+  const scale = wheelStyleScale(wheels);
   d.fillStyle = color;
-  if (look.decal === "stripe") d.fillRect(0, middle - 5, width, 10);
+  if (look.decal === "stripe") d.fillRect(0, middle - 5 * scale, width, 10 * scale);
   if (look.decal === "double") {
-    d.fillRect(0, middle - 8, width, 5);
-    d.fillRect(0, middle + 2, width, 5);
+    d.fillRect(0, middle - 8 * scale, width, 5 * scale);
+    d.fillRect(0, middle + 2 * scale, width, 5 * scale);
   }
   if (look.decal === "number") {
     const x = rear.x + (front.x - rear.x) * 0.58;
@@ -113,14 +117,14 @@ function drawDecal(c: CanvasRenderingContext2D, look: Look, mask: HTMLCanvasElem
     d.font = `bold ${Math.round(tyre * 0.8)}px system-ui, sans-serif`;
     d.textAlign = "center";
     d.textBaseline = "middle";
-    d.fillText("27", x, middle + 2);
+    d.fillText("27", x, middle + 2 * scale);
   }
   if (look.decal === "flames") {
     const x = front.x - tyre * 0.6;
     d.beginPath();
-    d.moveTo(x, middle - 20);
+    d.moveTo(x, middle - 20 * scale);
     for (const [dx, dy] of [[-60, -12], [-30, -6], [-150, -3], [-60, 4], [-115, 14], [-45, 11], [-80, 24], [0, 20]] as const) {
-      d.lineTo(x + dx, middle + dy);
+      d.lineTo(x + dx * scale, middle + dy * scale);
     }
     d.fill();
   }
@@ -129,15 +133,16 @@ function drawDecal(c: CanvasRenderingContext2D, look: Look, mask: HTMLCanvasElem
   c.drawImage(layer, 0, 0);
 }
 
-function drawAero(c: CanvasRenderingContext2D, look: Look, mask: CarMask, color: string): void {
+function drawAero(c: CanvasRenderingContext2D, look: Look, mask: CarMask, color: string, wheels: WheelGeometry): void {
+  const scale = wheelStyleScale(wheels);
   const shape = (x: number, y: number, points: Point[], fill: string): void => {
     c.beginPath();
-    points.forEach(([dx, dy], i) => (i === 0 ? c.moveTo(x + dx, y + dy) : c.lineTo(x + dx, y + dy)));
+    points.forEach(([dx, dy], i) => (i === 0 ? c.moveTo(x + dx * scale, y + dy * scale) : c.lineTo(x + dx * scale, y + dy * scale)));
     c.closePath();
     c.fillStyle = fill;
     c.fill();
     c.strokeStyle = "rgba(0,0,0,0.55)";
-    c.lineWidth = 1;
+    c.lineWidth = Math.max(0.8, scale);
     c.stroke();
   };
   const [sx, sy] = [mask.spoiler[0] * MASK_AT, mask.spoiler[1] * MASK_AT];
@@ -166,7 +171,8 @@ function drawAero(c: CanvasRenderingContext2D, look: Look, mask: CarMask, color:
 function drawWheels(c: CanvasRenderingContext2D, look: Look, wheels: WheelGeometry): void {
   if (look.wheels === "stock") return;
   const metal = colorOf(look, "rimColor") ?? "#c3c7cc";
-  const r = wheels.rimRadius;
+  const r = 33;
+  const scale = wheels.rimRadius / r;
   const spokes = (count: number, inner: number, outer: number, twin = 0): void => {
     for (let i = 0; i < count; i += 1) {
       for (const shift of twin ? [-twin, twin] : [0]) {
@@ -190,6 +196,7 @@ function drawWheels(c: CanvasRenderingContext2D, look: Look, wheels: WheelGeomet
   for (const wheel of [wheels.rear, wheels.front]) {
     c.save();
     c.translate(wheel.x, wheel.y);
+    c.scale(scale, scale);
     disc(r + 1, "#0d0d0f");
     disc(r - 3, "#3a3d42");
     disc(r * 0.55, "#17181b");
@@ -245,7 +252,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
     c.drawImage(layer, 0, 0);
     c.globalCompositeOperation = "source-over";
   }
-  drawAero(c, look, mask, color);
+  drawAero(c, look, mask, color, wheels);
   drawWheels(c, look, wheels);
   return element;
 }
@@ -289,7 +296,7 @@ function stillCar(source: HTMLImageElement, vehicleId: string, look: Look): HTML
     b.arc(wheel.x, wheel.y, tyre + 1.5, 0, Math.PI * 2);
     b.fill();
   }
-  c.drawImage(body, 0, dropPx(look));
+  c.drawImage(body, 0, dropPx(look, tyre));
   return element;
 }
 

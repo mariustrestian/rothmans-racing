@@ -123,7 +123,7 @@ export class CarVisual {
     }
     const source = scene.textures.get(key).getSourceImage();
     this.geometry = getWheelGeometry(vehicleId, source.width, source.height);
-    this.drop = dropPx(look);
+    this.drop = dropPx(look, this.geometry.tyreRadius);
     buildTextures(scene, key, this.geometry);
     this.sourceWidth = source.width;
     this.pivot = {
