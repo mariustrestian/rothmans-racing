@@ -124,7 +124,9 @@ export class CarVisual {
       scene.textures.addCanvas(key, dressCar(scene.textures.get(base).getSourceImage() as HTMLImageElement, vehicleId, look));
     }
     const source = scene.textures.get(key).getSourceImage();
-    this.geometry = getWheelGeometry(vehicleId, source.width, source.height);
+    const geometry = getWheelGeometry(vehicleId, source.width, source.height);
+    if (!geometry) throw new Error(`Missing or invalid wheel calibration for vehicle: ${vehicleId}`);
+    this.geometry = geometry;
     this.drop = dropPx(look, this.geometry.tyreRadius);
     buildTextures(scene, key, this.geometry);
     this.sourceWidth = source.width;
