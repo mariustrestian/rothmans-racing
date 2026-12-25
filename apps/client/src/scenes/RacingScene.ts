@@ -37,6 +37,7 @@ import { loadControlBindings, type ControlBindings, type RaceAction } from "../s
 import { buildRaceCar, loadBalanceVehicle, loadCurrentVehicle } from "../state/currentBuild";
 import { CarVisual } from "../race/carVisual";
 import { TyreEffects } from "../race/tyreEffects";
+import { drawScenery, drawTrack, trackTheme } from "../race/trackThemes";
 import { formatNumber } from "../ui/dom";
 import { RaceHud } from "../ui/raceHud";
 
@@ -773,24 +774,10 @@ export class RacingScene extends Phaser.Scene {
     g.clear();
     this.flames.clear();
 
-    // Sky, barrier wall and asphalt.
-    g.fillStyle(0x14161a, 1).fillRect(0, 0, width, height);
-    g.fillStyle(0x1d2025, 1).fillRect(0, roadTop - 46, width, 46);
-    g.fillStyle(0xe0202f, 1).fillRect(0, roadTop - 8, width, 4);
-    g.fillStyle(0x24262a, 1).fillRect(0, roadTop, width, roadHeight);
-    g.fillStyle(0x0f1012, 1).fillRect(0, roadTop + roadHeight, width, height);
-
-    // Barrier posts every 10 m and lane dashes every 9 m give a sense of speed.
-    const repeat = (spacingM: number, draw: (x: number) => void): void => {
-      const step = spacingM * pxPerM;
-      for (let x = ((screenX(0) % step) + step) % step - step; x < width + step; x += step) draw(x);
-    };
-    repeat(10, (x) => g.fillStyle(0x30343b, 1).fillRect(x, roadTop - 46, 5, 38));
-    repeat(9, (x) => {
-      for (let lane = 1; lane < lanes; lane += 1) {
-        g.fillStyle(0xf2efe8, 0.4).fillRect(x, roadTop + laneHeight * lane - 2, pxPerM * 3, 4);
-      }
-    });
+    // Location scenery, barrier and asphalt.
+    const theme = trackTheme(this.online || this.prologue ? "" : this.event.id);
+    drawScenery(g, theme, width, roadTop - 46, distance * pxPerM);
+    drawTrack(g, theme, width, height, roadTop, roadHeight, lanes, pxPerM, screenX(0));
 
     g.fillStyle(0xf2efe8, 0.9).fillRect(screenX(0) - 3, roadTop, 6, roadHeight);
     const finishX = screenX(this.targetDistanceM);
