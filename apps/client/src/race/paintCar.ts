@@ -253,7 +253,10 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
 /** A still picture for menus: neon on the road, wheels, and the body at its ride height. */
 function stillCar(source: HTMLImageElement, vehicleId: string, look: Look): HTMLCanvasElement {
   const dressed = dressCar(source, vehicleId, look);
-  const { rear, front, tyreRadius: tyre } = getWheelGeometry(vehicleId, source.width, source.height);
+  const geometry = getWheelGeometry(vehicleId, source.width, source.height);
+  // An unsupported/un-calibrated ID must never receive guessed wheel positions.
+  if (!geometry) return dressed;
+  const { rear, front, tyreRadius: tyre } = geometry;
   const [element, c] = canvas(source.width, source.height);
   const neon = neonColor(look);
   if (neon) {
