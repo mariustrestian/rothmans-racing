@@ -35,6 +35,8 @@ The wheel lookup now returns `undefined` for an unknown vehicle ID or invalid im
 
 Every vehicle must have an explicit, reviewable profile for:
 
+- source-asset integrity: alpha channel presence and actual transparency coverage, opaque/soft background detection, visible shadow bounds, and a decision whether the sprite is suitable for the existing alpha-clipped renderer;
+
 - paintable body panels, with glass, lamps, trim, tyres and transparent regions excluded;
 - individual glass polygons and tint exclusions;
 - keep-colour regions for lamps, grille details, handles, mirrors, badges and trim where visible;
@@ -51,17 +53,18 @@ The profile may use shared helpers and coordinate transforms, but the final geom
 
 For every one of the 30 registered vehicles, inspect:
 
-1. Stock sprite at native aspect ratio.
-2. Every available paint colour and both finishes.
-3. Light, medium and dark tint; confirm glass boundaries and no tint spill onto body/lamps.
-4. Every wheel design and rim colour; check centres, tyre/rim proportions, clipping and arch alignment.
-5. Stock, low and slammed ride heights; check wheel/body relationship and ground clearance.
-6. Every decal option and colour; verify it stays on the intended body region and does not cross wheels/windows.
-7. Every spoiler and intake option; verify anchors, scale, silhouette and no floating/intersection.
-8. Neon placement and appearance.
-9. Combined setups, not only one option at a time.
-10. Garage preview and racing sprite rendering at the actual display scales used by the game.
-11. Save/load and online look sanitization remain unchanged.
+1. Source PNG integrity: confirm transparent/opaque pixels and identify any baked-in background or ground shadow; record whether the current mask renderer can safely use the asset.
+2. Stock sprite at native aspect ratio.
+3. Every available paint colour and both finishes.
+4. Light, medium and dark tint; confirm glass boundaries and no tint spill onto body/lamps.
+5. Every wheel design and rim colour; check centres, tyre/rim proportions, clipping and arch alignment.
+6. Stock, low and slammed ride heights; check wheel/body relationship and ground clearance.
+7. Every decal option and colour; verify it stays on the intended body region and does not cross wheels/windows.
+8. Every spoiler and intake option; verify anchors, scale, silhouette and no floating/intersection.
+9. Neon placement and appearance.
+10. Combined setups, not only one option at a time.
+11. Garage preview and racing sprite rendering at the actual display scales used by the game.
+12. Save/load and online look sanitization remain unchanged.
 
 A vehicle is complete only when the full supported combination matrix has been reviewed, including representative combinations that exercise layer overlap. Any unsupported combination must fail safely rather than draw malformed geometry.
 
@@ -104,7 +107,7 @@ All 30 registered IDs must be accounted for. The list below is the expected rost
 
 ## Work sequence
 
-1. Obtain/inspect the actual 30 PNG assets and record image dimensions, alpha bounds and visible wheel centres.
+1. Obtain/inspect the actual 30 PNG assets and record image dimensions, PNG colour type, sampled alpha coverage, alpha bounds and visible wheel centres. Do not infer transparency from a preview alone; verify pixel alpha. The Golf III preview shows a visible grey surround and is flagged for explicit alpha/background verification before any paint-mask work.
 2. Build a per-vehicle calibration sheet with image-space measurements and review screenshots.
 3. Replace starter masks with individually traced/verified paint, glass and keep-out geometry.
 4. Verify wheel geometry and wheel-arch occlusion for each sprite.
