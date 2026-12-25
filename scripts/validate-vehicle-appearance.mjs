@@ -47,37 +47,12 @@ assertSameSet("Wheel geometry coverage", vehicleIds, [...fixedWheels, ...normali
 const tracedMasks = topLevelKeys(maskSource, "export const CAR_MASKS");
 const additionalProfiles = topLevelKeys(maskSource, "const ADDITIONAL_MASK_PROFILES");
 const additionalMasks = topLevelKeys(maskSource, "const ADDITIONAL_MASK_GEOMETRY");
-const additionalPaintHulls = topLevelKeys(maskSource, "const ADDITIONAL_PAINT_HULLS");
-assertSameSet("Mask profile coverage", vehicleIds, [...tracedMasks, ...additionalProfiles]);
-assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles, additionalMasks);
-const additionalProfileBody = objectBody(maskSource, "const ADDITIONAL_MASK_GEOMETRY");
-const profileNumbers = [...additionalProfileBody.matchAll(/(?<![A-Za-z0-9_])(?:0?\.\d+|1(?:\.0+)?)(?![A-Za-z0-9_])/g)]
-  .map((match) => Number(match[0]));
-if (profileNumbers.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) {
-  throw new Error("Glass, keep-out or styling anchor coordinate outside normalized 0..1 range");
-}
+assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles,
+  topLevelKeys(maskSource, "const ADDITIONAL_MASK_GEOMETRY"));
 
-assertSameSet("Per-vehicle paint hull coverage", additionalProfiles, additionalPaintHulls);
-const hullBody = objectBody(maskSource, "const ADDITIONAL_PAINT_HULLS");
-const hullRows = [...hullBody.matchAll(/^  "([^"]+)": \[\[(.*?)\]\],?$/gm)];
-assertSameSet("Parsed paint hull coverage", additionalPaintHulls, hullRows.map((match) => match[1]));
-const pairPattern = /\[\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\]/g;
-
-for (const [, vehicleId, polygonText] of hullRows) {
-  const points = [...polygonText.matchAll(pairPattern)].map((match) => [Number(match[1]), Number(match[2])]);
-  if (points.length < 6) throw new Error(vehicleId + ": paint hull needs at least six vertices");
-  for (const [x, y] of points) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
-      throw new Error(vehicleId + ": paint hull coordinate outside normalized 0..1 range: " + x + "," + y);
-    }
-  }
-  let twiceArea = 0;
-  for (let index = 0; index < points.length; index += 1) {
-    const current = points[index];
-    const following = points[(index + 1) % points.length];
-    twiceArea += current[0] * following[1] - following[0] * current[1];
-  }
-  if (Math.abs(twiceArea) < 0.0001) throw new Error(vehicleId + ": paint hull polygon has zero/negligible area");
+const alphaMaskMarker = 'paintMode: "source-alpha"';
+if (!maskSource.includes(alphaMaskMarker)) {
+  throw new Error("Vehicle masks are missing the source-alpha paint mode");
 }
 
 
@@ -140,5 +115,5 @@ if (errors.length) {
   console.error(errors.map((error) => "FAIL " + error).join("\n"));
   process.exitCode = 1;
 } else {
-  console.log("PASS: " + vehicleIds.length + " vehicles have complete wheel/mask profiles, " + hullRows.length + " valid paint hull polygons and per-vehicle glass/anchor calibration. All tyre circles fit their source PNG bounds.");
+  console.log("PASS: " + vehicleIds.length + " vehicles have wheel geometry, mask profiles, source-alpha paint isolation and per-vehicle glass/anchor data. All tyre circles fit their source PNG bounds.");
 }

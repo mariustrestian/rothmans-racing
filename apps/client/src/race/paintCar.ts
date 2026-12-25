@@ -6,6 +6,8 @@ import { getWheelGeometry, type WheelGeometry } from "../assets/wheelGeometry";
 import { h } from "../ui/dom";
 
 /** How far the body sits down, in sprite pixels. */
+const SOURCE_ALPHA_CUTOFF = 248;
+const SOURCE_ALPHA_FULL = 255;
 const DROP_PX: Record<string, number> = { stock: 0, low: 5, slammed: 10 };
 const REFERENCE_TYRE_RADIUS = 47;
 const wheelStyleScale = (wheels: WheelGeometry): number => wheels.tyreRadius / REFERENCE_TYRE_RADIUS;
@@ -37,16 +39,30 @@ function path(context: CanvasRenderingContext2D, polygons: Point[][]): void {
 }
 
 /** Opaque where the car has paint. */
-function paintMask(source: CanvasImageSource & { width: number; height: number },
+export function buildPaintMask(source: CanvasImageSource & { width: number; height: number },
   mask: CarMask, wheels: WheelGeometry): HTMLCanvasElement {
   const { width, height } = source;
   const [element, c] = canvas(width, height);
-  // Intersect the hand-authored/profile hull with the original PNG alpha. This keeps
-  // transparent margins and anti-aliased silhouette edges out of the repaint mask.
   c.drawImage(source, 0, 0);
-  c.globalCompositeOperation = "destination-in";
-  path(c, mask.paint);
-  c.fill();
+  if (mask.paintMode === "source-alpha") {
+    // Most source PNGs include a semi-transparent floor shadow around the car.
+    // Keep only the near-opaque silhouette and feather the final few alpha levels,
+    // rather than tinting the entire shadow fringe as if it were body paint.
+    const image = c.getImageData(0, 0, width, height);
+    const data = image.data;
+    for (let index = 3; index < data.length; index += 4) {
+      const alpha = data[index]!;
+      const linear = Math.max(0, Math.min(1,
+        (alpha - SOURCE_ALPHA_CUTOFF) / (SOURCE_ALPHA_FULL - SOURCE_ALPHA_CUTOFF)));
+      const coverage = linear * linear * (3 - 2 * linear);
+      data[index] = Math.round(alpha * coverage);
+    }
+    c.putImageData(image, 0, 0);
+  } else {
+    c.globalCompositeOperation = "destination-in";
+    path(c, mask.paint);
+    c.fill();
+  }
   c.globalCompositeOperation = "destination-out";
   for (const polygon of [...mask.windows, ...mask.keep]) {
     path(c, [polygon]);
@@ -234,7 +250,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
   const wheels = getWheelGeometry(vehicleId, source.width, source.height);
   if (!mask || !wheels || isStock(look)) return element;
 
-  const painted = paintMask(source, mask, wheels);
+  const painted = buildPaintMask(source, mask, wheels);
   const color = repaint(c, painted, colorOf(look, "paint"), look.finish === "matte");
   drawDecal(c, look, painted, wheels);
   const tint = TINT_ALPHA[look.tint];

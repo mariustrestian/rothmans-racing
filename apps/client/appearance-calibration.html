@@ -82,6 +82,7 @@
   <script type="module">
     import { VEHICLE_SPRITE_ASSETS } from "/src/assets/vehicleSprites.ts";
     import { getCarMask, MASK_AT } from "/src/assets/appearanceMasks.ts";
+    import { buildPaintMask } from "/src/race/paintCar.ts";
     import { getWheelGeometry } from "/src/assets/wheelGeometry.ts";
 
     const select = document.querySelector("#vehicle");
@@ -130,6 +131,21 @@
         ctx.stroke();
       }
     }
+    function drawPaintMask(source, mask, wheels) {
+      const paintMask = buildPaintMask(source, mask, wheels);
+      const overlay = document.createElement("canvas");
+      overlay.width = paintMask.width;
+      overlay.height = paintMask.height;
+      const overlayContext = overlay.getContext("2d");
+      overlayContext.drawImage(paintMask, 0, 0);
+      overlayContext.globalCompositeOperation = "source-in";
+      overlayContext.fillStyle = "#f04444";
+      overlayContext.fillRect(0, 0, overlay.width, overlay.height);
+      ctx.save();
+      ctx.globalAlpha = 0.48;
+      ctx.drawImage(overlay, 0, 0);
+      ctx.restore();
+    }
     function drawAnchor(anchor, label) {
       const [x, y] = point(anchor);
       ctx.strokeStyle = "#db9aff";
@@ -153,7 +169,7 @@
         ctx.drawImage(currentImage, 0, 0);
         const mask = getCarMask(id, width, height);
         const wheels = getWheelGeometry(id, width, height);
-        if (mask && layers.paint.checked) drawPolygons(mask.paint, "rgba(240,68,68,.24)", "#f04444");
+        if (mask && wheels && layers.paint.checked) drawPaintMask(currentImage, mask, wheels);
         if (mask && layers.windows.checked) drawPolygons(mask.windows, "rgba(64,200,255,.36)", "#40c8ff");
         if (mask && layers.keep.checked) drawPolygons(mask.keep, "rgba(255,192,76,.36)", "#ffc04c");
         if (wheels && layers.wheels.checked) {
