@@ -51,6 +51,18 @@ const additionalPaintHulls = topLevelKeys(maskSource, "const ADDITIONAL_PAINT_HU
 assertSameSet("Mask profile coverage", vehicleIds, [...tracedMasks, ...additionalProfiles]);
 assertSameSet("Per-vehicle glass/anchor coverage", additionalProfiles, additionalMasks);
 assertSameSet("Per-vehicle paint hull coverage", additionalProfiles, additionalPaintHulls);
+const hullBody = objectBody(maskSource, "const ADDITIONAL_PAINT_HULLS");
+const normalizedCoordinates = [...hullBody.matchAll(/\\[\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\]/g)]
+  .map((match) => [Number(match[1]), Number(match[2])]);
+if (normalizedCoordinates.length < additionalPaintHulls.length * 6) {
+  throw new Error("Paint hull definitions are missing valid polygon points");
+}
+for (const [x, y] of normalizedCoordinates) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+    throw new Error("Paint hull coordinate outside normalized 0..1 range: " + x + "," + y);
+  }
+}
+
 
 const imageFiles = new Map(
   [...vehicleSource.matchAll(/^  "([^"]+)": \{[\s\S]*?file: "([^"]+\.png)"/gm)]
