@@ -301,7 +301,7 @@ function substep(
       const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
       const buildingBoost = targetBoost >= state.inductionBoostBar;
       const turbineDrive = buildingBoost
-        ? calculateTurbineSpoolFactor(engine, state.engineRpm, throttle, environment.ambientTemperatureC)
+        ? calculateTurbineSpoolFactor(engine, state.engineRpm, throttle, environment.ambientTemperatureC, undefined, cache.limits)
         : 1;
       // Less exhaust mass through a given turbine means a slower shaft response.
       // Decay remains governed by the existing manifold/rotor coast-down estimate.
