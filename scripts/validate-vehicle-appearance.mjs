@@ -40,6 +40,13 @@ function dimensions(file) {
 }
 
 const errors = [];
+const vehicleInfoEntries = [...vehicleInfoSource.matchAll(/^  "([^"]+)": \{([\s\S]*?)(?=^  "[^"]+": \{|^};)/gm)];
+for (const [, vehicleId, body] of vehicleInfoEntries) {
+  const factory = body.match(/factory:\s*"([^"]+)"/)?.[1] ?? "";
+  if (!factory.includes("л.с.") || !factory.includes("Н·м") || factory.includes("hp")) {
+    errors.push(vehicleId + ": factory power/torque label must use Russian units");
+  }
+}
 for (const { slot, options } of LOOK_SLOTS) {
   for (const option of options) {
     if (option.id === "stock" || (["paint", "rimColor", "decalColor", "neon"].includes(slot) && option.color)) continue;
