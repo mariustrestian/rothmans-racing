@@ -399,7 +399,8 @@ export const ADDITIONAL_VEHICLES = [
   // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 276.2 hp / 363 Nm, RWD 5MT.
   // 2000 ER34 coupe 5MT: 280 PS, 363 Nm, 1410 kg, 86.0 x 71.7 mm, 9.0:1.
   // Nissan 2000 Skyline brochure, mechanical data (manual vs automatic variants):
-  // https://autocatalogarchive.com/wp-content/uploads/2023/09/Nissan-GT-R-2000-NZ.pdf
+  // https://yariksteel.ru/manual/skyline/R34GTT-Brochure.pdf#page=18
+  // 1410 kg curb mass / 2665 mm wheelbase cross-check: https://carspector.com/car/nissan/020945/
   makeVehicle({
     id: "nissan-skyline-r34-25gt-turbo-rb25det", displayName: "Nissan Skyline R34 25GT Turbo", modelYear: 2000,
     factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 363 },
