@@ -196,3 +196,8 @@ Latest spec refinement from primary/variant-specific sources:
 - BMW M5 F90 2018 standard model: DIN mass corrected to 1865 kg (EC 1940 kg), replacing the earlier 1855/1930 assumption.
 - Honda Civic EK4 VTi B16A2 EUDM: rated torque corrected to 153 Nm and representative curb mass to 1090 kg; service-manual S4C ratios/final 4.266 remain correct. Research notes now link the 1996 VTi spec, 1996–2000 service manual and Honda tyre approval.
 Regression test covers Civic torque/mass and M5 DIN mass.
+
+Дополнительно уточнён W140 S500 1996:
+- M119.980 maximum engine speed: 6000 rpm (вместо 6200).
+- 722.6 S500 forward ratios: 3.59 / 2.19 / 1.41 / 1.00 / 0.83; main gear 2.82 (вместо ошибочных ratio set 3.67 / 2.10 / 1.36 / 1.00 / 0.82 и 3.90).
+- Источники и regression test внесены в код/исследовательские заметки.
