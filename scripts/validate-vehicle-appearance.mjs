@@ -18,8 +18,9 @@ const catalogSources = [
   readFileSync(resolve(root, "packages/shared/src/vehicle/vehicleCatalog.ts"), "utf8"),
   readFileSync(resolve(root, "packages/shared/src/vehicle/additionalVehicleCatalog.ts"), "utf8"),
 ];
-const catalogIds = new Set(catalogSources.flatMap((text) =>
-  [...text.matchAll(/^    id: "([^"]+)"/gm)].map((match) => match[1])));
+const catalogIdEntries = catalogSources.flatMap((text) =>
+  [...text.matchAll(/^    id: "([^"]+)"/gm)].map((match) => match[1]));
+const catalogIds = new Set(catalogIdEntries);
 
 function dimensions(file) {
   const bytes = readFileSync(resolve(root, "apps/client/public/assets/vehicles/racing", file));
@@ -34,6 +35,13 @@ const errors = [];
 const calibrationIds = new Set(Object.keys(CALIBRATION));
 const spriteFiles = new Map();
 const spriteKeys = new Map();
+
+if (sprites.size !== spriteEntries.length) errors.push("duplicate vehicle ID in sprite registry");
+if (catalogIds.size !== catalogIdEntries.length) errors.push("duplicate vehicle ID in physical catalog");
+if (vehicleInfoIds.size !== [...vehicleInfoSource.matchAll(/^  "([^"]+)": \\{/gm)].length) {
+  errors.push("duplicate vehicle ID in presentation registry");
+}
+if (spriteTextureKeys.size !== spriteEntries.length) errors.push("duplicate vehicle ID in Phaser texture registry");
 
 for (const id of catalogIds) {
   if (!sprites.has(id)) errors.push(id + ": vehicle catalog entry without sprite");
@@ -72,7 +80,9 @@ for (const [id, file] of sprites) {
     continue;
   }
 
-  const inside = ([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= width && y >= 0 && y <= height;
+  const inside = (point) => Array.isArray(point) && point.length === 2 &&
+    Number.isFinite(point[0]) && Number.isFinite(point[1]) &&
+    point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height;
   const { rear, front, tyre, rim } = car.wheels ?? {};
   if (!Array.isArray(rear) || !Array.isArray(front) || !rear.every(Number.isFinite) || !front.every(Number.isFinite)) {
     errors.push(id + ": invalid wheel axle coordinates");
