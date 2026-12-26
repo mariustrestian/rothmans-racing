@@ -78,7 +78,7 @@ test("turbine exhaust-flow capacity limits steady boost independently of compres
   };
   const restricted = {
     ...base.engine,
-    turbocharger: { ...base.engine.turbocharger, turbineFlowCapacityKgS: 0.12 },
+    turbocharger: { ...base.engine.turbocharger, turbineFlowCapacityKgS: 0.03 },
   };
   const rpm = 2_000;
   const freePoint = calculateEnginePoint(unrestricted, rpm);
