@@ -122,10 +122,18 @@ function tyre([widthMm, aspectRatio, rimDiameterIn]: [number, number, number]) {
 
 function makeVehicle(o: VehicleInput): VehicleSpec {
   const { engine: engineInput, tankL, frontTyre, rearTyre, factoryOutput, ...vehicle } = o;
+  const calibratedEngine = makeEngine(engineInput);
+  // DIN/kerb reference mass includes 90% of nominal tank capacity. Store that
+  // reference fuel load separately and remove it from the no-fuel chassis mass.
+  const referenceFuelMassKg = tankL * 0.9 * calibratedEngine.fuelSystem.fuelDensityKgL;
   return {
     ...vehicle,
-    chassis: { ...vehicle.chassis, fuelMassKg: tankL * 0.745 },
-    engine: calibrateEngineOutput(makeEngine(engineInput), factoryOutput),
+    chassis: {
+      ...vehicle.chassis,
+      curbMassKg: vehicle.chassis.curbMassKg - referenceFuelMassKg,
+      fuelMassKg: referenceFuelMassKg,
+    },
+    engine: calibrateEngineOutput(calibratedEngine, factoryOutput),
     frontTires: tyre(frontTyre),
     rearTires: tyre(rearTyre ?? frontTyre),
   };
