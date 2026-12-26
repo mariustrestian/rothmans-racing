@@ -70,6 +70,25 @@ test("removing the turbo kit also removes the intercooler that needed it", () =>
   assert.deepEqual(without, []);
 });
 
+test("turbine exhaust-flow capacity limits steady boost independently of compressor choke", () => {
+  const base = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle;
+  const unrestricted = {
+    ...base.engine,
+    turbocharger: { ...base.engine.turbocharger, turbineFlowCapacityKgS: undefined },
+  };
+  const restricted = {
+    ...base.engine,
+    turbocharger: { ...base.engine.turbocharger, turbineFlowCapacityKgS: 0.12 },
+  };
+  const rpm = 2_000;
+  const freePoint = calculateEnginePoint(unrestricted, rpm);
+  const restrictedPoint = calculateEnginePoint(restricted, rpm);
+  assert.ok(freePoint.boostBar > 0);
+  assert.ok(restrictedPoint.boostBar < freePoint.boostBar);
+  assert.ok(restrictedPoint.airMassFlowKgS < freePoint.airMassFlowKgS);
+  assert.ok(Number.isFinite(restrictedPoint.torqueNm));
+});
+
 test("factory-turbo stages raise the diesel's power", () => {
   const power = (ids) => summarizeVehicle(buildVehicleWithParts(duster, ids).vehicle).peakPower.powerHp;
   assert.ok(power(["turbo-stage-1"]) > power([]) * 1.1);
