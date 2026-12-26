@@ -105,9 +105,13 @@ function calculateUncalibratedEnginePoint(
   requestedRpm: number,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
+  boostOverrideBar?: number,
 ): EngineSimulationPoint {
   validateEngineSpec(engine);
   if (!Number.isFinite(requestedRpm)) throw new Error("RPM must be finite.");
+  if (boostOverrideBar !== undefined && (!Number.isFinite(boostOverrideBar) || boostOverrideBar < 0)) {
+    throw new RangeError("Boost override must be a finite non-negative pressure.");
+  }
   if (!Number.isFinite(ambientTemperatureC) || ambientTemperatureC <= -273.15) {
     throw new Error("Ambient temperature must be above absolute zero.");
   }
@@ -117,7 +121,11 @@ function calculateUncalibratedEnginePoint(
 
   const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
   const rpm = clamp(requestedRpm, engine.geometry.idleRpm, effectiveRevLimit);
-  const boostBar = calculateBoostBar(engine, rpm);
+  const boostBar = turbo
+    ? boostOverrideBar === undefined
+      ? calculateBoostBar(engine, rpm)
+      : clamp(boostOverrideBar, 0, Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar))
+    : 0;
   const manifoldPressurePa = ambientPressurePa + boostBar * 100_000;
   const pressureRatio = manifoldPressurePa / ambientPressurePa;
   const turbo = engine.turbocharger;
@@ -323,8 +331,11 @@ export function calculateEnginePoint(
   requestedRpm: number,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
+  boostOverrideBar?: number,
 ): EngineSimulationPoint {
-  const point = calculateUncalibratedEnginePoint(engine, requestedRpm, ambientTemperatureC, ambientPressurePa);
+  const point = calculateUncalibratedEnginePoint(
+    engine, requestedRpm, ambientTemperatureC, ambientPressurePa, boostOverrideBar,
+  );
   const calibration = engine.factoryOutputCalibration;
   if (!calibration) return point;
 

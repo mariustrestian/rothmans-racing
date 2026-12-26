@@ -38,6 +38,10 @@ export interface TurbochargerSpec {
    * Superchargers are belt driven and cost crankshaft torque.
    */
   compressor?: "turbo" | "roots" | "centrifugal";
+  /** First-order time constant for boost build under load. Defaults to 0.45 s. */
+  boostRiseTimeS?: number;
+  /** First-order time constant for manifold boost decay after lifting. Defaults to 0.20 s. */
+  boostDecayTimeS?: number;
 }
 
 export interface NitrousSpec {

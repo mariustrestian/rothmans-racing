@@ -67,6 +67,8 @@ export interface PowertrainState {
   wheelForceN: number;
   accelerationG: number;
   wheelSpinRisk: number;
+  /** Actual manifold boost after turbocharger spool/decay lag, in bar gauge. */
+  turboBoostBar: number;
   clutchEngagement: number;
   /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
   wheelSlipMps: number;
@@ -89,6 +91,7 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
     wheelForceN: 0,
     accelerationG: 0,
     wheelSpinRisk: 0,
+    turboBoostBar: 0,
     clutchEngagement: 0,
     wheelSlipMps: 0,
     nitrousRemainingS: vehicle.nitrous?.durationS ?? 0,
@@ -155,14 +158,37 @@ export function stepPowertrain(
 
 const TORQUE_STEP_RPM = 25;
 /** One run uses one engine, so its full-load curve is computed once per RPM step. */
-const torqueTables = new WeakMap<PowertrainState, { engine: EngineSpec; points: number[] }>();
+const torqueTables = new WeakMap<PowertrainState, {
+  engine: EngineSpec;
+  points: number[];
+  boostedPoints: Map<number, number[]>;
+}>();
 
-function fullLoadTorqueNm(state: PowertrainState, engine: EngineSpec, rpm: number): number {
+function fullLoadTorqueNm(
+  state: PowertrainState,
+  engine: EngineSpec,
+  rpm: number,
+  boostOverrideBar?: number,
+): number {
   let table = torqueTables.get(state);
-  if (table?.engine !== engine) torqueTables.set(state, table = { engine, points: [] });
+  if (table?.engine !== engine) {
+    torqueTables.set(state, table = { engine, points: [], boostedPoints: new Map() });
+  }
   const position = Math.max(0, rpm) / TORQUE_STEP_RPM;
   const index = Math.floor(position);
-  const at = (i: number): number => table.points[i] ??= calculateEnginePoint(engine, i * TORQUE_STEP_RPM).torqueNm;
+  const boostBucket = engine.turbocharger && boostOverrideBar !== undefined
+    ? Math.round(boostOverrideBar * 20) / 20
+    : null;
+  const points = boostBucket === null
+    ? table.points
+    : table.boostedPoints.get(boostBucket) ?? (() => {
+      const created: number[] = [];
+      table!.boostedPoints.set(boostBucket, created);
+      return created;
+    })();
+  const at = (i: number): number => points[i] ??= calculateEnginePoint(
+    engine, i * TORQUE_STEP_RPM, 25, 101_325, boostBucket ?? undefined,
+  ).torqueNm;
   const from = at(index);
   return from + (at(index + 1) - from) * (position - index);
 }
@@ -180,11 +206,38 @@ function substep(
   const shifting = state.shiftRemainingS > 0;
 
   const torqueScale = vehicle.torqueScale ?? 1;
-  const fullTorque = fullLoadTorqueNm(state, engine, state.engineRpm) * torqueScale;
   const frictionTorque = calculateEngineFrictionTorqueNm(engine, state.engineRpm);
-  const combustionRange = fullTorque + frictionTorque;
-  const idleThrottle = clamp(frictionTorque / combustionRange + (idleRpm - state.engineRpm) / 300, 0, 1);
+  const initialFullTorque = fullLoadTorqueNm(
+    state, engine, state.engineRpm, engine.turbocharger ? state.turboBoostBar : undefined,
+  ) * torqueScale;
+  const idleCombustionRange = initialFullTorque + frictionTorque;
+  const idleThrottle = idleCombustionRange > 0
+    ? clamp(frictionTorque / idleCombustionRange + (idleRpm - state.engineRpm) / 300, 0, 1)
+    : 1;
   const throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
+
+  if (engine.turbocharger) {
+    const steadyStateBoost = calculateEnginePoint(engine, state.engineRpm).boostBar;
+    const targetBoost = steadyStateBoost * throttle;
+    const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
+    const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
+    const responseTime = targetBoost >= state.turboBoostBar ? riseTime : decayTime;
+    const response = 1 - Math.exp(-dt / responseTime);
+    const boostCeiling = Math.min(engine.turbocharger.maxBoostBar, engine.ecu.boostTargetBar);
+    state.turboBoostBar = clamp(
+      state.turboBoostBar + (targetBoost - state.turboBoostBar) * response,
+      0,
+      boostCeiling,
+    );
+  } else {
+    state.turboBoostBar = 0;
+  }
+
+  const fullTorque = fullLoadTorqueNm(
+    state, engine, state.engineRpm, engine.turbocharger ? state.turboBoostBar : undefined,
+  ) * torqueScale;
+  const combustionRange = fullTorque + frictionTorque;
+
   // The bottle only opens at full throttle above 2000 RPM, and never on the limiter.
   const spraying = Boolean(controls.nitrous) && Boolean(vehicle.nitrous) && state.nitrousRemainingS > 0
     && !shifting && controls.throttle > 0.9 && state.engineRpm > 2_000 && state.engineRpm < revLimit;

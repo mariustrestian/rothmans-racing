@@ -4,6 +4,7 @@ import {
   VEHICLE_CATALOG,
   createEngineDynoCurve,
   createPowertrainState,
+  calculateEnginePoint,
   getRevLimitRpm,
   calculateVehicleSpeedAtRpmKph,
   getVehicleById,
@@ -75,6 +76,31 @@ test("the rev limiter caps speed when the driver never shifts", () => {
     assert.equal(held.state.gearIndex, 0, `${vehicle.id} must remain in first gear without shift input`);
     assert.ok(shifted.state.gearIndex > held.state.gearIndex, `${vehicle.id} automatic test driver should shift up`);
   }
+});
+
+
+test("turbo boost builds with spool lag and decays after throttle lift", () => {
+  const vehicle = getVehicleById("dacia-duster-i-k9k");
+  const state = createPowertrainState(vehicle);
+
+  for (let i = 0; i < 90; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
+  }
+  const earlyBoost = state.turboBoostBar;
+  const steadyStateTarget = calculateEnginePoint(vehicle.engine, state.engineRpm).boostBar;
+  assert.ok(earlyBoost > 0, "turbo should begin to build boost above its spool threshold");
+  assert.ok(earlyBoost < steadyStateTarget, "actual boost should lag the steady-state RPM target");
+
+  for (let i = 0; i < 90; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
+  }
+  const developedBoost = state.turboBoostBar;
+  assert.ok(developedBoost > earlyBoost, "boost should continue building while the throttle stays open");
+
+  for (let i = 0; i < 30; i += 1) {
+    stepPowertrain(vehicle, state, { throttle: 0, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
+  }
+  assert.ok(state.turboBoostBar < developedBoost, "manifold boost should decay after lifting the throttle");
 });
 
 test("an upshift lowers engine speed once the clutch re-engages", () => {

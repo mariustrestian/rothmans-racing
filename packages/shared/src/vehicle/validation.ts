@@ -92,6 +92,12 @@ export function validateEngineSpec(engine: EngineSpec): void {
     requireRange(engine.turbocharger.maxBoostBar, 0, 4, "Maximum boost");
     requireRange(engine.turbocharger.compressorEfficiency, 0.4, 0.9, "Compressor efficiency");
     requireRange(engine.turbocharger.intercoolerEffectiveness, 0, 1, "Intercooler effectiveness");
+    if (engine.turbocharger.boostRiseTimeS !== undefined) {
+      requireRange(engine.turbocharger.boostRiseTimeS, 0.05, 3, "Turbo boost rise time");
+    }
+    if (engine.turbocharger.boostDecayTimeS !== undefined) {
+      requireRange(engine.turbocharger.boostDecayTimeS, 0.03, 2, "Turbo boost decay time");
+    }
     if (engine.turbocharger.fullBoostRpm <= engine.turbocharger.boostStartRpm) {
       throw new Error("Full-boost RPM must be greater than boost-start RPM.");
     }
