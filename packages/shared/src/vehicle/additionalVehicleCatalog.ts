@@ -385,13 +385,13 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [265, 40, 19], rearTyre: [285, 35, 20],
   }),
 
-  // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 276.2 hp / 343 Nm, RWD 5MT.
+  // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 276.2 hp / 363 Nm, RWD 5MT.
   // Gear ratios/final drive are factory ER34 manual values. Coupe curb mass differs from sedan.
   makeVehicle({
     id: "nissan-skyline-r34-25gt-turbo-rb25det", displayName: "Nissan Skyline R34 25GT Turbo", modelYear: 2000,
-    factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 343 },
+    factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 363 },
     drivetrain: "rwd", transmissionType: "manual", tankL: 65,
-    chassis: { curbMassKg: 1430, driverMassKg: 75, wheelbaseMm: 2665, centerOfGravityHeightMm: 520,
+    chassis: { curbMassKg: 1410, driverMassKg: 75, wheelbaseMm: 2665, centerOfGravityHeightMm: 520,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.33, frontalAreaM2: 1.98,
       rollingResistanceCoefficient: 0.012 },
     engine: { id: "nissan-rb25det-neo-25-i6", name: "2.5 RB25DET NEO turbocharged inline-six", architecture: "inline", cylinders: 6,
@@ -541,7 +541,7 @@ export const ADDITIONAL_VEHICLES = [
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.31, frontalAreaM2: 2.35,
       rollingResistanceCoefficient: 0.013 },
     engine: { id: "mercedes-m119-50-v8", name: "5.0 M119.980 naturally aspirated V8", architecture: "v", cylinders: 8,
-      cc: 4973, bore: 96.5, stroke: 85, compression: 11.0, idle: 600, redline: 6200, peakRpm: 3900,
+      cc: 4973, bore: 96.5, stroke: 85, compression: 10.0, idle: 600, redline: 6200, peakRpm: 3900,
       bmep: 12.8, maxBmep: 16, ve: 0.93, flow: 185, valves: 4, duration: 238, lift: 9.8,
       injector: 300, inertia: 0.31 },
     transmission: { gearRatios: [3.59, 2.19, 1.41, 1.00, 0.83], finalDriveRatio: 2.82,
