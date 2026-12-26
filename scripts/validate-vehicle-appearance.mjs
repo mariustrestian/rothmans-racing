@@ -11,6 +11,9 @@ const appearanceSource = readFileSync(resolve(root, "packages/shared/src/career/
 const { code: appearanceCode } = transformSync(appearanceSource, { loader: "ts", format: "esm" });
 const { LOOK_SLOTS } = await import("data:text/javascript," + encodeURIComponent(appearanceCode));
 const paintCarSource = readFileSync(resolve(root, "apps/client/src/race/paintCar.ts"), "utf8");
+const raceVisualSource = readFileSync(resolve(root, "apps/client/src/race/carVisual.ts"), "utf8");
+const garageSceneSource = readFileSync(resolve(root, "apps/client/src/scenes/GarageScene.ts"), "utf8");
+const appearanceSceneSource = readFileSync(resolve(root, "apps/client/src/scenes/AppearanceScene.ts"), "utf8");
 if (!paintCarSource.includes("function drawMaskShapes") ||
     !paintCarSource.includes("context.stroke()") || !paintCarSource.includes("context.arc(")) {
   throw new Error("appearance renderer must support polygon, line and point mask shapes");
@@ -40,6 +43,19 @@ function dimensions(file) {
 }
 
 const errors = [];
+// The same cosmetic renderer must be used by both menu previews and live race cars.
+// Fail early if a future refactor bypasses styling or removes runtime calibration guards.
+if (!garageSceneSource.includes("carImage(")) errors.push("garage must render vehicles through carImage");
+if (!appearanceSceneSource.includes("carImage(")) errors.push("appearance preview must render vehicles through carImage");
+for (const [label, token] of [
+  ["race renderer", "dressCar("],
+  ["race renderer", "getWheelGeometry("],
+  ["race renderer", "getCarMask(vehicleId)"],
+  ["race renderer", "Racing sprite texture was not preloaded"],
+  ["race renderer", "Missing appearance mask calibration"],
+]) {
+  if (!raceVisualSource.includes(token)) errors.push(label + " is missing required appearance integration: " + token);
+}
 const vehicleInfoEntries = [...vehicleInfoSource.matchAll(/^  "([^"]+)": \{([\s\S]*?)(?=^  "[^"]+": \{|^};)/gm)];
 for (const [, vehicleId, body] of vehicleInfoEntries) {
   const factory = body.match(/factory:\s*"([^"]+)"/)?.[1] ?? "";
