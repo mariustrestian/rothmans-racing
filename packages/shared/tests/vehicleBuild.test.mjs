@@ -6,6 +6,7 @@ import {
   createVehicleBuildFromLegacy,
   migrateVehicleBuild,
   resolveVehicleBuild,
+  createEngineDynoCurve,
   validateVehicleBuild,
   installEnginePart,
 } from '../dist/index.js';
@@ -188,10 +189,19 @@ test('fuel pressure regulators have one independent slot and scale injector flow
   assert.equal(resolved.pumpFlowLph, 450);
   const replacement = installEnginePart(vehicle, ids, 'fuel-pressure-regulator-400');
   assert.deepEqual(replacement.sort(), ['fuel-pump-450', 'fuel-pressure-regulator-400', 'injectors-1000cc']);
-  const highPressure = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+  const highPressureEngine = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
     installedPartIds: replacement,
-  })).vehicle.engine.fuelSystem;
-  assert.equal(highPressure.injectorDifferentialPressureKpa, 400);
+  })).vehicle.engine;
+  assert.equal(highPressureEngine.fuelSystem.injectorDifferentialPressureKpa, 400);
+  const lowPressureEngine = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ids,
+  })).vehicle.engine;
+  const lowPressurePeakFuelFlow = Math.max(...createEngineDynoCurve(lowPressureEngine, 250)
+    .map((point) => point.fuelMassFlowKgS));
+  const highPressurePeakFuelFlow = Math.max(...createEngineDynoCurve(highPressureEngine, 250)
+    .map((point) => point.fuelMassFlowKgS));
+  assert.ok(highPressurePeakFuelFlow > lowPressurePeakFuelFlow,
+    'higher injector differential pressure must increase available injector flow when the pump is not limiting');
 });
 
 test('intake duct, manifold and airbox occupy independent physical slots', () => {
