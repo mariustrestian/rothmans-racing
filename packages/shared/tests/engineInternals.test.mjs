@@ -599,9 +599,9 @@ test("all catalogue engines expose a structurally valid valve, spring, follower 
 test("valvetrain validation rejects missing and duplicate valve hardware links", () => {
   const engine = structuredClone(VEHICLE_CATALOG[0].engine);
   engine.valvetrain.valveSprings.pop();
-  assert.throws(() => validateEngineSpec(engine), /one instance per physical valve/);
+  assert.throws(() => validateVehicleSpec({ ...structuredClone(VEHICLE_CATALOG[0]), engine }), /one instance per physical valve/);
 
   const duplicate = structuredClone(VEHICLE_CATALOG[0].engine);
   duplicate.valvetrain.followers[1].valveInstanceId = duplicate.valvetrain.followers[0].valveInstanceId;
-  assert.throws(() => validateEngineSpec(duplicate), /one unique existing valve/);
+  assert.throws(() => validateVehicleSpec({ ...structuredClone(VEHICLE_CATALOG[0]), engine: duplicate }), /one unique existing valve/);
 });
