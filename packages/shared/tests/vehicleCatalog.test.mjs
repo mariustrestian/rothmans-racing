@@ -190,3 +190,11 @@ test('factory gearbox ratios match the selected Golf III, Evo VIII and Shelby va
   assert.deepEqual(shelby.transmission.gearRatios, [2.66, 1.82, 1.3, 1.0, 0.77, 0.5]);
   assert.equal(shelby.transmission.finalDriveRatio, 3.31);
 });
+
+test('Civic EK4 B16A2 uses its factory S4C ratios, final drive and wheelbase', () => {
+  const civic = VEHICLE_CATALOG.find((vehicle) => vehicle.id === 'honda-civic-ek4-vti-b16a2');
+  assert.deepEqual(civic.transmission.gearRatios, [3.23, 2.105, 1.458, 1.107, 0.875]);
+  assert.equal(civic.transmission.finalDriveRatio, 4.266);
+  assert.equal(civic.chassis.wheelbaseMm, 2620);
+  assert.deepEqual(civic.frontTyre, [195, 55, 15]);
+});
