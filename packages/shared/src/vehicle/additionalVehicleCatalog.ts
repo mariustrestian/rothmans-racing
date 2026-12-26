@@ -210,6 +210,7 @@ export const ADDITIONAL_VEHICLES = [
 
   // 5. Chevrolet Camaro 2SS coupe, 2016 LT1, 455 SAE hp / 455 lb-ft (617 Nm).
   // Manual MN6 ratios and 3.73 axle are used; the 2SS sprite does not identify transmission type.
+  // Curb mass 1705 kg is a test-weight estimate (~3750 lb), not a published GM manual-transmission figure.
   makeVehicle({
     id: "chevrolet-camaro-2ss-lt1", displayName: "Chevrolet Camaro 2SS", modelYear: 2016,
     factoryOutput: { peakPowerHp: 455, peakTorqueNm: 617 },
@@ -356,8 +357,11 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 13. Renault Mégane III hatch 1.6 16V K4M 858: 108.5 hp / 151 Nm.
-  // 2010 1.6 VVT 110 uses the six-speed TL4 030. Chassis estimates remain model estimates;
-  // gear ratios/final drive use the TL4 030 tooth-count specification.
+  // 2010 1.6 VVT 110 uses the six-speed TL4 030.
+  // Sources: Renault 2011 brochure (TL4 030, six gears) and TL4 workshop ratio table.
+  // https://xr793.com/wp-content/uploads/2022/12/2011-Renault-Megane-Hatch-ST-UK.pdf
+  // https://www.scribd.com/document/787925344/TL4-Gearbox-Technical-Manual
+  // Chassis estimates remain model estimates; gear ratios/final drive use the TL4 030 tooth counts.
   makeVehicle({
     id: "renault-megane-3-16-k4m", displayName: "Renault Mégane III 1.6 16V", modelYear: 2010,
     factoryOutput: { peakPowerHp: 108.5, peakTorqueNm: 151 },
