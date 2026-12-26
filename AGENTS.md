@@ -224,3 +224,9 @@ The user approved the second mass model for all 30 vehicles:
 - For the 23 additional vehicles, the factory DIN/kerb reference mass includes a 90% tank load. The catalogue now computes that load from `tankL * 0.9 * engine.fuelSystem.fuelDensityKgL`, subtracts it from `curbMassKg`, and stores it in `fuelMassKg`.
 - The seven original vehicles retain their existing modelled reference fuel loads; those masses are subtracted from their former chassis mass fields so the combined vehicle + fuel reference mass remains unchanged.
 - This is a static reference fuel load at present. Runtime fuel depletion and a variable tank quantity are not yet implemented; do not describe `fuelMassKg` as dynamically updated until that system exists.
+
+Mass-model implementation follow-up:
+- `ChassisSpec` documents both `curbMassKg` (no fuel) and `fuelMassKg` (separate reference load).
+- Regression assertions for the Skyline, Dacia 1310, Audi 100 and Civic EK4 now compare chassis + reference fuel against the published DIN/kerb reference mass instead of incorrectly expecting that reference value in the chassis field alone.
+- The 30-vehicle invariant test checks positive, separate chassis/fuel/driver masses.
+- Fuel quantity is currently a static reference load; dynamic consumption/depletion is still outside this change.
