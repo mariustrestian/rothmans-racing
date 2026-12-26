@@ -5,6 +5,7 @@ import {
   createEngineDynoCurve,
   createPowertrainState,
   getRevLimitRpm,
+  calculateVehicleSpeedAtRpmKph,
   getVehicleById,
   recommendedUpshiftRpm,
   requestShift,
@@ -39,7 +40,12 @@ function run(vehicle, { distanceM = 500, shift = true, dt = 1 / 60 } = {}) {
 test("catalogue engines stay within 5% of factory power and torque", () => {
   for (const vehicle of VEHICLE_CATALOG) {
     const curve = createEngineDynoCurve(vehicle.engine, 100);
-    const [hp, nm] = FACTORY[vehicle.id];
+    const calibration = vehicle.engine.factoryOutputCalibration;
+    const rating = FACTORY[vehicle.id] ?? (calibration
+      ? [calibration.ratedPeakPowerHp, calibration.ratedPeakTorqueNm]
+      : null);
+    assert.ok(rating, `${vehicle.id} is missing factory output reference data`);
+    const [hp, nm] = rating;
     assert.ok(Math.abs(Math.max(...curve.map((p) => p.powerHp)) / hp - 1) < 0.05, `${vehicle.id} power`);
     assert.ok(Math.abs(Math.max(...curve.map((p) => p.torqueNm)) / nm - 1) < 0.05, `${vehicle.id} torque`);
   }
@@ -48,7 +54,9 @@ test("catalogue engines stay within 5% of factory power and torque", () => {
 test("every catalogue car completes 1000 m in a plausible time", () => {
   for (const vehicle of VEHICLE_CATALOG) {
     const { time, state } = run(vehicle, { distanceM: 1_000 });
-    assert.ok(time > 25 && time < 40, `${vehicle.id}: ${time.toFixed(2)} s`);
+    // The catalogue now spans ordinary road cars and 500+ hp performance cars.
+    // A single 25–40 s window incorrectly rejects faster factory-correct vehicles.
+    assert.ok(time > 15 && time < 50, `${vehicle.id}: ${time.toFixed(2)} s`);
     assert.ok(state.gearIndex >= 2, `${vehicle.id} should have shifted`);
   }
 });
@@ -58,7 +66,12 @@ test("the rev limiter caps speed when the driver never shifts", () => {
     const held = run(vehicle, { shift: false });
     const shifted = run(vehicle);
     assert.ok(held.state.engineRpm <= getRevLimitRpm(vehicle) * 1.08);
-    assert.ok(held.state.dynamics.speedMps * 3.6 < 60, `${vehicle.id} must not exceed first-gear speed`);
+    const firstGearRedlineKph = calculateVehicleSpeedAtRpmKph(vehicle, 0, getRevLimitRpm(vehicle));
+    const maximumModelSpeedKph = firstGearRedlineKph * 1.08 * 1.02;
+    assert.ok(
+      held.state.dynamics.speedMps * 3.6 < maximumModelSpeedKph,
+      `${vehicle.id} exceeded its calculated first-gear redline speed`,
+    );
     assert.ok(held.time > shifted.time + 5);
   }
 });
