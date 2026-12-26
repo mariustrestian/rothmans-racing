@@ -72,7 +72,8 @@ test("the rev limiter caps speed when the driver never shifts", () => {
       held.state.dynamics.speedMps * 3.6 < maximumModelSpeedKph,
       `${vehicle.id} exceeded its calculated first-gear redline speed`,
     );
-    assert.ok(held.time > shifted.time + 5);
+    assert.equal(held.state.gearIndex, 0, `${vehicle.id} must remain in first gear without shift input`);
+    assert.ok(shifted.state.gearIndex > held.state.gearIndex, `${vehicle.id} automatic test driver should shift up`);
   }
 });
 
