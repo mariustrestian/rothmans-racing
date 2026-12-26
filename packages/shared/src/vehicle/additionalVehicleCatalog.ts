@@ -552,6 +552,7 @@ export const ADDITIONAL_VEHICLES = [
   // Model year 1996 selected for the facelift/5G-Tronic version. M119 geometry, compression
   // and output are checked against the W140 S500 technical manual (engine 119, 4973 cc, 10:1).
   // https://w140.ne.jp/Manual/w140_1995_S500_S600C.pdf
+  // 722.6 S500 ratios and 2.82 main gear: https://www.mercedesman.ru/en/S-Class/W140/transmission/automatic-722-5/specifikacii-avtomaticheckoy-transmissii
   makeVehicle({
     id: "mercedes-s500-w140-m119", displayName: "Mercedes-Benz S 500 W140", modelYear: 1996,
     factoryOutput: { peakPowerHp: 315.6, peakTorqueNm: 470 },
