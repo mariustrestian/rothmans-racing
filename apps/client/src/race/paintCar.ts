@@ -45,25 +45,23 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
   const [element, c] = canvas(width, height);
   const cutoff = Math.max(0, Math.min(SOURCE_ALPHA_FULL - 1, Math.round(alphaCutoff)));
   c.drawImage(source, 0, 0);
-  if (mask.paintMode === "source-alpha") {
-    // Most source PNGs include a semi-transparent floor shadow around the car.
-    // Keep only the near-opaque silhouette and feather the final few alpha levels,
-    // rather than tinting the entire shadow fringe as if it were body paint.
-    const image = c.getImageData(0, 0, width, height);
-    const data = image.data;
-    for (let index = 3; index < data.length; index += 4) {
-      const alpha = data[index]!;
-      const linear = Math.max(0, Math.min(1,
-        (alpha - cutoff) / (SOURCE_ALPHA_FULL - cutoff)));
-      const coverage = linear * linear * (3 - 2 * linear);
-      data[index] = Math.round(alpha * coverage);
+  // Most source PNGs include a semi-transparent floor shadow around the car. Keep only
+  // the near-opaque silhouette, and leave black trim and arches their own colour.
+  const image = c.getImageData(0, 0, width, height);
+  const data = image.data;
+  const ramp = (value: number, from: number, to: number): number => {
+    const linear = Math.max(0, Math.min(1, (value - from) / Math.max(1, to - from)));
+    return linear * linear * (3 - 2 * linear);
+  };
+  for (let index = 3; index < data.length; index += 4) {
+    const alpha = data[index]!;
+    let coverage = ramp(alpha, cutoff, SOURCE_ALPHA_FULL);
+    if (mask.dark) {
+      coverage *= ramp(Math.max(data[index - 3]!, data[index - 2]!, data[index - 1]!), ...mask.dark);
     }
-    c.putImageData(image, 0, 0);
-  } else {
-    c.globalCompositeOperation = "destination-in";
-    path(c, mask.paint);
-    c.fill();
+    data[index] = Math.round(alpha * coverage);
   }
+  c.putImageData(image, 0, 0);
   c.globalCompositeOperation = "destination-out";
   for (const polygon of [...mask.windows, ...mask.keep]) {
     path(c, [polygon]);
@@ -71,7 +69,7 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
   }
   for (const wheel of [wheels.rear, wheels.front]) {
     c.beginPath();
-    c.arc(wheel.x, wheel.y, wheels.tyreRadius + 2, 0, Math.PI * 2);
+    c.arc(wheel.x, wheel.y, Math.max(wheels.tyreRadius + 2, wheels.tyreRadius * (mask.arch ?? 1)), 0, Math.PI * 2);
     c.fill();
   }
   return element;
@@ -152,9 +150,18 @@ function drawDecal(c: CanvasRenderingContext2D, look: Look, mask: HTMLCanvasElem
 
 function drawAero(c: CanvasRenderingContext2D, look: Look, mask: CarMask, color: string, wheels: WheelGeometry): void {
   const scale = wheelStyleScale(wheels);
+  let tilt = 0;
+  let rise = 1;
   const shape = (x: number, y: number, points: Point[], fill: string): void => {
+    const cos = Math.cos(tilt);
+    const sin = Math.sin(tilt);
     c.beginPath();
-    points.forEach(([dx, dy], i) => (i === 0 ? c.moveTo(x + dx * scale, y + dy * scale) : c.lineTo(x + dx * scale, y + dy * scale)));
+    points.forEach(([dx, dy], i) => {
+      const px = x + (dx * cos - dy * sin) * scale;
+      const py = y + (dx * sin + dy * cos * (dy < 0 ? rise : 1)) * scale;
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    });
     c.closePath();
     c.fillStyle = fill;
     c.fill();
@@ -163,6 +170,9 @@ function drawAero(c: CanvasRenderingContext2D, look: Look, mask: CarMask, color:
     c.stroke();
   };
   const [sx, sy] = [mask.spoiler[0] * MASK_AT, mask.spoiler[1] * MASK_AT];
+  tilt = mask.tilt[0];
+  // Tall roofs reach the top of the PNG: flatten the spoiler rather than cut it off.
+  rise = Math.min(1, Math.max(0.2, (sy - 2) / (38 * scale)));
   if (look.spoiler === "lip") shape(sx, sy, [[-7, -5], [2, -6], [26, -1], [24, 2], [-3, 2]], color);
   if (look.spoiler === "sport") {
     shape(sx, sy, [[4, 1], [8, -11], [14, -11], [15, 1]], "#141416");
@@ -174,6 +184,8 @@ function drawAero(c: CanvasRenderingContext2D, look: Look, mask: CarMask, color:
     shape(sx, sy, [[-13, -37], [-6, -37], [-4, -20], [-11, -21]], "#141416");
   }
   const [hx, hy] = [mask.hood[0] * MASK_AT, mask.hood[1] * MASK_AT];
+  tilt = mask.tilt[1];
+  rise = 1;
   if (look.intake === "scoop") {
     shape(hx, hy, [[-30, 1], [8, -9], [22, -8], [24, 3]], color);
     shape(hx, hy, [[19, -7], [23, -6], [23, 1], [19, 1]], "#08080a");
@@ -247,7 +259,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
   look: Look): HTMLCanvasElement {
   const [element, c] = canvas(source.width, source.height);
   c.drawImage(source, 0, 0);
-  const mask = getCarMask(vehicleId, source.width, source.height);
+  const mask = getCarMask(vehicleId);
   const wheels = getWheelGeometry(vehicleId, source.width, source.height);
   if (!mask || !wheels || isStock(look)) return element;
 
