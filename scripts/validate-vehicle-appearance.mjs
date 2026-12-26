@@ -38,7 +38,7 @@ const spriteKeys = new Map();
 
 if (sprites.size !== spriteEntries.length) errors.push("duplicate vehicle ID in sprite registry");
 if (catalogIds.size !== catalogIdEntries.length) errors.push("duplicate vehicle ID in physical catalog");
-if (vehicleInfoIds.size !== [...vehicleInfoSource.matchAll(/^  "([^"]+)": \\{/gm)].length) {
+if (vehicleInfoIds.size !== [...vehicleInfoSource.matchAll(/^  "([^"]+)": \{/gm)].length) {
   errors.push("duplicate vehicle ID in presentation registry");
 }
 if (spriteTextureKeys.size !== spriteEntries.length) errors.push("duplicate vehicle ID in Phaser texture registry");
