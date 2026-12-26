@@ -227,7 +227,8 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 6. Dacia 1310 1.4 (1996): 1397 cc OHV, 62.1 hp, 100 Nm, 940 kg.
-  // This is the carbureted 1.4 version; gearbox ratios/final drive are estimates. Injector flow below is only a game-model fuel-capacity proxy.
+  // The 1996 European sedan is a 5-speed manual. Type-365 ratios and 9:34 final drive are estimates;
+  // injector flow below is only a game-model fuel-capacity proxy.
   makeVehicle({
     id: "dacia-1310-14", displayName: "Dacia 1310 1.4", modelYear: 1996,
     factoryOutput: { peakPowerHp: 62.1, peakTorqueNm: 100 },
@@ -239,7 +240,7 @@ export const ADDITIONAL_VEHICLES = [
       cc: 1397, bore: 76, stroke: 77, compression: 8.5, idle: 850, redline: 5500, peakRpm: 3000,
       bmep: 9.8, maxBmep: 13, ve: 0.84, flow: 85, valves: 2, duration: 212, lift: 7.5,
       injector: 140, inertia: 0.13 },
-    transmission: { gearRatios: [3.545, 2.235, 1.455, 1.00], finalDriveRatio: 4.10,
+    transmission: { gearRatios: [3.81, 2.23, 1.47, 0.97, 0.86], finalDriveRatio: 3.78,
       drivetrainEfficiency: 0.86, clutchTorqueCapacityNm: 150, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [165, 70, 13],
   }),
