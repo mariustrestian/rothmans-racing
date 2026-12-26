@@ -6,7 +6,7 @@ import {
   createVehicleBuildFromLegacy,
   migrateVehicleBuild,
   resolveVehicleBuild,
-  createEngineDynoCurve,
+  calculateMaximumFuelMassFlowKgS,
   validateVehicleBuild,
   installEnginePart,
 } from '../dist/index.js';
@@ -196,10 +196,8 @@ test('fuel pressure regulators have one independent slot and scale injector flow
   const lowPressureEngine = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
     installedPartIds: ids,
   })).vehicle.engine;
-  const lowPressurePeakFuelFlow = Math.max(...createEngineDynoCurve(lowPressureEngine, 250)
-    .map((point) => point.fuelMassFlowKgS));
-  const highPressurePeakFuelFlow = Math.max(...createEngineDynoCurve(highPressureEngine, 250)
-    .map((point) => point.fuelMassFlowKgS));
+  const lowPressurePeakFuelFlow = calculateMaximumFuelMassFlowKgS(lowPressureEngine, 6_000).massFlowKgS;
+  const highPressurePeakFuelFlow = calculateMaximumFuelMassFlowKgS(highPressureEngine, 6_000).massFlowKgS;
   assert.ok(highPressurePeakFuelFlow > lowPressurePeakFuelFlow,
     'higher injector differential pressure must increase available injector flow when the pump is not limiting');
 });
