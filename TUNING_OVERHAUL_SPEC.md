@@ -338,6 +338,7 @@ Every warning must name the active constraint, measured value, allowed limit and
 
 ### Stage 2 progress
 - [x] Define provenance-aware engine-internal component structures and validation.
+- [x] Apply component-level BMEP limits to the dyno calculation and report limiting component instance IDs.
 
 **Deliverable:** this document, reviewed and amended before Stage 2 implementation.
 
@@ -496,3 +497,11 @@ The first Stage 2 implementation adds an optional `EngineInternalsSpec` to `Engi
 Each populated physical field is represented as an `EngineDataField<T>` with its own provenance. Accepted provenance kinds are manufacturer datasheet, OEM service manual, measured, derived and estimated. A field without a reliable value is omitted; the model does not invent stock component materials, masses or dimensions.
 
 Validation enforces instance identity, per-cylinder component counts, bearing presence, physical value ranges and non-empty provenance references. This is a data-contract checkpoint only: existing aggregate engine calculations remain the fallback until component values are researched and connected to specific simulation constraints. No factory power, torque, career balance or cosmetic data is changed by this step.
+
+### 11.5 Component mechanical limits in the dyno model
+
+- The resolved mechanical BMEP ceiling is the lowest of the engine's baseline `maximumBMEPBar` and every populated component-level `maximumBMEPBar`.
+- A limiting dyno point reports the component instance IDs responsible for that ceiling. If two components share the minimum, both are reported.
+- Unspecified component limits do not affect the result; a missing value is not treated as zero or an assumed rating.
+- Peak cylinder pressure remains separate. It is not converted to BMEP with an arbitrary multiplier; a later combustion-pressure model must establish the relationship before that field can affect simulation.
+- Component maximum RPM, mass, rotating inertia, piston crown volume and bearing-clearance fields remain data-only until their respective physical models and resolver paths are implemented.

@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prototypeTurboCoupe, validateVehicleSpec } from "../dist/index.js";
+import {
+  calculateEnginePoint,
+  prototypeTurboCoupe,
+  resolveEngineMechanicalLimits,
+  validateVehicleSpec,
+} from "../dist/index.js";
 
 const provenance = {
   kind: "estimated",
@@ -66,4 +71,50 @@ test("engine component geometry validates signed piston crown-volume deltas", ()
 
   vehicle.engine.internals.pistons[0].crownVolumeDeltaCc = { value: 80, provenance };
   assert.throws(() => validateVehicleSpec(vehicle), /between -50 and 50 cc/);
+});
+
+test("the lowest component BMEP rating becomes the active engine mechanical limit", () => {
+  const vehicle = withInternals();
+  vehicle.engine.maximumBMEPBar = 40;
+  vehicle.engine.internals.block.maximumBMEPBar = { value: 18, provenance };
+  vehicle.engine.internals.pistons[1].maximumBMEPBar = { value: 16, provenance };
+  vehicle.engine.internals.connectingRods[0].maximumBMEPBar = { value: 17, provenance };
+
+  const limits = resolveEngineMechanicalLimits(vehicle.engine);
+  assert.equal(limits.maximumBMEPBar, 16);
+  assert.deepEqual(limits.limitingComponentIds, ["piston-2"]);
+});
+
+test("component BMEP limits reduce calculated torque and identify the limiting hardware", () => {
+  const vehicle = structuredClone(prototypeTurboCoupe);
+  vehicle.engine.maximumBMEPBar = 40;
+  const unrestricted = calculateEnginePoint(vehicle.engine, 4_500);
+
+  const cylinders = vehicle.engine.geometry.cylinders;
+  vehicle.engine.internals = {
+    block: component("block-1"),
+    pistons: Array.from({ length: cylinders }, (_, index) => component(`piston-${index + 1}`)),
+    connectingRods: Array.from({ length: cylinders }, (_, index) => component(`rod-${index + 1}`)),
+    crankshaft: component("crankshaft-1"),
+    mainBearings: Array.from({ length: 5 }, (_, index) => component(`main-bearing-${index + 1}`)),
+    rodBearings: Array.from({ length: cylinders }, (_, index) => component(`rod-bearing-${index + 1}`)),
+  };
+  vehicle.engine.internals.connectingRods[0].maximumBMEPBar = { value: 8, provenance };
+  const restricted = calculateEnginePoint(vehicle.engine, 4_500);
+
+  assert.ok(restricted.torqueNm < unrestricted.torqueNm);
+  assert.equal(restricted.limitReason, "mechanical");
+  assert.deepEqual(restricted.mechanicalLimitComponentIds, ["rod-1"]);
+});
+
+test("equal component BMEP limits report all limiting instances in stable order", () => {
+  const vehicle = withInternals();
+  vehicle.engine.maximumBMEPBar = 35;
+  vehicle.engine.internals.block.maximumBMEPBar = { value: 18, provenance };
+  vehicle.engine.internals.pistons[2].maximumBMEPBar = { value: 18, provenance };
+  vehicle.engine.internals.rodBearings[0].maximumBMEPBar = { value: 18, provenance };
+
+  const limits = resolveEngineMechanicalLimits(vehicle.engine);
+  assert.equal(limits.maximumBMEPBar, 18);
+  assert.deepEqual(limits.limitingComponentIds, ["block-1", "piston-3", "rod-bearing-1"]);
 });

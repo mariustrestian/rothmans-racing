@@ -3,6 +3,7 @@ import type {
   EngineSpec,
 } from "./types.js";
 import { validateEngineSpec } from "./validation.js";
+import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
 
 const AIR_GAS_CONSTANT = 287.05;
 const AIR_HEAT_CAPACITY_RATIO = 1.4;
@@ -177,8 +178,9 @@ function calculateUncalibratedEnginePoint(
     * ((ambientTemperatureC + 273.15) / chargeTemperatureK)
     * healthFactor
     * oilTemperaturePenalty;
-  const mechanicallyLimited = indicatedBMEPBar > engine.maximumBMEPBar;
-  const cappedBMEPBar = Math.min(indicatedBMEPBar, engine.maximumBMEPBar);
+  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
+  const mechanicallyLimited = indicatedBMEPBar > mechanicalLimits.maximumBMEPBar;
+  const cappedBMEPBar = Math.min(indicatedBMEPBar, mechanicalLimits.maximumBMEPBar);
   const netBMEPBar = Math.max(0, cappedBMEPBar - frictionMepBar);
   const displacementM3ForTorque = displacementM3;
   const grossTorqueNm = netBMEPBar * 100_000 * displacementM3ForTorque / (4 * Math.PI);
@@ -234,6 +236,9 @@ function calculateUncalibratedEnginePoint(
     knockRisk,
     targetLambda: engine.ecu.targetLambda,
     limitReason,
+    ...(mechanicallyLimited && mechanicalLimits.limitingComponentIds.length > 0
+      ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
+      : {}),
   };
 }
 

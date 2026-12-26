@@ -287,6 +287,8 @@ export interface EngineSimulationPoint {
   knockRisk: number;
   targetLambda: number;
   limitReason: EngineLimitReason;
+  /** Internal component instance IDs that impose the active BMEP ceiling. */
+  mechanicalLimitComponentIds?: string[];
 }
 
 export interface EngineSimulationSummary {
