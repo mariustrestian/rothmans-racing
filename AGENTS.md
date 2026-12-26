@@ -295,3 +295,6 @@ Added 2500 and 3000 cc/min injector sets plus 525 and 650 L/h brushless pump opt
 ## Intake and exhaust flow hardware (26.12.2026)
 
 Added four independently selectable physical components: 70 mm throttle body, tubular exhaust manifold, 3-inch downpipe and high-flow sports catalyst. They share the existing modelled intake/exhaust capacity factors but occupy separate slots, so a complete airflow path can be upgraded without replacing the airbox, front duct, intake manifold or 76 mm cat-back exhaust. Effects are deliberately modest and multiplicative. The current model does not simulate throttle response, exhaust pulse tuning, catalyst conversion/temperature, sound or emissions. Regression coverage checks slot coexistence and that resolved intake/exhaust capacities rise. Tests have been authored but not executed locally.
+
+
+The integrated turbo/airflow/fuel regression now assembles the Duster with staged boost, intercooling, all four intake flow stages, all four exhaust stages, larger injectors, a 450 L/h pump and a 350 kPa regulator. It checks that both path capacities, measured air mass flow and output rise over stock, fuel delivery remains bounded by the injector/pump calculation, and the resulting car completes a 500 m simulation. This is a regression specification only until the shared package test suite is executed.
