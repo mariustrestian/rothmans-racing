@@ -229,8 +229,8 @@ function calculateUncalibratedEnginePoint(
   const airMassFlowKgS = unrestrictedAirKgS * airPathFactor * chokeFactor;
 
   // Isentropic ideal-gas compressor work, corrected by the configured compressor
-  // efficiency. This is a diagnostic shaft-power demand, not yet balanced against
-  // turbine output; the latter needs exhaust-side temperature/pressure data.
+  // efficiency. Energy-based turbo configurations compare this demand with the
+  // separately estimated exhaust-turbine output below.
   const compressorSpecificWorkJkg = AIR_GAS_CONSTANT * (ambientTemperatureC + 273.15)
     * (Math.pow(pressureRatio, (AIR_HEAT_CAPACITY_RATIO - 1) / AIR_HEAT_CAPACITY_RATIO) - 1)
     / (turbo?.compressorEfficiency ?? 1);
