@@ -190,6 +190,10 @@ export interface NitrousSpec {
 export interface FuelSystemSpec {
   injectorCount: number;
   injectorFlowCcMin: number;
+  /** Rated injector differential pressure; defaults to 300 kPa for legacy engine data. */
+  injectorRatedPressureKpa?: number;
+  /** Regulated differential pressure across the injector; defaults to its rated pressure. */
+  injectorDifferentialPressureKpa?: number;
   /** Opening delay per injection; absent means it is not modelled. */
   injectorDeadTimeMs?: number;
   /** Pump delivery at rail pressure, litres per hour; absent means not limiting. */
