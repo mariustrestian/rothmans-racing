@@ -82,24 +82,28 @@ test("the rev limiter caps speed when the driver never shifts", () => {
 test("turbo boost builds with spool lag and decays after throttle lift", () => {
   const vehicle = getVehicleById("dacia-duster-i-k9k");
   const state = createPowertrainState(vehicle);
+  const heldRpm = vehicle.engine.turbocharger.fullBoostRpm + 200;
+  const stepAtHeldRpm = (throttle, frames) => {
+    for (let i = 0; i < frames; i += 1) {
+      // Isolate the transient boost response from vehicle acceleration and the
+      // rev limiter: this test exercises the turbo's response at fixed engine RPM.
+      state.engineRpm = heldRpm;
+      stepPowertrain(vehicle, state, { throttle, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
+    }
+  };
 
-  for (let i = 0; i < 90; i += 1) {
-    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
-  }
+  stepAtHeldRpm(1, 15);
   const earlyBoost = state.inductionBoostBar;
-  const steadyStateTarget = calculateEnginePoint(vehicle.engine, state.engineRpm).boostBar;
+  const steadyStateTarget = calculateEnginePoint(vehicle.engine, heldRpm).boostBar;
   assert.ok(earlyBoost > 0, "turbo should begin to build boost above its spool threshold");
   assert.ok(earlyBoost < steadyStateTarget, "actual boost should lag the steady-state RPM target");
 
-  for (let i = 0; i < 90; i += 1) {
-    stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
-  }
+  stepAtHeldRpm(1, 90);
   const developedBoost = state.inductionBoostBar;
   assert.ok(developedBoost > earlyBoost, "boost should continue building while the throttle stays open");
+  assert.ok(developedBoost > steadyStateTarget * 0.9, "boost should approach its steady-state target under sustained load");
 
-  for (let i = 0; i < 30; i += 1) {
-    stepPowertrain(vehicle, state, { throttle: 0, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
-  }
+  stepAtHeldRpm(0, 30);
   assert.ok(state.inductionBoostBar < developedBoost, "manifold boost should decay after lifting the throttle");
 });
 
