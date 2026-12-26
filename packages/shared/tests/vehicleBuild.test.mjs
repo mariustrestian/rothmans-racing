@@ -165,6 +165,17 @@ test('physical slots allow independent intake duct and airbox upgrades', () => {
 });
 
 
+test('injector sets share one physical slot while pump hardware remains independent', () => {
+  const base = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ['injectors-1000cc', 'fuel-pump-450'] });
+  assert.deepEqual(base.installedComponents.map((item) => item.slotId).sort(), ['fuel-pump', 'injectors']);
+  assert.equal(validateVehicleBuild(base, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+  const replaced = installEnginePart(vehicle, ['injectors-1000cc', 'fuel-pump-450'], 'injectors-1600cc');
+  assert.deepEqual(replaced.sort(), ['fuel-pump-450', 'injectors-1600cc']);
+  const resolved = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, { installedPartIds: replaced }));
+  assert.equal(resolved.vehicle.engine.fuelSystem.injectorFlowCcMin, 1_600);
+  assert.equal(resolved.vehicle.engine.fuelSystem.pumpFlowLph, 450);
+});
+
 test('intake duct, manifold and airbox occupy independent physical slots', () => {
   const ids = ['cold-air-intake', 'intake-ram-air', 'intake-manifold-plenum'];
   const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
