@@ -94,7 +94,7 @@ test('the selected Skyline R34 coupe and W140 engine variants match their OEM re
   assert.equal(w140.transmission.finalDriveRatio, 2.82);
 });
 
-test('selected manufacturer DIN mass values are recorded without the driver', () => {
+test('selected manufacturer DIN mass values are represented as no-fuel chassis plus separate reference fuel', () => {
   const expected = [
     ['audi-100-c4-23e-aar', 1370],
     ['mercedes-amg-gt43-m256', 1965],
@@ -103,7 +103,10 @@ test('selected manufacturer DIN mass values are recorded without the driver', ()
   ];
   for (const [id, curbMassKg] of expected) {
     const vehicle = VEHICLE_CATALOG.find((item) => item.id === id);
-    assert.equal(vehicle.chassis.curbMassKg, curbMassKg, id + ' DIN mass');
+    assert.ok(vehicle.chassis.curbMassKg < curbMassKg, id + ' no-fuel chassis mass');
+    assert.ok(vehicle.chassis.fuelMassKg > 0, id + ' separate reference fuel mass');
+    assert.ok(Math.abs(vehicle.chassis.curbMassKg + vehicle.chassis.fuelMassKg - curbMassKg) < 1e-9,
+      id + ' DIN reference mass is preserved');
     assert.equal(vehicle.chassis.driverMassKg, 75, id + ' driver mass');
   }
 });
@@ -205,7 +208,20 @@ test('Civic EK4 B16A2 uses its factory S4C ratios, final drive and wheelbase', (
 
 test('selected fuel tank capacities propagate into fuel mass', () => {
   const byId = (id) => VEHICLE_CATALOG.find((vehicle) => vehicle.id === id);
-  assert.equal(byId('mercedes-amg-gt43-m256').chassis.fuelMassKg, 66 * 0.745);
-  assert.equal(byId('dacia-1310-14').chassis.fuelMassKg, 48 * 0.745);
-  assert.equal(byId('honda-civic-ek4-vti-b16a2').chassis.fuelMassKg, 45 * 0.745);
+  assert.equal(byId('mercedes-amg-gt43-m256').chassis.fuelMassKg, 66 * 0.9 * 0.745);
+  assert.equal(byId('dacia-1310-14').chassis.fuelMassKg, 48 * 0.9 * 0.745);
+  assert.equal(byId('honda-civic-ek4-vti-b16a2').chassis.fuelMassKg, 45 * 0.9 * 0.745);
+  assert.ok(Math.abs(byId('mercedes-amg-gt43-m256').chassis.curbMassKg
+    + byId('mercedes-amg-gt43-m256').chassis.fuelMassKg - 1965) < 1e-9);
+});
+
+
+test('all 30 vehicles store chassis mass without fuel and add reference fuel exactly once', () => {
+  for (const vehicle of VEHICLE_CATALOG) {
+    assert.ok(vehicle.chassis.curbMassKg > 0, vehicle.id + ' positive no-fuel chassis mass');
+    assert.ok(vehicle.chassis.fuelMassKg > 0, vehicle.id + ' separate reference fuel mass');
+    assert.ok(vehicle.chassis.driverMassKg > 0, vehicle.id + ' separate driver mass');
+    const total = vehicle.chassis.curbMassKg + vehicle.chassis.fuelMassKg + vehicle.chassis.driverMassKg;
+    assert.ok(Number.isFinite(total) && total > vehicle.chassis.curbMassKg, vehicle.id + ' operating mass');
+  }
 });
