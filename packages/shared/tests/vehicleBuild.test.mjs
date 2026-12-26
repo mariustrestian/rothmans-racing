@@ -177,6 +177,20 @@ test('injector sets share one physical slot while pump hardware remains independ
   assert.equal(resolved.vehicle.engine.fuelSystem.pumpFlowLph, 450);
 });
 
+test('larger injector and pump upgrades replace only their own physical slots', () => {
+  const ids = ['injectors-2000cc', 'fuel-pump-450', 'fuel-pressure-regulator-350'];
+  const injectorUpgrade = installEnginePart(vehicle, ids, 'injectors-3000cc');
+  assert.deepEqual(injectorUpgrade.sort(), ['fuel-pump-450', 'fuel-pressure-regulator-350', 'injectors-3000cc']);
+  const pumpUpgrade = installEnginePart(vehicle, injectorUpgrade, 'fuel-pump-650');
+  assert.deepEqual(pumpUpgrade.sort(), ['fuel-pump-650', 'fuel-pressure-regulator-350', 'injectors-3000cc']);
+  const resolved = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: pumpUpgrade,
+  })).vehicle.engine.fuelSystem;
+  assert.equal(resolved.injectorFlowCcMin, 3_000);
+  assert.equal(resolved.pumpFlowLph, 650);
+  assert.equal(resolved.injectorDifferentialPressureKpa, 350);
+});
+
 test('fuel pressure regulators have one independent slot and scale injector flow by pressure', () => {
   const ids = ['injectors-1000cc', 'fuel-pump-450', 'fuel-pressure-regulator-350'];
   const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
