@@ -1,0 +1,445 @@
+import type {
+  EngineECUSettings,
+  TransmissionTuningSettings,
+  VehicleSpec,
+} from "./types.js";
+import type { ChassisTuningSettings } from "./chassisTuning.js";
+import type { CarCondition } from "./wear.js";
+import {
+  ENGINE_PART_CATALOG,
+  buildVehicleWithParts,
+  getEnginePart,
+  type EnginePartCategory,
+  type EnginePartDefinition,
+  type VehicleBuildResult as LegacyVehicleBuildResult,
+} from "./partsCatalog.js";
+import { applyEngineECUSettings, normalizeEngineECUSettings } from "./engineTuning.js";
+import { applyChassisTuning, getDefaultChassisTuning, normalizeChassisTuning } from "./chassisTuning.js";
+import { applyTransmissionTuning, getDefaultTransmissionTuning, normalizeTransmissionTuning } from "./transmissionTuning.js";
+import { applyCondition } from "./wear.js";
+
+export const VEHICLE_BUILD_SCHEMA_VERSION = 1 as const;
+
+/**
+ * Slot IDs intentionally begin with the legacy catalogue categories. New
+ * component systems can add slots without changing the meaning of existing
+ * saves; a platform profile controls which slots actually exist on a car.
+ */
+export type VehicleBuildSlotId = EnginePartCategory;
+
+export interface VehicleBuildSlotDefinition {
+  id: VehicleBuildSlotId;
+  label: string;
+  /** Capacity is data-driven so future platforms can expose multi-fit slots. */
+  cardinality: "single" | "multiple";
+  maxItems: number;
+  allowedCategories: readonly EnginePartCategory[];
+}
+
+export interface VehicleBuildSlotProfile {
+  /** A stable profile identifier. Exact vehicle IDs are used until platform families are catalogued. */
+  profileId: string;
+  vehicleId: string;
+  slots: readonly VehicleBuildSlotDefinition[];
+}
+
+export interface InstalledComponentRef {
+  definitionId: string;
+  /** Stable within this build; enables per-instance setup and condition later. */
+  instanceId: string;
+  slotId: VehicleBuildSlotId;
+}
+
+export interface VehicleBuildEngineSetup {
+  ecu: EngineECUSettings;
+}
+
+export interface VehicleBuild {
+  schemaVersion: typeof VEHICLE_BUILD_SCHEMA_VERSION;
+  buildId: string;
+  vehicleId: string;
+  installedComponents: InstalledComponentRef[];
+  engineSetup: VehicleBuildEngineSetup;
+  transmissionSetup: TransmissionTuningSettings;
+  chassisSetup: ChassisTuningSettings;
+  /** Legacy aggregate condition is retained until component-level condition lands. */
+  condition?: CarCondition;
+  /** Unknown legacy IDs are retained instead of being silently discarded. */
+  orphanedLegacyPartIds: string[];
+}
+
+export interface LegacyVehicleBuildData {
+  installedPartIds?: readonly string[];
+  ecu?: Partial<EngineECUSettings> | null;
+  transmission?: Partial<TransmissionTuningSettings> | null;
+  chassis?: Partial<ChassisTuningSettings> | null;
+  condition?: CarCondition | null;
+  buildId?: string;
+}
+
+export type VehicleBuildIssueCode =
+  | "vehicle-mismatch"
+  | "unknown-slot"
+  | "unknown-component"
+  | "slot-category-mismatch"
+  | "slot-capacity-exceeded"
+  | "duplicate-instance"
+  | "invalid-schema"
+  | "incompatible-build";
+
+export interface VehicleBuildIssue {
+  code: VehicleBuildIssueCode;
+  message: string;
+  severity: "error" | "warning";
+  componentId?: string;
+  slotId?: string;
+}
+
+export interface VehicleBuildResolutionOptions {
+  /** Matches the existing loadBuiltVehicle() contract when false. */
+  applyTransmissionSetup?: boolean;
+  /** Matches the existing loadBuiltVehicle() contract when false. */
+  applyChassisSetup?: boolean;
+  /** Aggregate career condition is applied only to race/current-car snapshots. */
+  applyCondition?: boolean;
+}
+
+export interface ResolvedVehicleBuild {
+  /** Derived simulation input. Treat as an owned snapshot; do not persist it. */
+  vehicle: VehicleSpec;
+  build: VehicleBuild;
+  installedPartIds: string[];
+  installedParts: EnginePartDefinition[];
+  addedMassKg: number;
+  referencePartsValueCredits: number;
+  issues: VehicleBuildIssue[];
+}
+
+export interface VehicleBuildMigrationResult {
+  build: VehicleBuild;
+  migrated: boolean;
+  migratedFrom: number | "legacy";
+  warnings: string[];
+}
+
+const CATEGORY_LABELS: Record<EnginePartCategory, string> = {
+  induction: "Forced induction",
+  nitrous: "Nitrous system",
+  intake: "Intake",
+  exhaust: "Exhaust",
+  "fuel-system": "Fuel system",
+  intercooler: "Intercooler",
+  camshaft: "Camshaft",
+  "cylinder-head": "Cylinder head",
+  "bottom-end": "Engine internals",
+  flywheel: "Flywheel",
+  clutch: "Clutch",
+  gearbox: "Gearbox",
+  tyres: "Tyres",
+  weight: "Weight reduction",
+};
+
+const CATEGORY_ORDER: readonly EnginePartCategory[] = [
+  "induction", "nitrous", "intake", "exhaust", "fuel-system", "intercooler",
+  "camshaft", "cylinder-head", "bottom-end", "flywheel", "clutch", "gearbox",
+  "tyres", "weight",
+];
+
+const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));
+
+export function getVehicleBuildSlotProfile(vehicle: VehicleSpec): VehicleBuildSlotProfile {
+  return {
+    profileId: `vehicle:${vehicle.id}:legacy-catalog`,
+    vehicleId: vehicle.id,
+    slots: CATEGORY_ORDER.map((category) => ({
+      id: category,
+      label: CATEGORY_LABELS[category],
+      cardinality: "single" as const,
+      maxItems: 1,
+      allowedCategories: [category],
+    })),
+  };
+}
+
+function cloneCondition(condition: CarCondition | null | undefined): CarCondition | undefined {
+  return condition ? { ...condition } : undefined;
+}
+
+function cloneBuild(build: VehicleBuild): VehicleBuild {
+  return {
+    ...build,
+    installedComponents: build.installedComponents.map((item) => ({ ...item })),
+    engineSetup: { ecu: { ...build.engineSetup.ecu } },
+    transmissionSetup: {
+      ...build.transmissionSetup,
+      gearRatios: [...build.transmissionSetup.gearRatios],
+    },
+    chassisSetup: { ...build.chassisSetup },
+    ...(build.condition ? { condition: cloneCondition(build.condition)! } : {}),
+    orphanedLegacyPartIds: [...build.orphanedLegacyPartIds],
+  };
+}
+
+/**
+ * Converts the current split localStorage/career representation into the
+ * canonical domain object. The legacy part IDs are kept as definition refs;
+ * unknown IDs are preserved in orphanedLegacyPartIds for later recovery.
+ */
+export function createVehicleBuildFromLegacy(
+  vehicle: VehicleSpec,
+  legacy: LegacyVehicleBuildData = {},
+): VehicleBuild {
+  const partIds = [...(legacy.installedPartIds ?? [])];
+  const knownPartIds = partIds.filter((id) => PART_BY_ID.has(id));
+  const orphanedLegacyPartIds = partIds.filter((id) => !PART_BY_ID.has(id));
+  const assembled = buildVehicleWithParts(vehicle, knownPartIds);
+
+  const ecuCandidate = {
+    ...assembled.vehicle.engine.ecu,
+    launchControlEnabled: true,
+    ...(legacy.ecu ?? {}),
+  };
+  const transmissionDefaults = getDefaultTransmissionTuning(assembled.vehicle);
+  const chassisDefaults = getDefaultChassisTuning(assembled.vehicle);
+
+  const installedComponents: InstalledComponentRef[] = assembled.installedParts.map((part) => ({
+    definitionId: part.id,
+    instanceId: `legacy:${part.id}`,
+    slotId: part.category,
+  }));
+
+  return {
+    schemaVersion: VEHICLE_BUILD_SCHEMA_VERSION,
+    buildId: legacy.buildId ?? `build:${vehicle.id}`,
+    vehicleId: vehicle.id,
+    installedComponents,
+    engineSetup: {
+      ecu: normalizeEngineECUSettings(assembled.vehicle.engine, ecuCandidate),
+    },
+    transmissionSetup: normalizeTransmissionTuning(assembled.vehicle, {
+      ...transmissionDefaults,
+      ...(legacy.transmission ?? {}),
+    }),
+    chassisSetup: normalizeChassisTuning(assembled.vehicle, {
+      ...chassisDefaults,
+      ...(legacy.chassis ?? {}),
+    }),
+    ...(legacy.condition ? { condition: cloneCondition(legacy.condition)! } : {}),
+    orphanedLegacyPartIds,
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+/**
+ * Migrates either a v1 VehicleBuild or the old split-store snapshot shape.
+ * Future schema versions are rejected rather than misread or overwritten.
+ */
+export function migrateVehicleBuild(
+  vehicle: VehicleSpec,
+  raw: unknown,
+): VehicleBuildMigrationResult {
+  const record = asRecord(raw);
+  if (!record) {
+    return {
+      build: createVehicleBuildFromLegacy(vehicle),
+      migrated: true,
+      migratedFrom: "legacy",
+      warnings: ["No readable build object was supplied; a stock build was created."],
+    };
+  }
+
+  const rawVersion = record.schemaVersion;
+  if (typeof rawVersion === "number" && rawVersion > VEHICLE_BUILD_SCHEMA_VERSION) {
+    throw new Error(
+      `VehicleBuild schema ${rawVersion} is newer than supported schema ${VEHICLE_BUILD_SCHEMA_VERSION}.`,
+    );
+  }
+
+  if (rawVersion === VEHICLE_BUILD_SCHEMA_VERSION) {
+    const candidate = record as unknown as VehicleBuild;
+    const build = cloneBuild(candidate);
+    const issues = validateVehicleBuild(build, vehicle);
+    const errors = issues.filter((issue) => issue.severity === "error");
+    if (errors.length) {
+      throw new Error(`Invalid VehicleBuild: ${errors.map((issue) => issue.message).join(" ")}`);
+    }
+    return {
+      build,
+      migrated: false,
+      migratedFrom: VEHICLE_BUILD_SCHEMA_VERSION,
+      warnings: issues.filter((issue) => issue.severity === "warning").map((issue) => issue.message),
+    };
+  }
+
+  const legacy: LegacyVehicleBuildData = {
+    installedPartIds: Array.isArray(record.installedPartIds)
+      ? record.installedPartIds.filter((item): item is string => typeof item === "string")
+      : Array.isArray(record.installed)
+        ? record.installed.filter((item): item is string => typeof item === "string")
+        : [],
+    ecu: asRecord(record.ecu) as Partial<EngineECUSettings> | null,
+    transmission: asRecord(record.transmission) as Partial<TransmissionTuningSettings> | null,
+    chassis: asRecord(record.chassis) as Partial<ChassisTuningSettings> | null,
+    condition: asRecord(record.condition) as unknown as CarCondition | null,
+    buildId: typeof record.buildId === "string" ? record.buildId : undefined,
+  };
+  const build = createVehicleBuildFromLegacy(vehicle, legacy);
+  return {
+    build,
+    migrated: true,
+    migratedFrom: typeof rawVersion === "number" ? rawVersion : "legacy",
+    warnings: build.orphanedLegacyPartIds.map((id) =>
+      `Legacy part "${id}" is unknown to this catalogue and was preserved as an orphan.`),
+  };
+}
+
+export function validateVehicleBuild(
+  build: VehicleBuild,
+  vehicle: VehicleSpec,
+  profile: VehicleBuildSlotProfile = getVehicleBuildSlotProfile(vehicle),
+): VehicleBuildIssue[] {
+  const issues: VehicleBuildIssue[] = [];
+  if (build.schemaVersion !== VEHICLE_BUILD_SCHEMA_VERSION) {
+    issues.push({
+      code: "invalid-schema",
+      message: `Unsupported VehicleBuild schema version: ${String(build.schemaVersion)}.`,
+      severity: "error",
+    });
+  }
+  if (build.vehicleId !== vehicle.id || profile.vehicleId !== vehicle.id) {
+    issues.push({
+      code: "vehicle-mismatch",
+      message: `Build/profile vehicle does not match target vehicle "${vehicle.id}".`,
+      severity: "error",
+    });
+  }
+
+  const slots = new Map(profile.slots.map((slot) => [slot.id, slot]));
+  const counts = new Map<VehicleBuildSlotId, number>();
+  const instances = new Set<string>();
+
+  for (const installed of build.installedComponents) {
+    if (instances.has(installed.instanceId)) {
+      issues.push({
+        code: "duplicate-instance",
+        message: `Duplicate component instance ID "${installed.instanceId}".`,
+        severity: "error",
+        componentId: installed.definitionId,
+        slotId: installed.slotId,
+      });
+    }
+    instances.add(installed.instanceId);
+
+    const slot = slots.get(installed.slotId);
+    if (!slot) {
+      issues.push({
+        code: "unknown-slot",
+        message: `Slot "${installed.slotId}" is not present on profile "${profile.profileId}".`,
+        severity: "error",
+        componentId: installed.definitionId,
+        slotId: installed.slotId,
+      });
+      continue;
+    }
+
+    const part = getEnginePart(installed.definitionId);
+    if (!part) {
+      issues.push({
+        code: "unknown-component",
+        message: `Component "${installed.definitionId}" is not in the current catalogue.`,
+        severity: "error",
+        componentId: installed.definitionId,
+        slotId: installed.slotId,
+      });
+      continue;
+    }
+
+    if (part.category !== installed.slotId || !slot.allowedCategories.includes(part.category)) {
+      issues.push({
+        code: "slot-category-mismatch",
+        message: `${part.name} cannot be installed in slot "${installed.slotId}".`,
+        severity: "error",
+        componentId: installed.definitionId,
+        slotId: installed.slotId,
+      });
+    }
+
+    const count = (counts.get(installed.slotId) ?? 0) + 1;
+    counts.set(installed.slotId, count);
+    if (count > slot.maxItems || (slot.cardinality === "single" && count > 1)) {
+      issues.push({
+        code: "slot-capacity-exceeded",
+        message: `Slot "${slot.label}" accepts at most ${slot.maxItems} component(s).`,
+        severity: "error",
+        componentId: installed.definitionId,
+        slotId: installed.slotId,
+      });
+    }
+  }
+
+  for (const id of build.orphanedLegacyPartIds) {
+    issues.push({
+      code: "unknown-component",
+      message: `Unknown legacy part "${id}" is preserved but is not active in the resolved build.`,
+      severity: "warning",
+      componentId: id,
+    });
+  }
+  return issues;
+}
+
+/**
+ * The one shared resolver for a build snapshot. Parts are resolved first,
+ * followed by ECU, transmission, chassis and (optionally) aggregate condition.
+ */
+export function resolveVehicleBuild(
+  baseVehicle: VehicleSpec,
+  sourceBuild: VehicleBuild,
+  options: VehicleBuildResolutionOptions = {},
+  profile: VehicleBuildSlotProfile = getVehicleBuildSlotProfile(baseVehicle),
+): ResolvedVehicleBuild {
+  const build = cloneBuild(sourceBuild);
+  const issues = validateVehicleBuild(build, baseVehicle, profile);
+  const errors = issues.filter((issue) => issue.severity === "error");
+  if (errors.length) {
+    throw new Error(`Cannot resolve VehicleBuild: ${errors.map((issue) => issue.message).join(" ")}`);
+  }
+
+  const installedPartIds = build.installedComponents.map((item) => item.definitionId);
+  let result: LegacyVehicleBuildResult;
+  try {
+    result = buildVehicleWithParts(baseVehicle, installedPartIds);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Cannot resolve VehicleBuild for ${baseVehicle.id}: ${message}`);
+  }
+
+  let vehicle = {
+    ...result.vehicle,
+    engine: applyEngineECUSettings(result.vehicle.engine, build.engineSetup.ecu),
+  };
+  if (options.applyTransmissionSetup !== false) {
+    vehicle = applyTransmissionTuning(vehicle, build.transmissionSetup);
+  }
+  if (options.applyChassisSetup !== false) {
+    vehicle = applyChassisTuning(vehicle, build.chassisSetup);
+  }
+  if (options.applyCondition && build.condition) {
+    vehicle = applyCondition(vehicle, build.condition);
+  }
+
+  return {
+    vehicle,
+    build,
+    installedPartIds: [...result.installedPartIds],
+    installedParts: [...result.installedParts],
+    addedMassKg: result.addedMassKg,
+    referencePartsValueCredits: result.referencePartsValueCredits,
+    issues,
+  };
+}

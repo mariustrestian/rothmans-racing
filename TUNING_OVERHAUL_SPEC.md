@@ -415,3 +415,23 @@ Primary source files inspected:
 - `apps/client/src/scenes/VehicleLabScene.ts`
 - `packages/shared/tests/tuning.test.mjs`
 - `packages/shared/tests/powertrain.test.mjs`
+
+## 11. Stage 1 implementation checkpoint
+
+**Implemented on the branch after the audit:**
+
+- Added `VehicleBuild` schema v1 in `packages/shared/src/vehicle/build.ts`.
+- Added installed-component references with stable instance IDs and explicit slot IDs.
+- Added a slot profile contract with per-slot cardinality and capacity. The current legacy catalogue profile intentionally keeps its existing one-part-per-category rule; multi-fit capacities are enabled by the contract, not prematurely enabled for components whose simulation still assumes one part per category.
+- Added `createVehicleBuildFromLegacy()` to translate the existing split state into one domain snapshot. Unknown legacy part IDs are retained in `orphanedLegacyPartIds`, not silently discarded.
+- Added `migrateVehicleBuild()` for v1 and legacy snapshots. Future schema versions fail closed rather than being rewritten as an older format.
+- Added structural slot validation and `resolveVehicleBuild()`, which owns the order: installed parts → ECU → transmission setup → chassis setup → optional aggregate condition.
+- Routed the four client vehicle snapshot functions through the shared resolver while preserving their previous behavioural differences:
+  - `loadBuiltVehicle()`: parts + ECU only.
+  - `loadBalanceVehicle()`: parts + ECU + transmission/chassis setup, no wear.
+  - `loadCurrentVehicle()` and `buildRaceCar()`: full setup + current aggregate condition.
+- Added focused tests for legacy migration, orphan preservation, v1 round-trip, future-schema rejection and resolver modes.
+
+**Deliberately transitional:** existing UI writers and localStorage namespaces have not yet been replaced by a single persisted v1 record. The resolver currently adapts their state into a canonical snapshot at the boundary. The next persistence step must update all write paths (ECU, transmission, chassis, installed parts and car condition) atomically before the new record becomes the sole authority.
+
+**Known boundary:** the current catalogue still exposes one item per `EnginePartCategory`, and its `buildVehicleWithParts()` still enforces that rule. The slot contract can express multi-fit slots, but enabling those requires component definitions and simulation consumers to support multiple instances first. No physics effects or career/economy behaviour were changed in this checkpoint.

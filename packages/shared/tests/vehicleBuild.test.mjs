@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  VEHICLE_CATALOG,
+  VEHICLE_BUILD_SCHEMA_VERSION,
+  createVehicleBuildFromLegacy,
+  migrateVehicleBuild,
+  resolveVehicleBuild,
+  validateVehicleBuild,
+} from '../dist/index.js';
+
+const vehicle = VEHICLE_CATALOG[0];
+
+test('legacy split state becomes a versioned build and resolves through one pipeline', () => {
+  const legacy = createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ['turbo-stage-1', 'front-mount-intercooler'],
+    ecu: { boostTargetBar: 1.2, launchControlEnabled: false },
+    condition: {
+      odometerKm: 120000, fuelL: 30, oil: 0.9, coolant: 0.95, tyres: 0.8,
+      clutch: 0.9, engine: 0.92, fault: null, faultClock: 2, faultAt: 15,
+    },
+  });
+
+  assert.equal(legacy.schemaVersion, VEHICLE_BUILD_SCHEMA_VERSION);
+  assert.equal(legacy.vehicleId, vehicle.id);
+  assert.deepEqual(legacy.installedComponents.map((item) => item.definitionId), [
+    'turbo-stage-1', 'front-mount-intercooler',
+  ]);
+  assert.equal(legacy.engineSetup.ecu.boostTargetBar, 1.2);
+  assert.equal(legacy.engineSetup.ecu.launchControlEnabled, false);
+
+  const resolved = resolveVehicleBuild(vehicle, legacy, { applyCondition: true });
+  assert.equal(resolved.vehicle.engine.induction, 'turbocharged');
+  assert.equal(resolved.vehicle.engine.ecu.boostTargetBar, 1.2);
+  assert.ok(resolved.addedMassKg > 0);
+  assert.equal(resolved.installedParts.length, 2);
+  assert.equal(resolved.vehicle.frontTires.treadHealth, 0.8);
+});
+
+test('unknown legacy part IDs are preserved as inactive orphans', () => {
+  const migration = migrateVehicleBuild(vehicle, {
+    installed: ['part-from-a-future-catalogue', 'weight-stage-1'],
+  });
+
+  assert.equal(migration.migrated, true);
+  assert.deepEqual(migration.build.orphanedLegacyPartIds, ['part-from-a-future-catalogue']);
+  assert.equal(migration.build.installedComponents[0].definitionId, 'weight-stage-1');
+  assert.equal(migration.warnings.length, 1);
+  assert.equal(validateVehicleBuild(migration.build, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+});
+
+test('v1 build data round-trips without being reclassified as a legacy save', () => {
+  const source = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ['weight-stage-1'] });
+  const migration = migrateVehicleBuild(vehicle, JSON.parse(JSON.stringify(source)));
+
+  assert.equal(migration.migrated, false);
+  assert.equal(migration.migratedFrom, VEHICLE_BUILD_SCHEMA_VERSION);
+  assert.deepEqual(migration.build, source);
+});
+
+test('future schema versions are rejected rather than overwritten', () => {
+  assert.throws(
+    () => migrateVehicleBuild(vehicle, { schemaVersion: VEHICLE_BUILD_SCHEMA_VERSION + 1 }),
+    /newer than supported/,
+  );
+});
+
+test('resolver preserves the old un-tuned build snapshot mode', () => {
+  const build = createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ['weight-stage-1'],
+    transmission: { finalDriveRatio: 5.4 },
+    chassis: { rideHeightMm: -25 },
+  });
+  const base = resolveVehicleBuild(vehicle, build, {
+    applyTransmissionSetup: false,
+    applyChassisSetup: false,
+  });
+  const tuned = resolveVehicleBuild(vehicle, build);
+
+  assert.notEqual(base.vehicle.transmission.finalDriveRatio, 5.4);
+  assert.equal(tuned.vehicle.transmission.finalDriveRatio, 5.4);
+  assert.equal(tuned.vehicle.chassis.centerOfGravityHeightMm, (vehicle.chassis.centerOfGravityHeightMm ?? 520) - 25);
+});
