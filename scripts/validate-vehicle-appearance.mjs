@@ -11,6 +11,10 @@ const appearanceSource = readFileSync(resolve(root, "packages/shared/src/career/
 const { code: appearanceCode } = transformSync(appearanceSource, { loader: "ts", format: "esm" });
 const { LOOK_SLOTS } = await import("data:text/javascript," + encodeURIComponent(appearanceCode));
 const paintCarSource = readFileSync(resolve(root, "apps/client/src/race/paintCar.ts"), "utf8");
+if (!paintCarSource.includes("function drawMaskShapes") ||
+    !paintCarSource.includes("context.stroke()") || !paintCarSource.includes("context.arc(")) {
+  throw new Error("appearance renderer must support polygon, line and point mask shapes");
+}
 
 const spriteSource = readFileSync(resolve(assets, "vehicleSprites.ts"), "utf8");
 const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \{[\s\S]*?key: "([^"]+)",\s*file: "([^"]+\.png)"/gm)];
