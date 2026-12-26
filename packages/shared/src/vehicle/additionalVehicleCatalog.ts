@@ -356,7 +356,8 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 13. Renault Mégane III hatch 1.6 16V K4M 858: 108.5 hp / 151 Nm.
-  // 5-speed manual selected for the hatchback; chassis and gearing remain model estimates.
+  // 2010 1.6 VVT 110 uses the six-speed TL4 030. Chassis estimates remain model estimates;
+  // gear ratios/final drive use the TL4 030 tooth-count specification.
   makeVehicle({
     id: "renault-megane-3-16-k4m", displayName: "Renault Mégane III 1.6 16V", modelYear: 2010,
     factoryOutput: { peakPowerHp: 108.5, peakTorqueNm: 151 },
@@ -368,7 +369,7 @@ export const ADDITIONAL_VEHICLES = [
       cc: 1598, bore: 79.5, stroke: 80.5, compression: 9.7, idle: 750, redline: 6500, peakRpm: 4250,
       bmep: 12.75, maxBmep: 16, ve: 0.93, flow: 135, valves: 4, duration: 230, lift: 8.8,
       injector: 220, inertia: 0.14 },
-    transmission: { gearRatios: [3.727, 2.048, 1.321, 0.971, 0.756], finalDriveRatio: 4.07,
+    transmission: { gearRatios: [3.727, 2.105, 1.452, 1.114, 0.914, 0.732], finalDriveRatio: 4.4375,
       drivetrainEfficiency: 0.88, clutchTorqueCapacityNm: 220, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [195, 65, 15],
   }),
