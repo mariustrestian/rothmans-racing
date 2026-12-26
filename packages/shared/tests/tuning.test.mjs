@@ -122,12 +122,13 @@ test("complete turbo airflow and fuel hardware stack improves measured flow with
     "fuel-pump-450",
     "fuel-pressure-regulator-350",
   ];
-  const stockPoint = calculateEnginePoint(duster.engine, 4_500);
+  const stockBuild = buildVehicleWithParts(duster, []);
+  const stockPoint = calculateEnginePoint(stockBuild.vehicle.engine, 4_500);
   const { vehicle } = buildVehicleWithParts(duster, ids);
   const upgradedPoint = calculateEnginePoint(vehicle.engine, 4_500);
 
-  assert.ok(vehicle.engine.airPath.intakeCapacityKgS > duster.engine.airPath.intakeCapacityKgS);
-  assert.ok(vehicle.engine.airPath.exhaustCapacityKgS > duster.engine.airPath.exhaustCapacityKgS);
+  assert.ok(vehicle.engine.airPath.intakeCapacityKgS > stockBuild.vehicle.engine.airPath.intakeCapacityKgS);
+  assert.ok(vehicle.engine.airPath.exhaustCapacityKgS > stockBuild.vehicle.engine.airPath.exhaustCapacityKgS);
   assert.ok(upgradedPoint.airMassFlowKgS > stockPoint.airMassFlowKgS);
   assert.ok(upgradedPoint.powerKw > stockPoint.powerKw);
   assert.ok(Number.isFinite(upgradedPoint.fuelMassFlowKgS));
