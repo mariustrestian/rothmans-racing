@@ -12,6 +12,7 @@ import type { EnginePartCategory, EnginePartDefinition, VehicleSpec } from "@rot
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { carImage } from "../race/paintCar";
 import { loadCareer, loadInstalledPartIds, spendUpgradeVoucher, togglePart, type CareerState, lookOf } from "../state/career";
+import { loadBuiltVehicle } from "../state/currentBuild";
 import { carPicker, voucherBanner } from "../ui/careerWidgets";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
@@ -101,6 +102,8 @@ export class PartsCatalogScene extends DomScene {
 
   protected build(): HTMLElement[] {
     const base = getSelectedVehicle();
+    // Migrate a legacy split save before the parts list reads installed hardware.
+    loadBuiltVehicle();
     const career = loadCareer()!;
     const savedCar = career.cars[base.id]!;
     const car = { ...savedCar, installed: loadInstalledPartIds(base.id) };

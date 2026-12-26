@@ -475,3 +475,5 @@ The remaining player-facing readers have been moved to the v1 build:
 - Existing storage writers patch the canonical record before updating legacy mirrors.
 
 Career still owns inventory, credits, unlocks, cosmetics and progression. Its `installed` and `condition` fields are temporarily mirrored for old career/service code; they are no longer the preferred read source for installed hardware or race condition.
+
+- The parts-catalog screen now initializes the canonical build before showing the installed-parts list, so a fresh legacy save is migrated before any part can be fitted or removed from that screen.
