@@ -236,6 +236,22 @@ function calculateUncalibratedEnginePoint(
     / (turbo?.compressorEfficiency ?? 1);
   const compressorPowerKw = airMassFlowKgS * compressorSpecificWorkJkg / 1_000;
 
+  // Exhaust sensible energy is estimated from a configurable fraction of fuel
+  // chemical power. This is a deliberately lumped estimate, not an exhaust
+  // temperature sensor or a calibrated turbine map.
+  const fuelMassFlowKgS = Math.min(requiredFuelMassFlowKgS, maximumFuelMassFlowKgS);
+  const exhaustMassFlowKgS = airMassFlowKgS + fuelMassFlowKgS;
+  const exhaustEnergyFraction = 0.25;
+  const exhaustHeatCapacityJKgK = 1_150;
+  const turbineInletTemperatureK = ambientTemperatureC + 273.15
+    + (fuelMassFlowKgS * FUEL_LOWER_HEATING_VALUE_J_KG * exhaustEnergyFraction)
+      / Math.max(1e-6, exhaustMassFlowKgS * exhaustHeatCapacityJKgK);
+  const turbineExpansionRatio = turbo?.turbineExpansionRatio ?? 2;
+  const turbineEfficiency = turbo?.turbineEfficiency ?? 0.65;
+  const turbineSpecificWorkJKg = exhaustHeatCapacityJKgK * turbineInletTemperatureK
+    * (1 - Math.pow(1 / turbineExpansionRatio, 0.248)) * turbineEfficiency;
+  const turbinePowerKw = exhaustMassFlowKgS * turbineSpecificWorkJKg / 1_000;
+
   // Flow-bench CFM is measured at a fixed pressure differential. The 0.8
   // utilization coefficient is a calibration constant for this first game model.
   const headFlowCapacityKgS = engine.cylinderHead.maxFlowCfmPerCylinder
@@ -330,7 +346,9 @@ function calculateUncalibratedEnginePoint(
     volumetricEfficiency,
     airMassFlowKgS,
     compressorPowerKw,
-    fuelMassFlowKgS: Math.min(requiredFuelMassFlowKgS, maximumFuelMassFlowKgS),
+    turbineInletTemperatureC: turbineInletTemperatureK - 273.15,
+    turbinePowerKw,
+    fuelMassFlowKgS,
     ignitionAdvanceDeg,
     ignitionEfficiency,
     knockRisk,
