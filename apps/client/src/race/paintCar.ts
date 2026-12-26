@@ -96,7 +96,7 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
   }
   c.putImageData(image, 0, 0);
   c.globalCompositeOperation = "destination-out";
-  const detailWidth = Math.max(1.5, Math.min(3.5, width / 256));
+  const detailWidth = Math.max(1.5, width / 256);
   drawMaskShapes(c, mask.windows, detailWidth);
   drawMaskShapes(c, mask.keep, detailWidth * 1.2);
   for (const wheel of [wheels.rear, wheels.front]) {
@@ -302,7 +302,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
   if (tint) {
     const [layer, t] = canvas(source.width, source.height);
     t.fillStyle = `rgba(4,7,10,${tint})`;
-    const detailWidth = Math.max(1.5, Math.min(3.5, source.width / 256));
+    const detailWidth = Math.max(1.5, source.width / 256);
     drawMaskShapes(t, mask.windows, detailWidth);
     t.globalCompositeOperation = "destination-out";
     drawMaskShapes(t, mask.keep, detailWidth * 1.2);
