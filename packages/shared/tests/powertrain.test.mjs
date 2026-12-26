@@ -245,3 +245,43 @@ test("invalid pedal input and timestep are rejected", () => {
   assert.throws(() => stepPowertrain(vehicle, state, { throttle: 2, brake: 0, clutchEngagement: 1 }, ENV, 0.01), /Pedal/);
   assert.throws(() => stepPowertrain(vehicle, state, { throttle: 0, brake: 0, clutchEngagement: 1 }, ENV, 1), /timestep/);
 });
+
+
+test("active wastegate regulates boost and diverts turbine power", () => {
+  const stock = getVehicleById("dacia-duster-i-k9k");
+  const regulated = {
+    ...stock,
+    engine: {
+      ...stock.engine,
+      turbocharger: {
+        ...stock.engine.turbocharger,
+        turbineEfficiency: 0.65,
+        turbineExpansionRatio: 2.2,
+        shaftInertiaKgM2: 0.00002,
+        maximumShaftSpeedRpm: 150_000,
+        wastegateResponseTimeS: 0.06,
+        wastegateControlBandBar: 0.08,
+      },
+    },
+  };
+  const state = createPowertrainState(regulated);
+  const heldRpm = stock.engine.turbocharger.fullBoostRpm + 300;
+  for (let i = 0; i < 600; i += 1) {
+    state.engineRpm = heldRpm;
+    stepPowertrain(regulated, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 120);
+  }
+  assert.ok(state.wastegateOpening >= 0 && state.wastegateOpening <= 1);
+  assert.ok(state.inductionBoostBar <= regulated.engine.ecu.boostTargetBar + 0.12);
+  assert.ok(Number.isFinite(state.turboShaftSpeedRpm));
+});
+
+test("wastegate fields are inert when omitted, preserving legacy turbo behaviour", () => {
+  const stock = getVehicleById("dacia-duster-i-k9k");
+  const state = createPowertrainState(stock);
+  for (let i = 0; i < 30; i += 1) {
+    state.engineRpm = stock.engine.turbocharger.fullBoostRpm + 200;
+    stepPowertrain(stock, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
+  }
+  assert.equal(state.wastegateOpening, 0);
+  assert.equal(state.turboOverspeed, false);
+});
