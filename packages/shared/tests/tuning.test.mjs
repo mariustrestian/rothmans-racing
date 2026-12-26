@@ -184,3 +184,54 @@ test("every catalogue definition has a unique stable ID and valid numeric metada
     assert.ok(part.name.length > 0 && part.description.length > 0, part.id);
   }
 });
+
+
+test("compressor map interpolates its operating envelope and identifies surge and choke", () => {
+  const base = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle.engine;
+  const compressorMap = {
+    points: [
+      { pressureRatio: 1.2, surgeCorrectedMassFlowKgS: 0.012, chokeCorrectedMassFlowKgS: 0.055, peakEfficiency: 0.72 },
+      { pressureRatio: 2.0, surgeCorrectedMassFlowKgS: 0.018, chokeCorrectedMassFlowKgS: 0.075, peakEfficiency: 0.78 },
+      { pressureRatio: 2.8, surgeCorrectedMassFlowKgS: 0.024, chokeCorrectedMassFlowKgS: 0.082, peakEfficiency: 0.74 },
+    ],
+  };
+  const mapped = { ...base, turbocharger: { ...base.turbocharger, compressorMap } };
+  const normal = calculateEnginePoint(mapped, 3_500);
+  const surge = calculateEnginePoint({
+    ...mapped,
+    turbocharger: {
+      ...mapped.turbocharger,
+      compressorMap: { points: compressorMap.points.map((point) => ({ ...point, surgeCorrectedMassFlowKgS: 0.2 })) },
+    },
+  }, 3_500);
+  const choke = calculateEnginePoint({
+    ...mapped,
+    turbocharger: {
+      ...mapped.turbocharger,
+      compressorMap: { points: compressorMap.points.map((point) => ({ ...point, chokeCorrectedMassFlowKgS: 0.02 })) },
+    },
+  }, 3_500);
+  assert.equal(normal.compressorOperatingRegion, "normal");
+  assert.equal(surge.compressorOperatingRegion, "surge");
+  assert.equal(choke.compressorOperatingRegion, "choke");
+  assert.ok(choke.airMassFlowKgS < normal.airMassFlowKgS);
+  assert.ok(surge.compressorPowerKw > normal.compressorPowerKw);
+});
+
+test("invalid compressor map samples are rejected", () => {
+  const base = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle;
+  const invalid = {
+    ...base,
+    engine: {
+      ...base.engine,
+      turbocharger: {
+        ...base.engine.turbocharger,
+        compressorMap: { points: [
+          { pressureRatio: 2, surgeCorrectedMassFlowKgS: 0.03, chokeCorrectedMassFlowKgS: 0.02, peakEfficiency: 0.75 },
+          { pressureRatio: 1.5, surgeCorrectedMassFlowKgS: 0.02, chokeCorrectedMassFlowKgS: 0.05, peakEfficiency: 0.75 },
+        ] },
+      },
+    },
+  };
+  assert.throws(() => estimateDragRun(invalid), /Compressor map/);
+});
