@@ -15,6 +15,8 @@ export interface VehicleCalibration {
   hood: Pixel;
   /** Slope of the body under the spoiler and under the intake, radians. */
   tilt: Pixel;
+  /** The source image already has a fixed rear wing; hide the aftermarket spoiler slot. */
+  factoryWing?: boolean;
   /** Black cars only: tyre radius multiple of the wheel arch that stays unpainted. */
   arch?: number;
   /**
@@ -258,6 +260,7 @@ export const CALIBRATION: Record<string, VehicleCalibration> = {
   },
   "mitsubishi-lancer-evo-viii-4g63": {
     wheels: { rear: [236,306], front: [951.2,307.6], tyre: 83, rim: 64.4 },
+    factoryWing: true,
     windows: [
       [[269.8,119],[284.9,68.7],[322.6,48.6],[326.8,122.3]],
       [[330.1,35.2],[360.3,25.1],[499.4,23.5],[501,134.1],[331.8,125.7]],
@@ -321,6 +324,7 @@ export const CALIBRATION: Record<string, VehicleCalibration> = {
   },
   "ford-shelby-gt500-2013-trinity": {
     wheels: { rear: [216,254.2], front: [849.4,256.4], tyre: 77.5, rim: 63.7 },
+    factoryWing: true,
     windows: [
       [[248.1,79.2],[276.4,65.7],[328.7,55.3],[360.1,53.8],[373.6,106.1],[313.8,103.1],[261.5,95.6]],
       [[363.1,52.3],[418.4,44.8],[493.1,46.3],[545.4,59.8],[597.7,94.1],[590.2,112.1],[377.3,107.6]],
@@ -343,6 +347,7 @@ export const CALIBRATION: Record<string, VehicleCalibration> = {
   },
   "nissan-skyline-r34-25gt-turbo-rb25det": {
     wheels: { rear: [175.4,211.4], front: [691.1,212.2], tyre: 60.3, rim: 50.7 },
+    factoryWing: true,
     windows: [
       [[231.3,82.8],[249.5,65.7],[281.2,35.3],[304.3,26.8],[338.4,26.8],[328.6,88.9],[234.9,86.4]],
       [[346.9,32.9],[359.1,28],[426,30.4],[467.4,42.6],[514.9,77.9],[508.8,97.4],[480.8,99.8],[338.4,91.3]],
@@ -450,6 +455,7 @@ export const CALIBRATION: Record<string, VehicleCalibration> = {
   },
   "subaru-impreza-wrx-gd-ej205": {
     wheels: { rear: [336.6,443.6], front: [1353.9,445.9], tyre: 118.7, rim: 94.6 },
+    factoryWing: true,
     windows: [
       [[435.2,168.3],[480.9,84.2],[541,55.3],[702.1,40.9],[721.3,177.9],[504.9,175.5]],
       [[728.5,40.9],[865.5,45.7],[961.7,79.3],[1057.9,144.3],[1144.4,206.8],[750.1,185.1]],
