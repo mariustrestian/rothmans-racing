@@ -175,3 +175,15 @@ Regression coverage теперь включает эти параметры, gea
 Важно: обнаружена неоднозначность семантики `curbMassKg` против отдельно добавляемого `fuelMassKg`. В документе зафиксировано как открытый вопрос; массовую модель не менять до отдельного решения, поскольку это влияет на баланс всех автомобилей.
 
 The research index was committed at `5cc2736`; the catalog header now points to it. A later documentation sync did not alter the document content. The branch currently has no GitHub Actions workflow runs for the latest commits, so remote CI has not executed the mandatory checks.
+
+## Appearance mask audit and renderer correction
+
+Static audit of all 30 PNGs and calibration profiles found that many `windows`/`keep` entries are intentional 1-point details or 2-point trim lines, not filled polygons. The old renderer called `fill()` for every shape, silently dropping those details. `paintCar.ts` now renders polygons as fills, 2-point shapes as rounded strokes, and single points as small circles. `appearanceMasks.ts` documents this shape contract.
+
+The appearance validator now accepts and validates these three shape types, checks zero-length lines, and still checks polygon area/self-intersections. It also:
+- handles multiline base-vehicle sprite records (the old regex omitted the first four entries);
+- recognizes unquoted renderer-map keys for tint and ride-height options;
+- validates all 30 vehicle IDs across physical, sprite, presentation and calibration registries;
+- checks factory-wing metadata and cosmetic option implementation coverage.
+
+Fixed one genuine self-intersection in the Renault Scénic III keep mask by reordering the traced points. A direct static audit fetched all 30 PNG headers and checked all 30 masks, wheel circles, anchors, and polygon topology: no remaining geometry errors found. The same checks are still to be run via `npm run validate:vehicle-appearance` in the full project environment.
