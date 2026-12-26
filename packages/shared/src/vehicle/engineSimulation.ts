@@ -111,6 +111,36 @@ function restrictionFactor(flowKgS: number, capacityKgS: number | undefined, los
   return 1 / (1 + loss * ((flowKgS / capacityKgS) ** 2 - 1));
 }
 
+/**
+ * Approximate exhaust-energy availability for transient turbo spool.
+ * Exhaust mass is estimated from air plus target-lambda fuel flow; the ratio
+ * to the configured turbine flow capacity is used only as a response-rate
+ * multiplier, not as a thermodynamic turbine-power calculation.
+ */
+export function calculateTurbineSpoolFactor(
+  engine: EngineSpec,
+  rpm: number,
+  throttle: number,
+  ambientTemperatureC = 25,
+  ambientPressurePa = STANDARD_PRESSURE_PA,
+): number {
+  const turbo = engine.turbocharger;
+  if (!turbo || (turbo.compressor ?? "turbo") !== "turbo"
+    || turbo.turbineFlowCapacityKgS === undefined) return 1;
+  const safeThrottle = clamp(throttle, 0, 1);
+  if (safeThrottle <= 0) return 0;
+  const safeRpm = clamp(rpm, engine.geometry.idleRpm, engine.geometry.redlineRpm);
+  const requestedBoost = calculateBoostBar(engine, safeRpm);
+  const pressureRatio = (ambientPressurePa + requestedBoost * 100_000) / ambientPressurePa;
+  const density = ambientPressurePa / (AIR_GAS_CONSTANT * (ambientTemperatureC + 273.15));
+  const airFlow = engine.geometry.displacementCc / 1_000_000
+    * safeRpm / 120 * calculateVolumetricEfficiency(engine, safeRpm)
+    * density * pressureRatio * safeThrottle;
+  const afr = engine.fuelSystem.stoichiometricAfr * engine.ecu.targetLambda;
+  const exhaustFlow = airFlow * (1 + 1 / afr);
+  return clamp(exhaustFlow / turbo.turbineFlowCapacityKgS, 0, 1);
+}
+
 function calculateFrictionMepBar(engine: EngineSpec, rpm: number): number {
   const rpmFraction = rpm / engine.geometry.redlineRpm;
   return engine.baseFrictionMepBar + 0.55 * rpmFraction * rpmFraction;
