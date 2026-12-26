@@ -134,7 +134,7 @@
 - Mercedes-Benz S 500 W140 M119: степень сжатия исправлена с 11.0:1 на 10.0:1.
 - Audi 100 C4 2.3E AAR sedan 5MT: масса 1370 kg вместо 1450 kg.
 - Mercedes-AMG GT 43: `curbMassKg` теперь DIN 1965 kg, а не EU 2040 kg с водителем.
-- BMW M5 F90: `curbMassKg` теперь DIN 1855 kg, а не EU 1930 kg с водителем.
+- BMW M5 F90: `curbMassKg` теперь DIN 1865 kg, а не EU 1940 kg с водителем.
 - Audi RS6 C7: масса приведена к опубликованным 1935 kg без водителя.
 - Dacia 1310 1.4 1996: исправлена коробка с 4 на 5 передач; тип 365 ratio set и final drive помечены оценочными.
 - Renault Mégane III 1.6 VVT 110 2010: исправлена коробка с 5 на 6 передач; указан TL4 030.
