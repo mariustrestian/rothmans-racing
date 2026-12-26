@@ -90,7 +90,12 @@ function calculateMaximumFuelMassFlowKgS(
 ): { massFlowKgS: number; limitedByPump: boolean } {
   const fuel = engine.fuelSystem;
   const deadShare = (fuel.injectorDeadTimeMs ?? 0) * rpm / 120_000;
-  const injectorKgS = fuel.injectorCount * fuel.injectorFlowCcMin / 1_000
+  const ratedPressureKpa = fuel.injectorRatedPressureKpa ?? 300;
+  const differentialPressureKpa = fuel.injectorDifferentialPressureKpa ?? ratedPressureKpa;
+  // Orifice flow is approximately proportional to the square root of pressure drop.
+  const pressureFlowFactor = Math.sqrt(differentialPressureKpa / ratedPressureKpa);
+  const effectiveInjectorFlowCcMin = fuel.injectorFlowCcMin * pressureFlowFactor;
+  const injectorKgS = fuel.injectorCount * effectiveInjectorFlowCcMin / 1_000
     * fuel.fuelDensityKgL / 60 * Math.max(0, fuel.maxDutyCycle - deadShare);
   const pumpKgS = fuel.pumpFlowLph === undefined
     ? Number.POSITIVE_INFINITY
