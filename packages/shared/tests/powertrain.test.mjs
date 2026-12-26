@@ -102,6 +102,31 @@ test("turbine flow capacity also governs transient spool rate", () => {
     "lower exhaust-flow-to-turbine-capacity ratio should slow boost build");
 });
 
+test("compressor choke reduces transient turbine drive instead of being bypassed by the spool estimate", () => {
+  const stock = getVehicleById("dacia-duster-i-k9k");
+  const turbo = { ...stock.engine.turbocharger, turbineFlowCapacityKgS: 0.2 };
+  const unrestricted = { ...stock, engine: { ...stock.engine, turbocharger: turbo } };
+  const choked = {
+    ...stock,
+    engine: {
+      ...stock.engine,
+      turbocharger: { ...turbo, chokeMassFlowKgS: 0.004 },
+    },
+  };
+  const freeState = createPowertrainState(unrestricted);
+  const chokedState = createPowertrainState(choked);
+  const heldRpm = stock.engine.turbocharger.fullBoostRpm + 200;
+  for (let i = 0; i < 15; i += 1) {
+    freeState.engineRpm = heldRpm;
+    chokedState.engineRpm = heldRpm;
+    const controls = { throttle: 1, brake: 0, clutchEngagement: 0 };
+    stepPowertrain(unrestricted, freeState, controls, ENV, 1 / 60);
+    stepPowertrain(choked, chokedState, controls, ENV, 1 / 60);
+  }
+  assert.ok(freeState.inductionBoostBar > chokedState.inductionBoostBar,
+    "compressor choke should reduce air/exhaust mass flow and slow turbine acceleration");
+});
+
 test("turbo boost builds with spool lag and decays after throttle lift", () => {
   const vehicle = getVehicleById("dacia-duster-i-k9k");
   const state = createPowertrainState(vehicle);
