@@ -271,3 +271,8 @@ Added catalogue metadata invariants for unique stable IDs, non-empty names/descr
 Commit: `2c25c71`.
 
 The test has been authored but not executed locally; it is regression coverage, not a passing test result.
+
+
+## Physical tuning slots (26.12.2026)
+
+The shared parts catalogue now supports an optional physical `slotId` independent of the UI category. Existing definitions default to their legacy category slot, preserving replacement behaviour and save compatibility. VehicleBuild profiles derive additional slots from catalogue definitions; migration writes the resolved physical slot for known parts, while existing v1 records continue to validate against their stored slot. The Ram-Air Duct occupies a dedicated `intake-duct` slot and can coexist with the Cold Air Intake in the `intake` slot. Career mirroring also persists the resolved slot ID. Regression coverage was added for coexistence and retained category replacement semantics. Local tests remain unexecuted in the current environment.
