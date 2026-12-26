@@ -319,7 +319,7 @@ This improves consistency between the steady-state airflow/fuelling model and tr
 
 ## Compressor shaft-power demand estimate (26.12.2026)
 
-The steady-state engine point now exposes an ideal-gas estimate of compressor shaft-power demand. It uses actual modelled air mass flow, manifold-to-ambient pressure ratio, ambient inlet temperature and the configured compressor efficiency. This is diagnostic output only and does not yet alter engine torque or turbo transient behaviour. No turbine-power balance is claimed: that requires exhaust-side temperature and pressure/expansion data, plus a calibrated turbine efficiency and rotor inertia. Regression coverage checks zero compressor demand without boost and increasing demand for the staged turbo. Tests are authored but have not been executed locally.
+The steady-state engine point now exposes an ideal-gas estimate of compressor shaft-power demand. It uses actual modelled air mass flow, manifold-to-ambient pressure ratio, ambient inlet temperature and the configured compressor efficiency. This remains diagnostic for legacy turbo configurations. The opt-in energy-based model is documented below; it uses explicitly estimated exhaust-side inputs and must not be mistaken for a calibrated turbine map. Regression coverage checks zero compressor demand without boost and increasing demand for the staged turbo. Tests are authored but have not been executed locally.
 
 
 ## Exhaust-energy and energy-based turbo shaft model (26.12.2026)
