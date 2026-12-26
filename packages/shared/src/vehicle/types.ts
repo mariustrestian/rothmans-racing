@@ -311,6 +311,7 @@ export interface TransmissionTuningSettings {
 }
 
 export interface ChassisSpec {
+  /** Vehicle mass excluding fuel, with operating fluids/equipment; driver and fuel are separate. */
   curbMassKg: number;
   driverMassKg: number;
   /** Wheelbase supports longitudinal load-transfer calculations. */
