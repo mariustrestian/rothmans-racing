@@ -576,3 +576,32 @@ test("additional factory engine dimensions carry separate rod and crank source r
   assert.match(fourG63.internals.crankshaft.mainJournalDiameterMm.provenance.reference, /Mitsubishi/);
   assert.match(fourG63.internals.connectingRods[0].centerToCenterLengthMm.provenance.reference, /TOMEI/);
 });
+
+test("all catalogue engines expose a structurally valid valve, spring, follower and head inventory", () => {
+  for (const vehicle of VEHICLE_CATALOG) {
+    const engine = vehicle.engine;
+    const train = engine.valvetrain;
+    const expected = engine.geometry.cylinders * engine.cylinderHead.valveCountPerCylinder;
+    assert.ok(train, `${engine.id} has no valvetrain inventory`);
+    assert.equal(train.valves.length, expected, engine.id);
+    assert.equal(train.valveSprings.length, expected, engine.id);
+    assert.equal(train.followers.length, expected, engine.id);
+    assert.equal(new Set(train.valves.map((valve) => valve.instanceId)).size, expected, engine.id);
+    assert.equal(new Set(train.valveSprings.map((spring) => spring.valveInstanceId)).size, expected, engine.id);
+    assert.equal(new Set(train.followers.map((follower) => follower.valveInstanceId)).size, expected, engine.id);
+    assert.ok(train.valves.every((valve) => valve.headDiameterMm === undefined && valve.stemDiameterMm === undefined),
+      `${engine.id}: unsourced valve dimensions must remain unknown`);
+    assert.ok(train.valveSprings.every((spring) => spring.seatPressureN === undefined
+      && spring.openPressureN === undefined), `${engine.id}: do not invent spring ratings`);
+  }
+});
+
+test("valvetrain validation rejects missing and duplicate valve hardware links", () => {
+  const engine = structuredClone(VEHICLE_CATALOG[0].engine);
+  engine.valvetrain.valveSprings.pop();
+  assert.throws(() => validateEngineSpec(engine), /one instance per physical valve/);
+
+  const duplicate = structuredClone(VEHICLE_CATALOG[0].engine);
+  duplicate.valvetrain.followers[1].valveInstanceId = duplicate.valvetrain.followers[0].valveInstanceId;
+  assert.throws(() => validateEngineSpec(duplicate), /one unique existing valve/);
+});
