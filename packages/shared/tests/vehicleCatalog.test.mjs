@@ -105,3 +105,10 @@ test('published EU kerb weights are normalized to curb mass before adding the dr
     assert.equal(summarizeVehicle(vehicle).totalMassKg, totalMassKg, id + ' total mass');
   }
 });
+
+test('1996 Dacia 1310 1.4 uses the selected five-speed manual configuration', () => {
+  const dacia = VEHICLE_CATALOG.find((vehicle) => vehicle.id === 'dacia-1310-14');
+  assert.equal(dacia.transmission.gearRatios.length, 5);
+  assert.deepEqual(dacia.transmission.gearRatios, [3.81, 2.23, 1.47, 0.97, 0.86]);
+  assert.equal(dacia.transmission.finalDriveRatio, 3.78);
+});
