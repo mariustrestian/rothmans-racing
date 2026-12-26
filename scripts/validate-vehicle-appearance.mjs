@@ -38,7 +38,7 @@ function dimensions(file) {
 const errors = [];
 for (const { slot, options } of LOOK_SLOTS) {
   for (const option of options) {
-    if (option.id === "stock" || option.color) continue;
+    if (option.id === "stock" || (["paint", "rimColor", "decalColor", "neon"].includes(slot) && option.color)) continue;
     if (!paintCarSource.includes('"'+option.id+'"') && !paintCarSource.includes("'"+option.id+"'")) {
       errors.push("look option has no renderer implementation: " + slot + ":" + option.id);
     }
