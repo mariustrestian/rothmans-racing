@@ -123,22 +123,21 @@ export function getEngineRotationalInertiaKgM2(engine: EngineSpec): number {
   const total = internals.crankshaft.rotationalInertiaKgM2!.value
     + engine.flywheelAndAccessoriesInertiaKgM2!.value;
   const sampleCount = 128;
-  let reciprocatingVelocityFactor = 0;
-  for (let sample = 0; sample < sampleCount; sample += 1) {
-    const theta = 2 * Math.PI * (sample + 0.5) / sampleCount;
-    const sine = Math.sin(theta);
-    const cosine = Math.cos(theta);
-    const rodLengthM = internals.connectingRods[0]!.centerToCenterLengthMm!.value / 1_000;
-    const root = Math.sqrt(rodLengthM ** 2 - crankRadiusM ** 2 * sine ** 2);
-    const dxDTheta = crankRadiusM * sine
-      + crankRadiusM ** 2 * sine * cosine / root;
-    reciprocatingVelocityFactor += dxDTheta ** 2 / sampleCount;
-  }
-
   let componentInertia = total;
   for (let index = 0; index < internals.pistons.length; index += 1) {
     const piston = internals.pistons[index]!;
     const rod = internals.connectingRods[index]!;
+    const rodLengthM = rod.centerToCenterLengthMm!.value / 1_000;
+    let reciprocatingVelocityFactor = 0;
+    for (let sample = 0; sample < sampleCount; sample += 1) {
+      const theta = 2 * Math.PI * (sample + 0.5) / sampleCount;
+      const sine = Math.sin(theta);
+      const cosine = Math.cos(theta);
+      const root = Math.sqrt(rodLengthM ** 2 - crankRadiusM ** 2 * sine ** 2);
+      const dxDTheta = crankRadiusM * sine
+        + crankRadiusM ** 2 * sine * cosine / root;
+      reciprocatingVelocityFactor += dxDTheta ** 2 / sampleCount;
+    }
     componentInertia += rod.rotatingMassKg!.value * crankRadiusM ** 2;
     componentInertia += (piston.massKg!.value + rod.reciprocatingMassKg!.value)
       * reciprocatingVelocityFactor;
