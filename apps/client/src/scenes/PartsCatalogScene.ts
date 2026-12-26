@@ -11,7 +11,7 @@ import {
 import type { EnginePartCategory, EnginePartDefinition, VehicleSpec } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { carImage } from "../race/paintCar";
-import { loadCareer, spendUpgradeVoucher, togglePart, type CareerState, lookOf } from "../state/career";
+import { loadCareer, loadInstalledPartIds, spendUpgradeVoucher, togglePart, type CareerState, lookOf } from "../state/career";
 import { carPicker, voucherBanner } from "../ui/careerWidgets";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
@@ -102,7 +102,8 @@ export class PartsCatalogScene extends DomScene {
   protected build(): HTMLElement[] {
     const base = getSelectedVehicle();
     const career = loadCareer()!;
-    const car = career.cars[base.id]!;
+    const savedCar = career.cars[base.id]!;
+    const car = { ...savedCar, installed: loadInstalledPartIds(base.id) };
     const stock = this.measure(base, []);
     const now = this.measure(base, car.installed);
     const meter = (label: string, value: string, fill: number, baseFill: number): HTMLElement =>

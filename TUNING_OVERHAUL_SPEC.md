@@ -462,3 +462,16 @@ The runtime read path and existing mutation paths now share the canonical record
 This is a dual-write migration, not yet the final removal of the old data shape. LocalStorage does not provide a transaction spanning all these keys; the canonical record is the runtime read authority, while career and legacy namespaces remain recoverable compatibility state until their consumers are migrated.
 
 - Compatibility checks are now part of `validateVehicleBuild()` as well as the final resolver guard. The legacy adapter filters unknown definitions out of the active resolver input while retaining their IDs as orphans, so an unknown old part cannot crash the whole migration.
+
+### 11.3 Canonical-first read integration
+
+The remaining player-facing readers have been moved to the v1 build:
+
+- `loadInstalledPartIds()` returns installed component references from the canonical build first, falling back to `CarState.installed` only when no valid v1 record is available.
+- Part installation/removal starts from canonical installed references, then mirrors the resulting inventory/build state through the existing career writer.
+- ECU, transmission and chassis loaders read their setup from the canonical record first. Legacy namespace keys are fallback inputs for first-time migration/recovery.
+- The ECU tuning screen now opens through `loadBuiltVehicle()`, ensuring its canonical record exists before calibration is edited.
+- The parts catalogue now renders fitted hardware from `loadInstalledPartIds()`, so its installed badges, compatibility checks and performance comparisons use the same source as the race resolver.
+- Existing storage writers patch the canonical record before updating legacy mirrors.
+
+Career still owns inventory, credits, unlocks, cosmetics and progression. Its `installed` and `condition` fields are temporarily mirrored for old career/service code; they are no longer the preferred read source for installed hardware or race condition.

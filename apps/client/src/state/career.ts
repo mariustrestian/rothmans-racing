@@ -27,7 +27,7 @@ import {
 } from "@rothmans/shared";
 import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
 import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
-import { invalidatePersistedVehicleBuild, updatePersistedVehicleBuild } from "./vehicleBuildStorage";
+import { invalidatePersistedVehicleBuild, readPersistedVehicleBuild, updatePersistedVehicleBuild } from "./vehicleBuildStorage";
 
 export { CAR_PRICES, TANK_L };
 export type { CarState, CareerState };
@@ -107,6 +107,16 @@ export function buyCar(vehicleId: string): boolean {
 }
 
 export function loadInstalledPartIds(vehicleId: string): string[] {
+  const vehicle = getVehicleById(vehicleId);
+  if (vehicle) {
+    try {
+      const persisted = readPersistedVehicleBuild(vehicle);
+      if (persisted) return persisted.installedComponents.map((component) => component.definitionId);
+    } catch (error) {
+      // A broken or newer canonical record is never overwritten by a legacy fallback.
+      console.warn("[Rothmans Racing] Could not read canonical installed parts:", error);
+    }
+  }
   return loadCareer()?.cars[vehicleId]?.installed ?? [];
 }
 
@@ -126,7 +136,7 @@ export function togglePart(vehicleId: string, partId: string): boolean {
   const part = getEnginePart(partId);
   const vehicle = getVehicleById(vehicleId);
   if (!state || !car || !part || !vehicle) return false;
-  const before = car.installed;
+  const before = loadInstalledPartIds(vehicleId);
   if (before.includes(partId)) {
     car.installed = pruneIncompatibleParts(vehicle, removeEnginePart(before, partId));
   } else {

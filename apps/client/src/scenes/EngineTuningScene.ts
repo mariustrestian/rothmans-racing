@@ -3,6 +3,7 @@ import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { loadEngineECUSettings, saveEngineECUSettings } from "../state/ecuStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { loadInstalledPartIds } from "../state/career";
+import { loadBuiltVehicle } from "../state/currentBuild";
 import { formatNumber, h } from "../ui/dom";
 import { dynoChart } from "../ui/dynoChart";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -16,8 +17,8 @@ export class EngineTuningScene extends DomScene {
   constructor() { super("EngineTuningScene"); }
 
   private engine(): EngineSpec {
-    const base = getSelectedVehicle();
-    return buildVehicleWithParts(base, loadInstalledPartIds(base.id)).vehicle.engine;
+    // Ensure the canonical VehicleBuild exists before this screen reads/writes ECU calibration.
+    return loadBuiltVehicle().engine;
   }
 
   protected build(): HTMLElement[] {

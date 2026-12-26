@@ -2,9 +2,15 @@ import { getDefaultChassisTuning, normalizeChassisTuning } from "@rothmans/share
 import type { ChassisTuningSettings, VehicleSpec } from "@rothmans/shared";
 
 import { getVehicleStorageKey } from "./selectedVehicle";
-import { updatePersistedVehicleBuild } from "./vehicleBuildStorage";
+import { readPersistedVehicleBuild, updatePersistedVehicleBuild } from "./vehicleBuildStorage";
 
 export function loadChassisTuning(vehicle: VehicleSpec): ChassisTuningSettings {
+  try {
+    const persisted = readPersistedVehicleBuild(vehicle);
+    if (persisted) return normalizeChassisTuning(vehicle, persisted.chassisSetup);
+  } catch (error) {
+    console.warn("[Rothmans Racing] Could not read canonical chassis setup:", error);
+  }
   try {
     const raw = window.localStorage.getItem(getVehicleStorageKey("chassis", vehicle.id));
     return normalizeChassisTuning(vehicle, raw ? JSON.parse(raw) as Partial<ChassisTuningSettings> : null);
@@ -15,10 +21,10 @@ export function loadChassisTuning(vehicle: VehicleSpec): ChassisTuningSettings {
 
 export function saveChassisTuning(vehicle: VehicleSpec, settings: ChassisTuningSettings): void {
   try {
-    window.localStorage.setItem(getVehicleStorageKey("chassis", vehicle.id), JSON.stringify(settings));
     updatePersistedVehicleBuild(vehicle.id, (build) => {
       build.chassisSetup = { ...settings };
     });
+    window.localStorage.setItem(getVehicleStorageKey("chassis", vehicle.id), JSON.stringify(settings));
   } catch (error) {
     console.warn("[Rothmans Racing] Could not save chassis setup:", error);
   }
