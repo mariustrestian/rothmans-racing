@@ -175,3 +175,18 @@ test('corrected source-backed engine and transmission data remains stable', () =
   const octavia = byId('skoda-octavia-1u-18t-agu');
   assert.equal(octavia.transmission.finalDriveRatio, 3.684);
 });
+
+test('factory gearbox ratios match the selected Golf III, Evo VIII and Shelby variants', () => {
+  const byId = (id) => VEHICLE_CATALOG.find((vehicle) => vehicle.id === id);
+  const golf = byId('volkswagen-golf-3-gti-16v-abf');
+  assert.deepEqual(golf.transmission.gearRatios, [3.455, 1.944, 1.286, 0.969, 0.805]);
+  assert.equal(golf.transmission.finalDriveRatio, 3.667);
+
+  const evo = byId('mitsubishi-lancer-evo-viii-4g63');
+  assert.deepEqual(evo.transmission.gearRatios, [2.909, 1.944, 1.434, 1.1, 0.868, 0.693]);
+  assert.equal(evo.transmission.finalDriveRatio, 4.583);
+
+  const shelby = byId('ford-shelby-gt500-2013-trinity');
+  assert.deepEqual(shelby.transmission.gearRatios, [2.66, 1.82, 1.3, 1.0, 0.77, 0.5]);
+  assert.equal(shelby.transmission.finalDriveRatio, 3.31);
+});
