@@ -1,6 +1,7 @@
 import {
   buildVehicleWithParts,
   createVehicleBuildFromLegacy,
+  getEnginePart,
   getVehicleById,
   resolveVehicleBuild,
 } from "@rothmans/shared";
@@ -28,7 +29,8 @@ function loadVehicleBuild(vehicle: VehicleSpec): VehicleBuild {
   }
 
   const installedPartIds = loadInstalledPartIds(vehicle.id);
-  const partsVehicle = buildVehicleWithParts(vehicle, installedPartIds).vehicle;
+  const supportedPartIds = installedPartIds.filter((id) => getEnginePart(id));
+  const partsVehicle = buildVehicleWithParts(vehicle, supportedPartIds).vehicle;
   const transmission = loadTransmissionTuning(partsVehicle);
   const migrated = createVehicleBuildFromLegacy(vehicle, {
     installedPartIds,

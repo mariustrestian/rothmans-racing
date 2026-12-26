@@ -460,3 +460,5 @@ The runtime read path and existing mutation paths now share the canonical record
 - Full setup resets and hardware-supplied ECU map resets invalidate the canonical record; the next read reconstructs it from the updated legacy mirrors and factory defaults.
 
 This is a dual-write migration, not yet the final removal of the old data shape. LocalStorage does not provide a transaction spanning all these keys; the canonical record is the runtime read authority, while career and legacy namespaces remain recoverable compatibility state until their consumers are migrated.
+
+- Compatibility checks are now part of `validateVehicleBuild()` as well as the final resolver guard. The legacy adapter filters unknown definitions out of the active resolver input while retaining their IDs as orphans, so an unknown old part cannot crash the whole migration.

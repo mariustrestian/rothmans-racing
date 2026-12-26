@@ -93,3 +93,16 @@ test('clutch capacity is resolved from installed hardware, not persisted as a tu
   const stock = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle));
   assert.ok(resolved.vehicle.transmission.clutchTorqueCapacityNm > stock.vehicle.transmission.clutchTorqueCapacityNm);
 });
+
+test('build validation reports fitment conflicts before simulation resolution', () => {
+  const build = createVehicleBuildFromLegacy(vehicle);
+  build.installedComponents.push({
+    definitionId: 'turbo-gtx2867r',
+    instanceId: 'test:gtx2867r',
+    slotId: 'induction',
+  });
+
+  const issues = validateVehicleBuild(build, vehicle);
+  assert.ok(issues.some((issue) => issue.code === 'incompatible-build' && issue.severity === 'error'));
+  assert.throws(() => resolveVehicleBuild(vehicle, build), /Cannot resolve VehicleBuild/);
+});

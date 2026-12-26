@@ -439,6 +439,18 @@ export function validateVehicleBuild(
       componentId: id,
     });
   }
+
+  if (!issues.some((issue) => issue.severity === "error")) {
+    try {
+      buildVehicleWithParts(vehicle, build.installedComponents.map((item) => item.definitionId));
+    } catch (error) {
+      issues.push({
+        code: "incompatible-build",
+        message: error instanceof Error ? error.message : String(error),
+        severity: "error",
+      });
+    }
+  }
   return issues;
 }
 
