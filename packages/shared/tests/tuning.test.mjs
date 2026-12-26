@@ -104,6 +104,36 @@ test("expanded hardware supports a coherent multi-system diesel build", () => {
   assert.ok(estimateDragRun(vehicle, 500).timeS < 60);
 });
 
+
+test("complete turbo airflow and fuel hardware stack improves measured flow without bypassing fuel limits", () => {
+  const ids = [
+    "turbo-stage-1",
+    "intercooler-pro",
+    "cold-air-intake",
+    "intake-ram-air",
+    "intake-manifold-plenum",
+    "intake-throttle-body-70mm",
+    "exhaust-manifold-tubular",
+    "exhaust-downpipe-3in",
+    "exhaust-high-flow-cat",
+    "exhaust-76mm",
+    "injectors-1000cc",
+    "fuel-pump-450",
+    "fuel-pressure-regulator-350",
+  ];
+  const stockPoint = calculateEnginePoint(duster.engine, 4_500);
+  const { vehicle } = buildVehicleWithParts(duster, ids);
+  const upgradedPoint = calculateEnginePoint(vehicle.engine, 4_500);
+
+  assert.ok(vehicle.engine.airPath.intakeCapacityKgS > duster.engine.airPath.intakeCapacityKgS);
+  assert.ok(vehicle.engine.airPath.exhaustCapacityKgS > duster.engine.airPath.exhaustCapacityKgS);
+  assert.ok(upgradedPoint.airMassFlowKgS > stockPoint.airMassFlowKgS);
+  assert.ok(upgradedPoint.powerKw > stockPoint.powerKw);
+  assert.ok(Number.isFinite(upgradedPoint.fuelMassFlowKgS));
+  assert.ok(upgradedPoint.fuelMassFlowKgS <= calculateMaximumFuelMassFlowKgS(vehicle.engine, 4_500).massFlowKgS + 1e-12);
+  assert.ok(estimateDragRun(vehicle, 500).timeS < 60);
+});
+
 test("every catalogue definition has a unique stable ID and valid numeric metadata", () => {
   const ids = ENGINE_PART_CATALOG.map((part) => part.id);
   assert.equal(new Set(ids).size, ids.length);
