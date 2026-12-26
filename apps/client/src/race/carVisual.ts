@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { VEHICLE_SPRITE_ASSETS, type VehicleSpriteId } from "../assets/vehicleSprites";
 import { getWheelGeometry, type WheelGeometry } from "../assets/wheelGeometry";
+import { getCarMask } from "../assets/appearanceMasks";
 import { stockLook, type Look } from "@rothmans/shared";
 import { dressCar, dropPx, lookKey, neonColor } from "./paintCar";
 
@@ -117,15 +118,22 @@ export class CarVisual {
 
   constructor(scene: Phaser.Scene, vehicleId: string, depth: number,
     private readonly drivetrain: "fwd" | "rwd" | "awd", look: Look = stockLook()) {
-    const base = VEHICLE_SPRITE_ASSETS[vehicleId as VehicleSpriteId].key;
+    const asset = VEHICLE_SPRITE_ASSETS[vehicleId as VehicleSpriteId];
+    if (!asset) throw new Error(`Missing racing sprite registry entry for vehicle: ${vehicleId}`);
+    const base = asset.key;
+    if (!scene.textures.exists(base)) {
+      throw new Error(`Racing sprite texture was not preloaded for vehicle: ${vehicleId} (${base})`);
+    }
+    const sourceImage = scene.textures.get(base).getSourceImage() as HTMLImageElement;
+    const geometry = getWheelGeometry(vehicleId, sourceImage.width, sourceImage.height);
+    if (!geometry) throw new Error(`Missing or invalid wheel calibration for vehicle: ${vehicleId}`);
+    if (!getCarMask(vehicleId)) throw new Error(`Missing appearance mask calibration for vehicle: ${vehicleId}`);
     // Each setup gets textures of its own, so two equal cars can look different.
     const key = `${base}:${lookKey(look)}`;
     if (!scene.textures.exists(key)) {
-      scene.textures.addCanvas(key, dressCar(scene.textures.get(base).getSourceImage() as HTMLImageElement, vehicleId, look));
+      scene.textures.addCanvas(key, dressCar(sourceImage, vehicleId, look));
     }
     const source = scene.textures.get(key).getSourceImage();
-    const geometry = getWheelGeometry(vehicleId, source.width, source.height);
-    if (!geometry) throw new Error(`Missing or invalid wheel calibration for vehicle: ${vehicleId}`);
     this.geometry = geometry;
     this.drop = dropPx(look, this.geometry.tyreRadius);
     buildTextures(scene, key, this.geometry);
