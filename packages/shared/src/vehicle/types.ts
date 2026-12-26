@@ -178,6 +178,15 @@ export interface TurbochargerSpec {
   boostDecayTimeS?: number;
   /** Air mass the compressor can pass before it chokes; absent means not modelled. */
   chokeMassFlowKgS?: number;
+  /** Optional compressor map sampled by pressure ratio. Flows are corrected inlet kg/s. */
+  compressorMap?: {
+    points: Array<{
+      pressureRatio: number;
+      surgeCorrectedMassFlowKgS: number;
+      chokeCorrectedMassFlowKgS: number;
+      peakEfficiency: number;
+    }>;
+  };
   /** Estimated exhaust mass-flow ceiling of the turbine; absent means turbine flow is not modelled. */
   turbineFlowCapacityKgS?: number;
   /** Estimated turbine isentropic efficiency; used only when shaftInertiaKgM2 enables energy-based spool. */
@@ -373,6 +382,8 @@ export interface EngineSimulationPoint {
   airMassFlowKgS: number;
   /** Ideal-gas estimate of compressor shaft power at the current pressure ratio, in kW. */
   compressorPowerKw: number;
+  /** Compressor map operating region; normal when no map is configured. */
+  compressorOperatingRegion: "normal" | "surge" | "choke";
   /** Estimated exhaust-gas temperature immediately upstream of the turbine, °C. */
   turbineInletTemperatureC: number;
   /** Estimated turbine shaft power available, in kW. */
