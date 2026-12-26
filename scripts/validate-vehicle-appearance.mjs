@@ -9,11 +9,11 @@ const { code } = transformSync(source, { loader: "ts", format: "esm" });
 const { CALIBRATION } = await import("data:text/javascript," + encodeURIComponent(code));
 
 const spriteSource = readFileSync(resolve(assets, "vehicleSprites.ts"), "utf8");
-const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \\{[\\s\\S]*?key: "([^"]+)", file: "([^"]+\\.png)"/gm)];
+const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \{[\s\S]*?key: "([^"]+)", file: "([^"]+\.png)"/gm)];
 const sprites = new Map(spriteEntries.map((match) => [match[1], match[3]]));
 const spriteTextureKeys = new Map(spriteEntries.map((match) => [match[1], match[2]]));
 const vehicleInfoSource = readFileSync(resolve(assets, "vehicleInfo.ts"), "utf8");
-const vehicleInfoIds = new Set([...vehicleInfoSource.matchAll(/^  "([^"]+)": \\{/gm)].map((match) => match[1]));
+const vehicleInfoIds = new Set([...vehicleInfoSource.matchAll(/^  "([^"]+)": \{/gm)].map((match) => match[1]));
 const catalogSources = [
   readFileSync(resolve(root, "packages/shared/src/vehicle/vehicleCatalog.ts"), "utf8"),
   readFileSync(resolve(root, "packages/shared/src/vehicle/additionalVehicleCatalog.ts"), "utf8"),
