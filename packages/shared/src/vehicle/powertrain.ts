@@ -7,7 +7,7 @@
  * - engine, wheel and converter parameters are not calibrated against telemetry;
  * - wheelspin is one lumped slip speed for the driven axle with a constant
  *   kinetic grip factor, not a tyre slip-ratio curve; brake lock-up is not modelled;
- * - gearbox shaft inertia and differential behaviour are ignored; turbo spool uses a first-order flow-based response rather than shaft inertia.
+ * - gearbox shaft inertia and differential behaviour are ignored; the optional energy-based turbo model is a lumped estimate, not a calibrated compressor/turbine speed-line map.
  */
 import { calculateEngineFrictionTorqueNm, calculateTurbineSpoolFactor, calculateValidatedEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
@@ -306,7 +306,10 @@ function substep(
 
   if (engine.turbocharger) {
     const turbo = engine.turbocharger;
-    const steadyStateBoost = calculateValidatedEnginePoint(engine, cache.limits, state.engineRpm).boostBar;
+    const steadyStateBoost = calculateValidatedEnginePoint(
+      engine, cache.limits, state.engineRpm, environment.ambientTemperatureC,
+      environment.ambientPressurePa ?? 101_325,
+    ).boostBar;
     const targetBoost = steadyStateBoost * throttle;
     const wastegateEnabled = usesExhaustDrivenTurbo && turbo.wastegateResponseTimeS !== undefined;
     const maximumShaftRpm = turbo.maximumShaftSpeedRpm ?? 150_000;
@@ -360,7 +363,10 @@ function substep(
         const controlledTargetBoost = targetBoost * (1 - state.wastegateOpening);
         const buildingBoost = controlledTargetBoost >= state.inductionBoostBar;
         const turbineDrive = buildingBoost
-          ? calculateTurbineSpoolFactor(engine, state.engineRpm, throttle, environment.ambientTemperatureC, undefined, cache.limits)
+          ? calculateTurbineSpoolFactor(
+            engine, state.engineRpm, throttle, environment.ambientTemperatureC,
+            environment.ambientPressurePa ?? 101_325, cache.limits,
+          )
           : 1;
         const responseTime = buildingBoost
           ? riseTime / Math.max(0.05, turbineDrive)
