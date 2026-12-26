@@ -213,3 +213,4 @@ Russian UI consistency: all 23 additional vehicle factory-output labels in `vehi
 Vehicle-info localization pass: all 23 additional factory power labels now use Russian `л.с.` notation/decimal commas, and generic engine descriptors (turbo, biturbo, supercharged, boxer) are localized while retaining OEM engine codes and proper names.
 
 The appearance validator now also enforces Russian factory power/torque units (`л.с.` and `Н·м`) in every `vehicleInfo.ts` entry; a static audit found all 30/30 labels compliant.
+The Subaru EJ205 display description was refined to the natural Russian term `оппозитный турбомотор`.
