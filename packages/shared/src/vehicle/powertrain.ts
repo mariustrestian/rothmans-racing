@@ -7,7 +7,7 @@
  * - engine, wheel and converter parameters are not calibrated against telemetry;
  * - wheelspin is one lumped slip speed for the driven axle with a constant
  *   kinetic grip factor, not a tyre slip-ratio curve; brake lock-up is not modelled;
- * - gearbox shaft inertia, differential behaviour and turbo shaft lag are ignored.
+ * - gearbox shaft inertia and differential behaviour are ignored; turbo spool uses a first-order flow-based response rather than shaft inertia.
  */
 import { calculateEngineFrictionTorqueNm, calculateTurbineSpoolFactor, calculateValidatedEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
