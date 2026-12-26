@@ -57,7 +57,8 @@ function calculateVolumetricEfficiency(engine: EngineSpec, rpm: number): number 
   const peakRpm = engine.peakVolumetricEfficiencyRpm
     + durationOffset * 32
     - (cam.lobeSeparationAngleDeg - 112) * 28;
-  const curveWidth = clamp(0.43 + durationOffset * 0.0025, 0.3, 0.58);
+  const curveWidth = clamp(0.43 + durationOffset * 0.0025, 0.3, 0.58)
+    * (engine.volumetricEfficiencyWidthScale ?? 1);
   const safeRpm = Math.max(1, rpm);
   const normalizedRpm = Math.log(safeRpm / Math.max(1, peakRpm)) / curveWidth;
   const camShape = Math.exp(-0.5 * normalizedRpm * normalizedRpm);

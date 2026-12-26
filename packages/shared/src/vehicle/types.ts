@@ -251,6 +251,11 @@ export interface EngineSpec {
   peakVolumetricEfficiencyRpm: number;
   /** Crankshaft, flywheel and accessories. Estimate; a default applies if absent. */
   rotationalInertiaKgM2?: number;
+  /**
+   * Widens the volumetric-efficiency curve (1 if absent). Catalogue cars fitted to
+   * factory ratings need a broad curve, or the fit turns parts into wild swings.
+   */
+  volumetricEfficiencyWidthScale?: number;
   /** Explicit flywheel, clutch and accessory inertia, used with a fully specified rotating assembly. */
   flywheelAndAccessoriesInertiaKgM2?: EngineDataField<number>;
   cylinderHead: CylinderHeadSpec;

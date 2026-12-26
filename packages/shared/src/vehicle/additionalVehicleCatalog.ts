@@ -69,6 +69,7 @@ function makeEngine(o: EngineInput): VehicleSpec["engine"] {
     // `peakRpm` here is the intended effective torque-peak region, so compensate for that offset.
     peakVolumetricEfficiencyRpm: o.peakRpm - (o.duration - 222) * 32,
     rotationalInertiaKgM2: o.inertia,
+    volumetricEfficiencyWidthScale: 2.4,
     cylinderHead: { maxFlowCfmPerCylinder: o.flow, valveCountPerCylinder: o.valves },
     camshaft: {
       intakeDurationAt050Deg: o.duration,

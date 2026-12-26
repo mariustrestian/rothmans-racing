@@ -49,6 +49,7 @@ export interface EnginePartEffects {
   peakVolumetricEfficiencyRpm?: number;
   cylinderHead?: Partial<CylinderHeadSpec>;
   camshaft?: Partial<CamshaftSpec>;
+  camshaftUpgrade?: { durationDeg: number; liftMultiplier: number; peakRpmShift: number };
   fuelSystem?: Partial<FuelSystemSpec>;
   turbocharger?: Partial<TurbochargerSpec>;
   /** Fits forced induction to a naturally aspirated engine. */
@@ -201,20 +202,14 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     manufacturer: "Rothmans Parts Lab",
     category: "camshaft",
     description: "Longer duration and additional lift move the engine's breathing range upward. Low-rpm drivability may become less civilised.",
-    technicalEffect: "248° / 244° duration · 10.8 / 10.3 mm lift · 110° LSA",
+    technicalEffect: "+10° duration · +12% lift · VE peak +500 rpm",
     weightDeltaKg: 0.9,
     referencePriceCredits: 1_250,
     compatibility: INLINE_FOUR_OR_SIX,
+    // Relative to the factory cam, so a grind never undoes a sportier stock one.
     effects: {
-      camshaft: {
-        intakeDurationAt050Deg: 248,
-        exhaustDurationAt050Deg: 244,
-        lobeSeparationAngleDeg: 110,
-        intakeValveLiftMm: 10.8,
-        exhaustValveLiftMm: 10.3,
-      },
+      camshaftUpgrade: { durationDeg: 10, liftMultiplier: 1.12, peakRpmShift: 500 },
       peakVolumetricEfficiencyMultiplier: 1.02,
-      peakVolumetricEfficiencyRpm: 5_200,
     },
   },
   {
@@ -223,12 +218,12 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     manufacturer: "Rothmans Parts Lab",
     category: "cylinder-head",
     description: "Port and chamber work increases measured intake-port flow. The gain depends on camshaft timing and engine speed.",
-    technicalEffect: "Flow-bench reference: 160 → 185 CFM per cylinder",
+    technicalEffect: "Port flow +15%",
     weightDeltaKg: 2.7,
     referencePriceCredits: 1_800,
     compatibility: INLINE_FOUR_OR_SIX,
     effects: {
-      cylinderHead: { maxFlowCfmPerCylinder: 185 },
+      flowMultiplier: 1.15,
       peakVolumetricEfficiencyMultiplier: 1.03,
     },
   },
@@ -481,6 +476,8 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   }
   if (effects.peakVolumetricEfficiencyMultiplier !== undefined) {
     engine.peakVolumetricEfficiency *= effects.peakVolumetricEfficiencyMultiplier;
+    // Torque follows VE relative to its peak, so a better peak has to raise BMEP too.
+    engine.naturallyAspiratedBMEPBar *= effects.peakVolumetricEfficiencyMultiplier;
   }
   if (effects.peakVolumetricEfficiencyRpm !== undefined) {
     engine.peakVolumetricEfficiencyRpm = effects.peakVolumetricEfficiencyRpm;
@@ -492,6 +489,15 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   if (effects.ecu) Object.assign(engine.ecu, effects.ecu);
   if (effects.cylinderHead) Object.assign(engine.cylinderHead, effects.cylinderHead);
   if (effects.camshaft) Object.assign(engine.camshaft, effects.camshaft);
+  if (effects.camshaftUpgrade) {
+    const { durationDeg, liftMultiplier, peakRpmShift } = effects.camshaftUpgrade;
+    engine.camshaft.intakeDurationAt050Deg += durationDeg;
+    engine.camshaft.exhaustDurationAt050Deg += durationDeg;
+    engine.camshaft.intakeValveLiftMm *= liftMultiplier;
+    engine.camshaft.exhaustValveLiftMm *= liftMultiplier;
+    // Longer duration already moves the peak 32 rpm per degree; add the rest.
+    engine.peakVolumetricEfficiencyRpm += peakRpmShift - durationDeg * 32;
+  }
   if (effects.fuelSystem) {
     const stockPumpLph = engine.fuelSystem.pumpFlowLph;
     Object.assign(engine.fuelSystem, effects.fuelSystem);
