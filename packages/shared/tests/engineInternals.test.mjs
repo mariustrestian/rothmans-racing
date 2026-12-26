@@ -427,10 +427,15 @@ test("component conditions do not accumulate wear or damage without explicit mod
   const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
   assert.equal(baseline.available, true);
   const next = updateEngineComponentConditions({}, vehicle.engine, baseline, 30);
-  assert.deepEqual(next, {});
+  assert.equal(Object.keys(next).length, vehicle.engine.geometry.cylinders * 2);
+  for (const state of Object.values(next)) {
+    assert.equal(state.stressRatio, null);
+    assert.equal(state.wear, 0);
+    assert.equal(state.damage, 0);
+  }
 });
 
-test("component exposure decays wear and damage only through explicit repair input", () => {
+test("component condition updates preserve accumulated wear and damage until repaired", () => {
   const vehicle = withInternals();
   configureReciprocatingMasses(vehicle);
   const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
@@ -438,11 +443,18 @@ test("component exposure decays wear and damage only through explicit repair inp
   const rod = vehicle.engine.internals.connectingRods[0];
   rod.maximumTensileLoadN = { value: baseline.cylinders[0].peakTensileLoadN / 2, provenance };
   rod.overloadDamageRatePerSecond = { value: 0.01, provenance };
-  const state = updateEngineComponentConditions({}, vehicle.engine,
-    calculateEngineMechanicalLoads(vehicle.engine, 6_000), 2);
-  assert.ok(state["rod-1"].damage > 0);
-  const repaired = { ...state, "rod-1": { ...state["rod-1"], damage: 0, wear: 0 } };
-  assert.equal(repaired["rod-1"].damage, 0);
-  assert.equal(repaired["rod-1"].wear, 0);
+
+  const previous = {
+    "rod-1": { stressRatio: 0.8, wear: 0.4, damage: 0.3 },
+  };
+  const updated = updateEngineComponentConditions(
+    previous,
+    vehicle.engine,
+    calculateEngineMechanicalLoads(vehicle.engine, 6_000),
+    2,
+  );
+  assert.ok(updated["rod-1"].stressRatio > previous["rod-1"].stressRatio);
+  assert.ok(updated["rod-1"].wear >= previous["rod-1"].wear);
+  assert.ok(updated["rod-1"].damage > previous["rod-1"].damage);
 });
 
