@@ -359,6 +359,8 @@ export interface EngineSimulationPoint {
   intakeAirTemperatureC: number;
   volumetricEfficiency: number;
   airMassFlowKgS: number;
+  /** Ideal-gas estimate of compressor shaft power at the current pressure ratio, in kW. */
+  compressorPowerKw: number;
   fuelMassFlowKgS: number;
   ignitionAdvanceDeg: number;
   ignitionEfficiency: number;
