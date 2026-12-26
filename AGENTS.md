@@ -320,3 +320,10 @@ This improves consistency between the steady-state airflow/fuelling model and tr
 ## Compressor shaft-power demand estimate (26.12.2026)
 
 The steady-state engine point now exposes an ideal-gas estimate of compressor shaft-power demand. It uses actual modelled air mass flow, manifold-to-ambient pressure ratio, ambient inlet temperature and the configured compressor efficiency. This is diagnostic output only and does not yet alter engine torque or turbo transient behaviour. No turbine-power balance is claimed: that requires exhaust-side temperature and pressure/expansion data, plus a calibrated turbine efficiency and rotor inertia. Regression coverage checks zero compressor demand without boost and increasing demand for the staged turbo. Tests are authored but have not been executed locally.
+
+
+## Exhaust-energy and energy-based turbo shaft model (26.12.2026)
+
+Engine simulation points now report a lumped exhaust turbine-inlet temperature and estimated turbine shaft power. The estimate assigns 25% of fuel lower-heating-value power to exhaust sensible energy, uses a fixed exhaust heat capacity, and applies an idealized expansion-work relation with configurable turbine efficiency and expansion ratio. These are explicit game-model assumptions, not measured vehicle data or a turbine map.
+
+When a turbocharger declares `shaftInertiaKgM2`, `turbineEfficiency`, and `turbineExpansionRatio`, transient spool switches to an energy balance: turbine power accelerates the shared rotor, compressor power loads it, rotor inertia controls angular acceleration, and shaft speed limits boost. Maximum shaft speed defaults to 150,000 RPM. Legacy turbo configurations retain the prior first-order spool model. The energy model is opt-in until per-turbo values can be calibrated. Regression tests cover positive exhaust/turbine power and bounded rotor acceleration. Tests have been authored but not executed locally.
