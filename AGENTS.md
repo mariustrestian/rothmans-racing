@@ -298,3 +298,8 @@ Added four independently selectable physical components: 70 mm throttle body, tu
 
 
 The integrated turbo/airflow/fuel regression now assembles the Duster with staged boost, intercooling, all four intake flow stages, all four exhaust stages, larger injectors, a 450 L/h pump and a 350 kPa regulator. It checks that both path capacities, measured air mass flow and output rise over stock, fuel delivery remains bounded by the injector/pump calculation, and the resulting car completes a 500 m simulation. This is a regression specification only until the shared package test suite is executed.
+
+
+## Turbine flow restriction (26.12.2026)
+
+The steady-state engine model supports an optional estimated turbine exhaust-mass-flow ceiling, separate from compressor choke flow. When configured, requested boost is derated as estimated exhaust flow (air plus fuel) exceeds that ceiling; resulting manifold pressure then feeds the existing charge-temperature, intake-flow, fuel, and torque calculations. The estimate is intentionally first-order: it is not a compressor/turbine map, shaft-power balance, exhaust-temperature/enthalpy model, or transient wastegate controller. Existing turbo definitions without the optional field preserve their previous behaviour. Regression coverage compares an unrestricted Stage 1 Duster turbo with a deliberately restrictive turbine ceiling. Tests are authored but have not been executed locally.
