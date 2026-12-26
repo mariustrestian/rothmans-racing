@@ -74,3 +74,43 @@ test("factory-turbo stages raise the diesel's power", () => {
   assert.ok(power(["turbo-stage-1"]) > power([]) * 1.1);
   assert.ok(power(["turbo-stage-2"]) > power(["turbo-stage-1"]));
 });
+
+test("expanded hardware supports a coherent multi-system diesel build", () => {
+  let installed = [];
+  for (const id of [
+    "turbo-stage-1",
+    "intercooler-pro",
+    "injectors-1000cc",
+    "fuel-pump-450",
+    "radiator-competition",
+    "oil-cooler-thermostatic",
+    "camshaft-stage-1",
+    "exhaust-76mm",
+    "clutch-triple-plate",
+    "tyres-slick",
+  ]) {
+    installed = installEnginePart(duster, installed, id);
+  }
+
+  const { vehicle, installedParts, addedMassKg } = buildVehicleWithParts(duster, installed);
+  assert.equal(installedParts.length, 10);
+  assert.equal(vehicle.engine.fuelSystem.injectorFlowCcMin, 1000);
+  assert.equal(vehicle.engine.fuelSystem.pumpFlowLph, 450);
+  assert.equal(vehicle.engine.turbocharger.intercoolerEffectiveness, 0.91);
+  assert.ok(vehicle.engine.cooling.radiatorKwPerK > 1);
+  assert.ok(vehicle.transmission.clutchTorqueCapacityNm > duster.transmission.clutchTorqueCapacityNm);
+  assert.equal(vehicle.frontTires.compound, "slick");
+  assert.ok(Number.isFinite(addedMassKg));
+  assert.ok(estimateDragRun(vehicle, 500).timeS < 60);
+});
+
+test("every catalogue definition has a unique stable ID and valid numeric metadata", () => {
+  const ids = ENGINE_PART_CATALOG.map((part) => part.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const part of ENGINE_PART_CATALOG) {
+    assert.ok(part.id.length > 2);
+    assert.ok(Number.isFinite(part.weightDeltaKg), part.id);
+    assert.ok(Number.isFinite(part.referencePriceCredits) && part.referencePriceCredits >= 0, part.id);
+    assert.ok(part.name.length > 0 && part.description.length > 0, part.id);
+  }
+});
