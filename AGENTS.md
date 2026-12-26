@@ -154,3 +154,12 @@
 - Audi 100 C4 2.3E: FWD sedan wheelbase 2687 mm, curb mass 1370 kg.
 
 Regression coverage теперь включает эти параметры, gearbox ratios для выбранных Golf/Evo/Shelby, и число передач у всех 23 дополнительных автомобилей. Изменения ещё не прогонялись локально; тесты пока только добавлены.
+
+Дополнительная сверка drivetrain/chassis:
+
+- Honda EK4 B16A2: исправлены пятая передача (0.875), final drive (4.266) и wheelbase (2620 mm); штатная шина 195/55R15 подтверждена. Значения 0.848/4.400 относились к другой спецификации двигателя/рынка.
+- Nissan R34 source note теперь ссылается на брошюру Nissan 2000 для 25GT Turbo coupe 5MT, а не на каталог другой даты/рынка.
+- Audi 100 C4 wheelbase уточнён до 2687 mm.
+- Добавлены отдельные regression tests для Civic drivetrain/wheelbase/tyre, а также для gearbox ratios Golf III, Evo VIII и Shelby GT500.
+
+Все эти тесты пока не запускались; окончательную валидацию выполнить в конце этапа.
