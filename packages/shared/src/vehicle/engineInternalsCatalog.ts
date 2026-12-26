@@ -260,6 +260,18 @@ const sources: Record<string, EngineDimensionSource> = {
     crankRodJournalMm: 47.824,
     mainBearingCount: 5,
   },
+  "amg-m177-40-v8": {
+    provenance: {
+      kind: "oem-service-manual",
+      reference: "Mercedes-Benz WIS AR03.20-P-4351MNP, Engine 177 crankshaft inspection and bearing data",
+      url: "https://lemon-manuals.org.ua/Mercedes%20Benz/2021/GLS63%20AMG/Repair%20and%20Diagnosis%20%28Single%20Page%29/Engine%20Mechanical/Mechanical/Crank%20Assembly%20-%20167%20Chassis/Testing%20%26%20Repair/Remove%2FInstall%20Crankshaft/Remove%2FInstall%20Crankshaft%20-%20AR03.20-P-4351MNP/",
+      notes: "Engine 177 WIS standard main journal range 63.945–63.965 mm, crankpin 51.945–51.965 mm, and main-bearing radial clearance 0.022–0.046 mm. Stored as range midpoints.",
+    },
+    crankMainJournalMm: 63.955,
+    crankRodJournalMm: 51.955,
+    mainBearingOilClearanceMm: 0.034,
+    mainBearingCount: 5,
+  },
   "vw-baa-32-vr6": {
     provenance: {
       kind: "oem-service-manual",
