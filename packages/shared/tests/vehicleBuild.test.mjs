@@ -7,6 +7,7 @@ import {
   migrateVehicleBuild,
   resolveVehicleBuild,
   validateVehicleBuild,
+  installEnginePart,
 } from '../dist/index.js';
 
 const vehicle = VEHICLE_CATALOG[0];
@@ -142,4 +143,23 @@ test('invalid component condition values are rejected instead of silently normal
     () => migrateVehicleBuild(vehicle, JSON.parse(JSON.stringify(source))),
     /componentConditions contains an invalid component state/,
   );
+});
+
+
+test('physical slots allow independent intake duct and airbox upgrades', () => {
+  const source = createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ['cold-air-intake', 'intake-ram-air'],
+  });
+  assert.deepEqual(source.installedComponents.map((item) => item.slotId).sort(), ['intake', 'intake-duct']);
+  assert.equal(validateVehicleBuild(source, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+
+  const resolved = resolveVehicleBuild(vehicle, source);
+  const single = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ['cold-air-intake'],
+  }));
+  assert.ok(resolved.vehicle.engine.airPath.intakeCapacityKgS > single.vehicle.engine.airPath.intakeCapacityKgS);
+
+  const replacedIds = installEnginePart(vehicle,
+    source.installedComponents.map((item) => item.definitionId), 'cold-air-intake');
+  assert.deepEqual(replacedIds.sort(), ['cold-air-intake', 'intake-ram-air']);
 });
