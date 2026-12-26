@@ -27,6 +27,7 @@ import {
 } from "@rothmans/shared";
 import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
 import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
+import { invalidatePersistedVehicleBuild, updatePersistedVehicleBuild } from "./vehicleBuildStorage";
 
 export { CAR_PRICES, TANK_L };
 export type { CarState, CareerState };
@@ -37,6 +38,21 @@ const STORAGE_KEY = "rothmans-racing:career:v2";
 function write(state: CareerState): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Career remains the owner of progression/inventory; mirror only the
+    // installed hardware and aggregate condition into any existing v1 build.
+    for (const [vehicleId, car] of Object.entries(state.cars)) {
+      updatePersistedVehicleBuild(vehicleId, (build) => {
+        build.installedComponents = car.installed.flatMap((id) => {
+          const part = getEnginePart(id);
+          return part ? [{ definitionId: id, instanceId: `legacy:${id}`, slotId: part.category }] : [];
+        });
+        build.orphanedLegacyPartIds = [...new Set([
+          ...build.orphanedLegacyPartIds,
+          ...car.installed.filter((id) => !getEnginePart(id)),
+        ])];
+        build.condition = { ...car.condition };
+      });
+    }
     return true;
   } catch (error) {
     console.warn("[Rothmans Racing] Could not save the career:", error);
@@ -67,6 +83,7 @@ function forgetSetup(vehicleId: string, namespaces: readonly string[] = ["ecu", 
   try {
     for (const namespace of namespaces) window.localStorage.removeItem(getVehicleStorageKey(namespace, vehicleId));
   } catch { /* storage unavailable: the career write reports it */ }
+  invalidatePersistedVehicleBuild(vehicleId);
 }
 
 /** Begins from scratch: one stock car, no money. */

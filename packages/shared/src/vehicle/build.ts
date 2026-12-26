@@ -54,13 +54,19 @@ export interface VehicleBuildEngineSetup {
   ecu: EngineECUSettings;
 }
 
+/** User-adjustable values only. Clutch capacity is derived from fitted hardware. */
+export interface VehicleBuildTransmissionSetup {
+  gearRatios: number[];
+  finalDriveRatio: number;
+}
+
 export interface VehicleBuild {
   schemaVersion: typeof VEHICLE_BUILD_SCHEMA_VERSION;
   buildId: string;
   vehicleId: string;
   installedComponents: InstalledComponentRef[];
   engineSetup: VehicleBuildEngineSetup;
-  transmissionSetup: TransmissionTuningSettings;
+  transmissionSetup: VehicleBuildTransmissionSetup;
   chassisSetup: ChassisTuningSettings;
   /** Legacy aggregate condition is retained until component-level condition lands. */
   condition?: CarCondition;
@@ -171,8 +177,8 @@ function cloneBuild(build: VehicleBuild): VehicleBuild {
     installedComponents: build.installedComponents.map((item) => ({ ...item })),
     engineSetup: { ecu: { ...build.engineSetup.ecu } },
     transmissionSetup: {
-      ...build.transmissionSetup,
       gearRatios: [...build.transmissionSetup.gearRatios],
+      finalDriveRatio: build.transmissionSetup.finalDriveRatio,
     },
     chassisSetup: { ...build.chassisSetup },
     ...(build.condition ? { condition: cloneCondition(build.condition)! } : {}),
@@ -216,10 +222,16 @@ export function createVehicleBuildFromLegacy(
     engineSetup: {
       ecu: normalizeEngineECUSettings(assembled.vehicle.engine, ecuCandidate),
     },
-    transmissionSetup: normalizeTransmissionTuning(assembled.vehicle, {
-      ...transmissionDefaults,
-      ...(legacy.transmission ?? {}),
-    }),
+    transmissionSetup: (() => {
+      const normalized = normalizeTransmissionTuning(assembled.vehicle, {
+        ...transmissionDefaults,
+        ...(legacy.transmission ?? {}),
+      });
+      return {
+        gearRatios: [...normalized.gearRatios],
+        finalDriveRatio: normalized.finalDriveRatio,
+      };
+    })(),
     chassisSetup: normalizeChassisTuning(assembled.vehicle, {
       ...chassisDefaults,
       ...(legacy.chassis ?? {}),
@@ -284,7 +296,6 @@ export function migrateVehicleBuild(
       && Array.isArray(transmissionSetup.gearRatios)
       && transmissionSetup.gearRatios.every((value) => typeof value === "number")
       && typeof transmissionSetup.finalDriveRatio === "number"
-      && typeof transmissionSetup.clutchTorqueCapacityNm === "number"
       && chassisSetup !== null
       && typeof chassisSetup.frontPressureKpa === "number"
       && typeof chassisSetup.rearPressureKpa === "number"
@@ -462,7 +473,11 @@ export function resolveVehicleBuild(
     engine: applyEngineECUSettings(result.vehicle.engine, build.engineSetup.ecu),
   };
   if (options.applyTransmissionSetup !== false) {
-    vehicle = applyTransmissionTuning(vehicle, build.transmissionSetup);
+    vehicle = applyTransmissionTuning(vehicle, {
+      ...build.transmissionSetup,
+      // Capacity belongs to the fitted clutch hardware, not the tune save.
+      clutchTorqueCapacityNm: vehicle.transmission.clutchTorqueCapacityNm,
+    });
   }
   if (options.applyChassisSetup !== false) {
     vehicle = applyChassisTuning(vehicle, build.chassisSetup);

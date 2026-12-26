@@ -2,6 +2,7 @@ import { getDefaultChassisTuning, normalizeChassisTuning } from "@rothmans/share
 import type { ChassisTuningSettings, VehicleSpec } from "@rothmans/shared";
 
 import { getVehicleStorageKey } from "./selectedVehicle";
+import { updatePersistedVehicleBuild } from "./vehicleBuildStorage";
 
 export function loadChassisTuning(vehicle: VehicleSpec): ChassisTuningSettings {
   try {
@@ -15,6 +16,9 @@ export function loadChassisTuning(vehicle: VehicleSpec): ChassisTuningSettings {
 export function saveChassisTuning(vehicle: VehicleSpec, settings: ChassisTuningSettings): void {
   try {
     window.localStorage.setItem(getVehicleStorageKey("chassis", vehicle.id), JSON.stringify(settings));
+    updatePersistedVehicleBuild(vehicle.id, (build) => {
+      build.chassisSetup = { ...settings };
+    });
   } catch (error) {
     console.warn("[Rothmans Racing] Could not save chassis setup:", error);
   }

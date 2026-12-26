@@ -10,22 +10,30 @@ import { loadChassisTuning } from "./chassisStorage";
 import { loadEngineECUSettings } from "./ecuStorage";
 import { getSelectedVehicle } from "./selectedVehicle";
 import { loadTransmissionTuning } from "./transmissionStorage";
+import { readPersistedVehicleBuild, savePersistedVehicleBuild } from "./vehicleBuildStorage";
 
 /**
- * Transitional adapter: legacy localStorage namespaces remain writable by the
- * existing screens, but every runtime vehicle snapshot now passes through the
- * shared VehicleBuild resolver. This is the seam used by the next persistence
- * migration step; no consumer should compose part effects itself.
+ * Canonical v1 is read first. When absent, the legacy career and tuning stores
+ * are converted once and the complete build is persisted for subsequent reads.
  */
 function loadVehicleBuild(vehicle: VehicleSpec): VehicleBuild {
+  let canonicalReadFailed = false;
+  try {
+    const persisted = readPersistedVehicleBuild(vehicle);
+    if (persisted) return persisted;
+  } catch (error) {
+    // Never overwrite an unreadable or newer schema record with an older build.
+    canonicalReadFailed = true;
+    console.warn("[Rothmans Racing] Canonical build could not be read; using legacy state:", error);
+  }
+
   const installedPartIds = loadInstalledPartIds(vehicle.id);
   const partsVehicle = buildVehicleWithParts(vehicle, installedPartIds).vehicle;
   const transmission = loadTransmissionTuning(partsVehicle);
-
-  return createVehicleBuildFromLegacy(vehicle, {
+  const migrated = createVehicleBuildFromLegacy(vehicle, {
     installedPartIds,
     ecu: loadEngineECUSettings(partsVehicle.engine, vehicle.id),
-    // Clutch capacity is a property of the fitted clutch, never a stale slider.
+    // Clutch capacity is hardware-defined, not a persisted slider value.
     transmission: {
       ...transmission,
       clutchTorqueCapacityNm: partsVehicle.transmission.clutchTorqueCapacityNm,
@@ -33,6 +41,9 @@ function loadVehicleBuild(vehicle: VehicleSpec): VehicleBuild {
     chassis: loadChassisTuning(partsVehicle),
     condition: loadCareer()?.cars[vehicle.id]?.condition,
   });
+
+  if (!canonicalReadFailed) savePersistedVehicleBuild(migrated);
+  return migrated;
 }
 
 function resolve(

@@ -81,3 +81,15 @@ test('resolver preserves the old un-tuned build snapshot mode', () => {
   assert.equal(tuned.vehicle.transmission.finalDriveRatio, 5.4);
   assert.equal(tuned.vehicle.chassis.centerOfGravityHeightMm, (vehicle.chassis.centerOfGravityHeightMm ?? 520) - 25);
 });
+
+test('clutch capacity is resolved from installed hardware, not persisted as a tune value', () => {
+  const build = createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ['clutch-race'],
+    transmission: { clutchTorqueCapacityNm: 300 },
+  });
+  assert.equal(Object.hasOwn(build.transmissionSetup, 'clutchTorqueCapacityNm'), false);
+
+  const resolved = resolveVehicleBuild(vehicle, build);
+  const stock = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle));
+  assert.ok(resolved.vehicle.transmission.clutchTorqueCapacityNm > stock.vehicle.transmission.clutchTorqueCapacityNm);
+});

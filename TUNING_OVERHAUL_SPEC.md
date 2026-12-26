@@ -432,6 +432,31 @@ Primary source files inspected:
   - `loadCurrentVehicle()` and `buildRaceCar()`: full setup + current aggregate condition.
 - Added focused tests for legacy migration, orphan preservation, v1 round-trip, future-schema rejection and resolver modes.
 
-**Deliberately transitional:** existing UI writers and localStorage namespaces have not yet been replaced by a single persisted v1 record. The resolver currently adapts their state into a canonical snapshot at the boundary. The next persistence step must update all write paths (ECU, transmission, chassis, installed parts and car condition) atomically before the new record becomes the sole authority.
+**Persistence rollout:** the client now reads the versioned v1 record first. On first access, it migrates the legacy split stores into `rothmans-racing:vehicle-build:<vehicleId>:v1`. ECU, transmission and chassis write paths patch an existing v1 record; career writes mirror installed component references and aggregate condition. Legacy keys remain as compatibility mirrors and as a recovery source if a canonical record cannot be read. This dual-write rollout is intentionally non-atomic across localStorage keys; it should be removed only after the UI and career state have fully moved to the canonical domain object.
 
 **Known boundary:** the current catalogue still exposes one item per `EnginePartCategory`, and its `buildVehicleWithParts()` still enforces that rule. The slot contract can express multi-fit slots, but enabling those requires component definitions and simulation consumers to support multiple instances first. No physics effects or career/economy behaviour were changed in this checkpoint.
+
+
+### 11.1 Persistence implementation details
+
+- Canonical storage is isolated in `apps/client/src/state/vehicleBuildStorage.ts`; it owns the v1 key, schema migration, full writes, partial updates and invalidation.
+- `currentBuild.ts` reads canonical first. If no record exists, it assembles the old stores, creates the canonical object and persists it.
+- ECU, transmission and chassis save functions patch canonical state and still write their legacy keys for compatibility during rollout.
+- The career writer patches installed hardware and aggregate condition into any existing canonical record. Career continues to own credits, ownership, purchased inventory and progression; these are not tuning-build data.
+- Starting a new career, buying a car, or resetting a hardware-supplied ECU map invalidates that car's canonical record so the next read safely rebuilds from the intended legacy defaults.
+- Clutch torque capacity is deliberately excluded from `VehicleBuild.transmissionSetup`: it is derived from the installed clutch hardware. The resolver re-injects the hardware capacity before applying editable gear ratios/final drive. This avoids stale saved settings overriding a fitted clutch.
+
+**Remaining Stage 1 work:** replace the dual-write compatibility bridge with canonical writes from every relevant screen, then remove the obsolete ECU/transmission/chassis settings keys and the duplicated installed-part/condition fields from career saves. That removal is not part of this commit because it would change the career save contract and needs its own migration tests.
+
+
+### 11.2 Canonical persistence integration checkpoint
+
+The runtime read path and existing mutation paths now share the canonical record:
+
+- `vehicleBuildStorage.ts` reads, migrates, writes, patches and invalidates the v1 record.
+- `currentBuild.ts` reads canonical v1 first and only reconstructs from legacy stores when no canonical record exists. An unreadable or newer record is not overwritten by a fallback.
+- ECU, transmission and chassis save functions patch the canonical record while retaining the old keys as temporary compatibility mirrors.
+- The career writer mirrors installed component references and aggregate condition after career state changes. This covers part installation/removal, repair/service, refuelling, and post-race wear without moving credits, ownership or progression into the tuning schema.
+- Full setup resets and hardware-supplied ECU map resets invalidate the canonical record; the next read reconstructs it from the updated legacy mirrors and factory defaults.
+
+This is a dual-write migration, not yet the final removal of the old data shape. LocalStorage does not provide a transaction spanning all these keys; the canonical record is the runtime read authority, while career and legacy namespaces remain recoverable compatibility state until their consumers are migrated.
