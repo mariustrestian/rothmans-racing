@@ -63,6 +63,10 @@ export interface EnginePistonSpec extends EngineInternalComponentSpec {
 }
 
 export interface EngineConnectingRodSpec extends EngineInternalComponentSpec {
+  /** Big-end mass rotating with the crank throw; excludes the small end. */
+  rotatingMassKg?: EngineDataField<number>;
+  /** Small-end mass moving with the piston; excludes the big end. */
+  reciprocatingMassKg?: EngineDataField<number>;
   centerToCenterLengthMm?: EngineDataField<number>;
   bigEndBoreMm?: EngineDataField<number>;
   smallEndBoreMm?: EngineDataField<number>;
@@ -192,6 +196,8 @@ export interface EngineSpec {
   peakVolumetricEfficiencyRpm: number;
   /** Crankshaft, flywheel and accessories. Estimate; a default applies if absent. */
   rotationalInertiaKgM2?: number;
+  /** Explicit flywheel and accessory inertia, used with a fully specified rotating assembly. */
+  flywheelAndAccessoriesInertiaKgM2?: EngineDataField<number>;
   cylinderHead: CylinderHeadSpec;
   camshaft: CamshaftSpec;
   fuelSystem: FuelSystemSpec;

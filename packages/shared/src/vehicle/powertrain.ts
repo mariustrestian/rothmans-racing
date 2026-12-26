@@ -100,6 +100,52 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
   };
 }
 
+/**
+ * Crankshaft-referred equivalent engine inertia.
+ *
+ * Detailed mode is deliberately all-or-nothing: it replaces the legacy
+ * aggregate rather than adding to it, preventing crankshaft double-counting.
+ * Reciprocating inertia is the cycle-averaged slider-crank kinetic-energy
+ * equivalent; rod big-end mass is treated as rotating at crank radius.
+ */
+export function getEngineRotationalInertiaKgM2(engine: EngineSpec): number {
+  const internals = engine.internals;
+  const complete = internals
+    && internals.crankshaft.rotationalInertiaKgM2
+    && engine.flywheelAndAccessoriesInertiaKgM2
+    && internals.pistons.every((piston) => piston.massKg)
+    && internals.connectingRods.every((rod) =>
+      rod.rotatingMassKg && rod.reciprocatingMassKg && rod.centerToCenterLengthMm);
+  if (!complete) return engine.rotationalInertiaKgM2 ?? DEFAULT_ENGINE_INERTIA_KG_M2;
+
+  const crankRadiusM = (internals.crankshaft.strokeMm?.value
+    ?? engine.geometry.strokeMm) / 2_000;
+  const total = internals.crankshaft.rotationalInertiaKgM2!.value
+    + engine.flywheelAndAccessoriesInertiaKgM2!.value;
+  const sampleCount = 128;
+  let reciprocatingVelocityFactor = 0;
+  for (let sample = 0; sample < sampleCount; sample += 1) {
+    const theta = 2 * Math.PI * (sample + 0.5) / sampleCount;
+    const sine = Math.sin(theta);
+    const cosine = Math.cos(theta);
+    const rodLengthM = internals.connectingRods[0]!.centerToCenterLengthMm!.value / 1_000;
+    const root = Math.sqrt(rodLengthM ** 2 - crankRadiusM ** 2 * sine ** 2);
+    const dxDTheta = crankRadiusM * sine
+      + crankRadiusM ** 2 * sine * cosine / root;
+    reciprocatingVelocityFactor += dxDTheta ** 2 / sampleCount;
+  }
+
+  let componentInertia = total;
+  for (let index = 0; index < internals.pistons.length; index += 1) {
+    const piston = internals.pistons[index]!;
+    const rod = internals.connectingRods[index]!;
+    componentInertia += rod.rotatingMassKg!.value * crankRadiusM ** 2;
+    componentInertia += (piston.massKg!.value + rod.reciprocatingMassKg!.value)
+      * reciprocatingVelocityFactor;
+  }
+  return componentInertia;
+}
+
 export function getRevLimitRpm(vehicle: VehicleSpec): number {
   return Math.min(resolveEngineMechanicalLimits(vehicle.engine).maximumRpm, vehicle.engine.ecu.revLimiterRpm);
 }
@@ -252,7 +298,7 @@ function substep(
   const radius = getDrivenTireRadiusM(vehicle);
   const ratio = transmission.gearRatios[state.gearIndex]! * transmission.finalDriveRatio;
   const efficiency = transmission.drivetrainEfficiency * (0.75 + 0.25 * transmission.transmissionHealth);
-  const inertia = engine.rotationalInertiaKgM2 ?? DEFAULT_ENGINE_INERTIA_KG_M2;
+  const inertia = getEngineRotationalInertiaKgM2(engine);
   const speed = state.dynamics.speedMps;
   const slipSpeed = state.wheelSlipMps;
   const clutchSpeed = (speed + slipSpeed) / radius * ratio;

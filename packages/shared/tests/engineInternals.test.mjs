@@ -6,6 +6,7 @@ import {
   createEngineDynoCurve,
   createPowertrainState,
   getRevLimitRpm,
+  getEngineRotationalInertiaKgM2,
   stepPowertrain,
   normalizeEngineECUSettings,
   prototypeTurboCoupe,
@@ -227,3 +228,40 @@ test("the transient engine integrator never exceeds a fitted component RPM ceili
 
   assert.ok(state.engineRpm <= 3_000 + 1e-9, `engine oversped to ${state.engineRpm} RPM`);
 });
+
+test("detailed rotating assembly inertia replaces rather than double-counts the legacy aggregate", () => {
+  const vehicle = withInternals();
+  vehicle.engine.rotationalInertiaKgM2 = 0.9;
+  vehicle.engine.internals.crankshaft.rotationalInertiaKgM2 = { value: 0.08, provenance };
+  vehicle.engine.flywheelAndAccessoriesInertiaKgM2 = { value: 0.06, provenance };
+  vehicle.engine.internals.pistons.forEach((piston) => {
+    piston.massKg = { value: 0.45, provenance };
+  });
+  vehicle.engine.internals.connectingRods.forEach((rod) => {
+    rod.massKg = { value: 0.62, provenance };
+    rod.rotatingMassKg = { value: 0.22, provenance };
+    rod.reciprocatingMassKg = { value: 0.18, provenance };
+    rod.centerToCenterLengthMm = { value: 140, provenance };
+  });
+
+  const detailed = getEngineRotationalInertiaKgM2(vehicle.engine);
+  assert.ok(detailed > 0.14 && detailed < 0.20, `unexpected detailed inertia: ${detailed}`);
+  assert.ok(detailed < vehicle.engine.rotationalInertiaKgM2);
+});
+
+test("incomplete detailed rotating assembly falls back to legacy aggregate inertia", () => {
+  const vehicle = withInternals();
+  vehicle.engine.rotationalInertiaKgM2 = 0.23;
+  vehicle.engine.internals.crankshaft.rotationalInertiaKgM2 = { value: 0.08, provenance };
+  assert.equal(getEngineRotationalInertiaKgM2(vehicle.engine), 0.23);
+});
+
+test("connecting rod mass split cannot exceed total rod mass", () => {
+  const vehicle = withInternals();
+  const rod = vehicle.engine.internals.connectingRods[0];
+  rod.massKg = { value: 0.5, provenance };
+  rod.rotatingMassKg = { value: 0.3, provenance };
+  rod.reciprocatingMassKg = { value: 0.25, provenance };
+  assert.throws(() => validateVehicleSpec(vehicle), /cannot exceed total rod mass/);
+});
+

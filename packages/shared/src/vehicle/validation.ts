@@ -151,6 +151,18 @@ function validateEngineInternals(engine: EngineSpec): void {
   validateOptionalPositiveField(internals.crankshaft.mainJournalDiameterMm, "Crankshaft main-journal diameter");
   validateOptionalPositiveField(internals.crankshaft.rodJournalDiameterMm, "Crankshaft rod-journal diameter");
   validateOptionalPositiveField(internals.crankshaft.rotationalInertiaKgM2, "Crankshaft rotational inertia");
+  internals.connectingRods.forEach((rod, index) => {
+    validateOptionalPositiveField(rod.rotatingMassKg, `Connecting rod ${index + 1} rotating mass`);
+    validateOptionalPositiveField(rod.reciprocatingMassKg, `Connecting rod ${index + 1} reciprocating mass`);
+    if (rod.massKg && rod.rotatingMassKg && rod.reciprocatingMassKg
+      && rod.rotatingMassKg.value + rod.reciprocatingMassKg.value > rod.massKg.value + 1e-9) {
+      throw new Error(`Connecting rod ${index + 1} rotating and reciprocating masses cannot exceed total rod mass.`);
+    }
+    if (rod.centerToCenterLengthMm
+      && rod.centerToCenterLengthMm.value <= (internals.crankshaft.strokeMm?.value ?? engine.geometry.strokeMm) / 2) {
+      throw new Error(`Connecting rod ${index + 1} length must exceed crank throw radius.`);
+    }
+  });
 }
 
 export function validateEngineSpec(engine: EngineSpec): void {
@@ -180,6 +192,7 @@ export function validateEngineSpec(engine: EngineSpec): void {
     throw new Error("Redline RPM must be greater than idle RPM.");
   }
   validateEngineInternals(engine);
+  validateOptionalPositiveField(engine.flywheelAndAccessoriesInertiaKgM2, "Flywheel and accessories rotational inertia");
   const mechanicalLimits = resolveEngineMechanicalLimits(engine);
   if (mechanicalLimits.maximumRpm < engine.geometry.idleRpm + 500) {
     throw new Error("An engine internal component RPM limit must be at least 500 RPM above idle.");
