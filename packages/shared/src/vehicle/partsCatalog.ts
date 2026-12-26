@@ -70,6 +70,8 @@ export interface EnginePartEffects {
 
 export interface EnginePartDefinition {
   id: string;
+  /** Physical installation slot; defaults to category for legacy catalogue entries. */
+  slotId?: string;
   name: string;
   manufacturer: string;
   category: EnginePartCategory;
@@ -487,11 +489,11 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: { flowMultiplier: 1.28, peakVolumetricEfficiencyMultiplier: 1.02 },
   },
   {
-    id: "intake-ram-air", name: "Sealed Cold-Air Intake", manufacturer: "Rothmans Parts Lab", category: "intake",
-    description: "A sealed cold-air feed and larger filter reduce intake restriction. Temperature benefit is not separately modelled yet.",
-    technicalEffect: "Intake capacity ×1.65 · peak VE ×1.025",
-    weightDeltaKg: -0.8, referencePriceCredits: 720, compatibility: ANY,
-    effects: { intakeCapacityMultiplier: 1.65, peakVolumetricEfficiencyMultiplier: 1.025 },
+    id: "intake-ram-air", slotId: "intake-duct", name: "Ram-Air Duct", manufacturer: "Rothmans Parts Lab", category: "intake",
+    description: "A dedicated low-restriction front duct can be combined with a separate airbox/filter upgrade. Intake temperature is not independently simulated.",
+    technicalEffect: "Intake capacity ×1.12",
+    weightDeltaKg: -0.4, referencePriceCredits: 420, compatibility: ANY,
+    effects: { intakeCapacityMultiplier: 1.12 },
   },
   {
     id: "exhaust-76mm", name: "76 mm Competition Exhaust", manufacturer: "Rothmans Parts Lab", category: "exhaust",
@@ -582,8 +584,13 @@ export function installEnginePart(
 ): string[] {
   const part = getEnginePart(partId);
   if (!part) throw new Error(`Unknown engine part: ${partId}`);
-  // Each category is a single replacement slot: fitting a new turbo replaces the old turbo.
-  const others = installedPartIds.filter((installedId) => getEnginePart(installedId)?.category !== part.category);
+  // Physical slots are independent from UI/catalogue categories. Legacy parts
+  // continue to occupy their category-named slot unless they declare a slotId.
+  const targetSlotId = part.slotId ?? part.category;
+  const others = installedPartIds.filter((installedId) => {
+    const installed = getEnginePart(installedId);
+    return installed !== undefined && (installed.slotId ?? installed.category) !== targetSlotId;
+  });
   const target = part.category === "induction" ? baseVehicle : buildVehicleWithParts(baseVehicle, others).vehicle;
   const compatibility = checkEnginePartCompatibility(target, part);
   if (!compatibility.compatible) throw new Error(compatibility.reason ?? "Part is not compatible.");
@@ -711,7 +718,7 @@ export function buildVehicleWithParts(
   // Sized from the factory engine, so bigger injectors do not grow the radiator.
   vehicle.engine.cooling = stockCooling(baseVehicle.engine);
 
-  const seenCategories = new Set<EnginePartCategory>();
+  const seenSlots = new Set<string>();
   let addedMassKg = 0;
   let referencePartsValueCredits = 0;
 
@@ -720,10 +727,11 @@ export function buildVehicleWithParts(
     // against the engine as built, so an intercooler fits a supercharged car.
     const compatibility = checkEnginePartCompatibility(part.category === "induction" ? baseVehicle : vehicle, part);
     if (!compatibility.compatible) throw new Error(compatibility.reason ?? `${part.name} is incompatible.`);
-    if (seenCategories.has(part.category)) {
-      throw new Error(`Only one installed part is allowed in the ${part.category} category.`);
+    const slotId = part.slotId ?? part.category;
+    if (seenSlots.has(slotId)) {
+      throw new Error(`Only one installed part is allowed in the ${slotId} slot.`);
     }
-    seenCategories.add(part.category);
+    seenSlots.add(slotId);
 
     const { effects } = part;
     applyPartEffects(vehicle.engine, effects);
