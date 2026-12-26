@@ -287,6 +287,8 @@ export interface EngineSimulationPoint {
   knockRisk: number;
   targetLambda: number;
   limitReason: EngineLimitReason;
+  /** Maximum brake torque allowed by the mechanical BMEP ceiling, before factory dyno calibration. */
+  mechanicalLimitTorqueNm: number;
   /** Internal component instance IDs that impose the active BMEP ceiling. */
   mechanicalLimitComponentIds?: string[];
 }

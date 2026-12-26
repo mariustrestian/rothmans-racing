@@ -213,6 +213,14 @@ function calculateUncalibratedEnginePoint(
   const knockDerate = 1 - knockRisk * 0.20;
   const leanMixtureDerate = 1 - Math.max(0, engine.ecu.targetLambda - 0.90) * 0.20;
   const torqueNm = grossTorqueNm * limitingFactor * ignitionEfficiency * knockDerate * leanMixtureDerate;
+  // Convert the component BMEP ceiling to an output-torque ceiling using the
+  // same modeled friction and derates. This remains active after factory curve
+  // calibration, which is an empirical correction rather than extra hardware.
+  const mechanicalLimitTorqueNm = Math.max(
+    0,
+    mechanicalLimits.maximumBMEPBar - frictionMepBar,
+  ) * 100_000 * displacementM3ForTorque / (4 * Math.PI)
+    * limitingFactor * ignitionEfficiency * knockDerate * leanMixtureDerate;
   const powerKw = torqueNm * (rpm * 2 * Math.PI / 60) / 1_000;
 
   let limitReason: EngineSimulationPoint["limitReason"] = null;
@@ -236,6 +244,7 @@ function calculateUncalibratedEnginePoint(
     knockRisk,
     targetLambda: engine.ecu.targetLambda,
     limitReason,
+    mechanicalLimitTorqueNm,
     ...(mechanicallyLimited && mechanicalLimits.limitingComponentIds.length > 0
       ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
       : {}),
@@ -356,12 +365,28 @@ export function calculateEnginePoint(
     torqueNm = Math.max(torqueNm, calibration.ratedPeakTorqueNm * floorShare
       * Math.min(1, point.torqueNm / calibration.uncalibratedPeakTorqueNm));
   }
+
+  // Factory curve calibration must not manufacture mechanical capacity.
+  // Clamp its corrected result to the torque ceiling derived from component
+  // BMEP ratings and preserve the hardware IDs in the diagnostic point.
+  const calibrationExceededMechanicalLimit = torqueNm > point.mechanicalLimitTorqueNm + 1e-9;
+  if (calibrationExceededMechanicalLimit) torqueNm = point.mechanicalLimitTorqueNm;
+
   const powerKw = torqueNm * (point.rpm * 2 * Math.PI / 60) / 1_000;
+  const mechanicalLimits = calibrationExceededMechanicalLimit
+    ? resolveEngineMechanicalLimits(engine)
+    : undefined;
   return {
     ...point,
     torqueNm,
     powerKw,
     powerHp: powerKw / KILOWATTS_PER_MECHANICAL_HP,
+    ...(calibrationExceededMechanicalLimit ? {
+      limitReason: "mechanical" as const,
+      ...(mechanicalLimits && mechanicalLimits.limitingComponentIds.length > 0
+        ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
+        : {}),
+    } : {}),
   };
 }
 

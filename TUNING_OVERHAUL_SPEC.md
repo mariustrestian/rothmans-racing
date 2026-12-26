@@ -339,6 +339,7 @@ Every warning must name the active constraint, measured value, allowed limit and
 ### Stage 2 progress
 - [x] Define provenance-aware engine-internal component structures and validation.
 - [x] Apply component-level BMEP limits to the dyno calculation and report limiting component instance IDs.
+- [x] Keep component BMEP ceilings active after factory curve calibration.
 
 **Deliverable:** this document, reviewed and amended before Stage 2 implementation.
 
@@ -505,3 +506,7 @@ Validation enforces instance identity, per-cylinder component counts, bearing pr
 - Unspecified component limits do not affect the result; a missing value is not treated as zero or an assumed rating.
 - Peak cylinder pressure remains separate. It is not converted to BMEP with an arbitrary multiplier; a later combustion-pressure model must establish the relationship before that field can affect simulation.
 - Component maximum RPM, mass, rotating inertia, piston crown volume and bearing-clearance fields remain data-only until their respective physical models and resolver paths are implemented.
+
+### 11.6 Mechanical limit after factory curve calibration
+
+Factory-output calibration is an empirical correction used to align the stock dyno curve with the vehicle's published peak rating. It is not additional component strength. The dyno point now carries a torque ceiling derived from the active mechanical BMEP ceiling after the model's friction, fuel/air and ignition derates. The calibrated curve is clamped to that ceiling, and a newly active component limit is reported with its component instance IDs.

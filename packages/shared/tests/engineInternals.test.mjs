@@ -118,3 +118,24 @@ test("equal component BMEP limits report all limiting instances in stable order"
   assert.equal(limits.maximumBMEPBar, 18);
   assert.deepEqual(limits.limitingComponentIds, ["block-1", "piston-3", "rod-bearing-1"]);
 });
+
+test("factory dyno calibration cannot raise torque above component mechanical capacity", () => {
+  const vehicle = withInternals();
+  vehicle.engine.maximumBMEPBar = 30;
+  vehicle.engine.internals.connectingRods[0].maximumBMEPBar = { value: 8, provenance };
+  vehicle.engine.factoryOutputCalibration = {
+    ratedPeakPowerHp: 250,
+    ratedPeakTorqueNm: 300,
+    torqueScale: 2,
+    rpmExponent: 0,
+    referenceRpm: 1_000,
+    peakTorqueRpm: 3_000,
+    uncalibratedPeakTorqueNm: 200,
+  };
+
+  const point = calculateEnginePoint(vehicle.engine, 4_500);
+  assert.ok(Math.abs(point.torqueNm - point.mechanicalLimitTorqueNm) < 1e-8);
+  assert.equal(point.limitReason, "mechanical");
+  assert.deepEqual(point.mechanicalLimitComponentIds, ["rod-1"]);
+  assert.ok(point.powerKw < 300);
+});
