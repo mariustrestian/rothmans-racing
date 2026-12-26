@@ -127,6 +127,32 @@ test("compressor choke reduces transient turbine drive instead of being bypassed
     "compressor choke should reduce air/exhaust mass flow and slow turbine acceleration");
 });
 
+test("energy-based turbo shaft accelerates only from turbine power exceeding compressor demand", () => {
+  const stock = getVehicleById("dacia-duster-i-k9k");
+  const energyTurbo = {
+    ...stock,
+    engine: {
+      ...stock.engine,
+      turbocharger: {
+        ...stock.engine.turbocharger,
+        turbineEfficiency: 0.65,
+        turbineExpansionRatio: 2.2,
+        shaftInertiaKgM2: 0.00002,
+        maximumShaftSpeedRpm: 150_000,
+      },
+    },
+  };
+  const state = createPowertrainState(energyTurbo);
+  const initialShaftRpm = state.turboShaftSpeedRpm;
+  for (let i = 0; i < 60; i += 1) {
+    state.engineRpm = stock.engine.turbocharger.fullBoostRpm + 200;
+    stepPowertrain(energyTurbo, state, { throttle: 1, brake: 0, clutchEngagement: 0 }, ENV, 1 / 60);
+  }
+  assert.ok(state.turboShaftSpeedRpm > initialShaftRpm);
+  assert.ok(state.turboShaftSpeedRpm <= 150_000);
+  assert.ok(state.inductionBoostBar > 0);
+});
+
 test("turbo boost builds with spool lag and decays after throttle lift", () => {
   const vehicle = getVehicleById("dacia-duster-i-k9k");
   const state = createPowertrainState(vehicle);
