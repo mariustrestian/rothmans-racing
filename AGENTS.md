@@ -280,3 +280,8 @@ The shared parts catalogue now supports an optional physical `slotId` independen
 The intake physical-slot family now has three independently installable components: airbox/filter (`intake`), front duct (`intake-duct`) and plenum/manifold (`intake-manifold`). The new manifold has a small modelled flow-capacity and volumetric-efficiency effect; runner resonance remains explicitly out of scope. Regression coverage checks all three can coexist and resolve.
 
 The fuel hardware catalogue now separates injector sets (`injectors` physical slot) from the independently selectable pump (`fuel-pump` slot). Injector variants from 750 through 2000 cc/min replace one another without displacing the pump; two higher-flow sets (1600 and 2000 cc/min) have been added. The current model still treats pump flow as a fixed rated delivery and does not simulate a pump pressure/voltage curve. Regression coverage verifies injector replacement, pump coexistence and resolved fuel-system values.
+
+
+## Fuel pressure hardware (26.12.2026)
+
+Added two adjustable manifold-referenced fuel-pressure regulator options in their own physical slot (350 and 400 kPa injector differential pressure). Injector effective flow now scales with the square root of the ratio between operating and rated differential pressure, while injector dead time/duty-cycle limits remain active. The pump remains an independent fixed rated-flow ceiling; this change does not claim to simulate pump pressure/voltage curves, rail pulsation, regulator transients or fuel temperature. Legacy engines without pressure fields retain a 300 kPa rated/operating default. Regression coverage checks slot coexistence, replacement and resolved pressure values. Tests have been authored but not executed locally.
