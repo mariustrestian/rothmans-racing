@@ -11,6 +11,11 @@ const SOURCE_ALPHA_FULL = 255;
 const DROP_PX: Record<string, number> = { stock: 0, low: 5, slammed: 10 };
 const REFERENCE_TYRE_RADIUS = 47;
 const wheelStyleScale = (wheels: WheelGeometry): number => wheels.tyreRadius / REFERENCE_TYRE_RADIUS;
+/** Cars photographed with a wing of their own: a second one would sit inside it. */
+export const FACTORY_WING: ReadonlySet<string> = new Set([
+  "mitsubishi-lancer-evo-viii-4g63", "subaru-impreza-wrx-gd-ej205",
+  "nissan-skyline-r34-25gt-turbo-rb25det", "ford-shelby-gt500-2013-trinity",
+]);
 const TINT_ALPHA: Record<string, number> = { light: 0.3, medium: 0.55, dark: 0.85 };
 
 const colorOf = (look: Look, slot: LookSlot): string | undefined => findLookOption(slot, look[slot])?.color;
@@ -281,7 +286,7 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
     c.drawImage(layer, 0, 0);
     c.globalCompositeOperation = "source-over";
   }
-  drawAero(c, look, mask, color, wheels);
+  drawAero(c, FACTORY_WING.has(vehicleId) ? { ...look, spoiler: "stock" } : look, mask, color, wheels);
   drawWheels(c, look, wheels);
   return element;
 }
@@ -324,6 +329,11 @@ function stillCar(source: HTMLImageElement, vehicleId: string, look: Look): HTML
   for (const wheel of [rear, front]) {
     b.beginPath();
     b.arc(wheel.x, wheel.y, tyre + 1.5, 0, Math.PI * 2);
+    b.fill();
+    // Below the axle there is only tyre and its shadow: cut wider, or a lowered
+    // body drags a second rim of the photographed wheel down with it.
+    b.beginPath();
+    b.arc(wheel.x, wheel.y, tyre * 1.18, 0, Math.PI);
     b.fill();
   }
   c.drawImage(body, 0, dropPx(look, tyre));

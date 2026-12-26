@@ -1,6 +1,6 @@
 import { LOOK_SLOTS, findLookOption, type Look, type LookSlot } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
-import { carImage } from "../race/paintCar";
+import { FACTORY_WING, carImage } from "../race/paintCar";
 import { buyLooks, loadCareer, lookOf } from "../state/career";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
@@ -46,7 +46,7 @@ export class AppearanceScene extends DomScene {
               this.refresh();
             }, "primary", { disabled: !changed.length || total > career.credits }),
             changed.length > 0 && button("Отменить", () => { this.draft = fitted; this.refresh(); }, "ghost")))),
-      ...LOOK_SLOTS.map(({ slot, title, options }) => panel(title,
+      ...LOOK_SLOTS.filter(({ slot }) => slot !== "spoiler" || !FACTORY_WING.has(id)).map(({ slot, title, options }) => panel(title,
         h("div", { class: "look-options", role: "group", "aria-label": title },
           options.map((option) => h("button", {
             type: "button", class: "look-option", "data-focus": `${slot}-${option.id}`,
