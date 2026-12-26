@@ -191,3 +191,8 @@ Fixed one genuine self-intersection in the Renault Scénic III keep mask by reor
 Mask-line rendering detail width now scales with source PNG resolution (`max(1.5, width / 256)`) rather than being capped at a fixed pixel size, so high-resolution sprites retain proportionate trim/glass edges. The validator also fails if the polygon/line/point rendering helper is removed. `docs/VISUAL_APPEARANCE_CALIBRATION.md` records the manual 30-asset static audit; full npm checks and the visual option matrix remain pending.
 
 Final follow-up: validator now explicitly requires the renderer's polygon/line/point helper (`drawMaskShapes`) to remain present, including stroke and dot paths. `docs/VISUAL_APPEARANCE_CALIBRATION.md` records the 30/30 manual static audit. Latest related commits: `df86290`, `430b99d`, `61ee0f7`, `326c0cd`, `3e65269`, `4f5f5f1`, `8c7350e`, `a9fbe56`.
+
+Latest spec refinement from primary/variant-specific sources:
+- BMW M5 F90 2018 standard model: DIN mass corrected to 1865 kg (EC 1940 kg), replacing the earlier 1855/1930 assumption.
+- Honda Civic EK4 VTi B16A2 EUDM: rated torque corrected to 153 Nm and representative curb mass to 1090 kg; service-manual S4C ratios/final 4.266 remain correct. Research notes now link the 1996 VTi spec, 1996–2000 service manual and Honda tyre approval.
+Regression test covers Civic torque/mass and M5 DIN mass.
