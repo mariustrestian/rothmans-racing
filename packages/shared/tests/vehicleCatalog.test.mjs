@@ -80,7 +80,7 @@ test('all 23 additional cars reproduce their factory peak power and torque', () 
 
 test('the selected Skyline R34 coupe and W140 engine variants match their OEM references', () => {
   const skyline = VEHICLE_CATALOG.find((vehicle) => vehicle.id === 'nissan-skyline-r34-25gt-turbo-rb25det');
-  assert.equal(skyline.chassis.curbMassKg, 1410);
+  assert.ok(Math.abs(skyline.chassis.curbMassKg + skyline.chassis.fuelMassKg - 1410) < 1e-9);
   assert.equal(skyline.engine.factoryOutputCalibration.ratedPeakTorqueNm, 363);
   assert.equal(skyline.engine.geometry.displacementCc, 2498);
   assert.equal(skyline.transmission.finalDriveRatio, 4.111);
@@ -164,7 +164,7 @@ test('corrected source-backed engine and transmission data remains stable', () =
   assert.equal(dacia.engine.geometry.boreMm, 76);
   assert.equal(dacia.engine.geometry.strokeMm, 77);
   assert.equal(dacia.engine.geometry.compressionRatio, 9.0);
-  assert.equal(dacia.chassis.curbMassKg, 940);
+  assert.ok(Math.abs(dacia.chassis.curbMassKg + dacia.chassis.fuelMassKg - 940) < 1e-9);
 
   const megane = byId('renault-megane-3-16-k4m');
   assert.equal(megane.engine.geometry.displacementCc, 1598);
@@ -174,7 +174,7 @@ test('corrected source-backed engine and transmission data remains stable', () =
   const audi = byId('audi-100-c4-23e-aar');
   assert.equal(audi.engine.geometry.displacementCc, 2309);
   assert.equal(audi.engine.factoryOutputCalibration.ratedPeakTorqueNm, 186);
-  assert.equal(audi.chassis.curbMassKg, 1370);
+  assert.ok(Math.abs(audi.chassis.curbMassKg + audi.chassis.fuelMassKg - 1370) < 1e-9);
   assert.equal(audi.chassis.wheelbaseMm, 2687);
 
   const octavia = byId('skoda-octavia-1u-18t-agu');
@@ -201,7 +201,7 @@ test('Civic EK4 B16A2 uses its factory S4C ratios, final drive and wheelbase', (
   assert.deepEqual(civic.transmission.gearRatios, [3.23, 2.105, 1.458, 1.107, 0.875]);
   assert.equal(civic.transmission.finalDriveRatio, 4.266);
   assert.equal(civic.chassis.wheelbaseMm, 2620);
-  assert.equal(civic.chassis.curbMassKg, 1090);
+  assert.ok(Math.abs(civic.chassis.curbMassKg + civic.chassis.fuelMassKg - 1090) < 1e-9);
   assert.equal(civic.engine.factoryOutputCalibration.ratedPeakTorqueNm, 153);
   assert.deepEqual([civic.frontTires.widthMm, civic.frontTires.aspectRatio, civic.frontTires.rimDiameterIn], [195, 55, 15]);
 });
