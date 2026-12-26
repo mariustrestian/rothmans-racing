@@ -180,6 +180,14 @@ export interface TurbochargerSpec {
   chokeMassFlowKgS?: number;
   /** Estimated exhaust mass-flow ceiling of the turbine; absent means turbine flow is not modelled. */
   turbineFlowCapacityKgS?: number;
+  /** Estimated turbine isentropic efficiency; used only when shaftInertiaKgM2 enables energy-based spool. */
+  turbineEfficiency?: number;
+  /** Exhaust-side turbine expansion pressure ratio, dimensionless; estimated hardware input. */
+  turbineExpansionRatio?: number;
+  /** Equivalent turbo rotor inertia in kg·m²; enables energy-balanced shaft dynamics. */
+  shaftInertiaKgM2?: number;
+  /** Modelled maximum turbo shaft speed. Defaults to 150,000 RPM when energy-based spool is enabled. */
+  maximumShaftSpeedRpm?: number;
 }
 
 export interface NitrousSpec {
@@ -361,6 +369,10 @@ export interface EngineSimulationPoint {
   airMassFlowKgS: number;
   /** Ideal-gas estimate of compressor shaft power at the current pressure ratio, in kW. */
   compressorPowerKw: number;
+  /** Estimated exhaust-gas temperature immediately upstream of the turbine, °C. */
+  turbineInletTemperatureC: number;
+  /** Estimated turbine shaft power available, in kW. */
+  turbinePowerKw: number;
   fuelMassFlowKgS: number;
   ignitionAdvanceDeg: number;
   ignitionEfficiency: number;
