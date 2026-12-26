@@ -100,6 +100,67 @@ function validateEngineInternalComponent(
   validateOptionalNonNegativeField(component.overloadDamageRatePerSecond, `${label} overload damage rate`);
 }
 
+
+function validateEngineValvetrain(engine: EngineSpec): void {
+  const train = engine.valvetrain;
+  if (train === undefined) return;
+  if (!train || typeof train !== "object" || !Array.isArray(train.valves)
+    || !Array.isArray(train.valveSprings) || !Array.isArray(train.followers)) {
+    throw new Error("Engine valvetrain must define valid valve, spring and follower arrays.");
+  }
+  const expectedValves = engine.geometry.cylinders * engine.cylinderHead.valveCountPerCylinder;
+  if (train.valves.length !== expectedValves
+    || train.valveSprings.length !== expectedValves
+    || train.followers.length !== expectedValves) {
+    throw new Error("Valves, springs and followers must each contain one instance per physical valve.");
+  }
+  const ids = new Set<string>();
+  validateEngineInternalComponent(train.cylinderHead, "Cylinder head", ids);
+  validateEngineInternalComponent(train.camshaftAssembly, "Camshaft assembly", ids);
+  const valveIds = new Set<string>();
+  for (const valve of train.valves) {
+    const label = `${valve.position} valve C${valve.cylinderIndex} #${valve.valveIndex}`;
+    validateEngineInternalComponent(valve, label, ids);
+    if (!Number.isInteger(valve.cylinderIndex) || valve.cylinderIndex < 1
+      || valve.cylinderIndex > engine.geometry.cylinders
+      || !Number.isInteger(valve.valveIndex) || valve.valveIndex < 1) {
+      throw new Error(`${label} has an invalid cylinder or valve index.`);
+    }
+    valveIds.add(valve.instanceId);
+    validateOptionalPositiveField(valve.headDiameterMm, `${label} head diameter`);
+    validateOptionalPositiveField(valve.stemDiameterMm, `${label} stem diameter`);
+  }
+  const springLinks = new Set<string>();
+  for (const spring of train.valveSprings) {
+    validateEngineInternalComponent(spring, "Valve spring", ids);
+    if (!valveIds.has(spring.valveInstanceId) || springLinks.has(spring.valveInstanceId)) {
+      throw new Error("Each valve spring must reference one unique existing valve.");
+    }
+    springLinks.add(spring.valveInstanceId);
+    validateOptionalPositiveField(spring.installedHeightMm, "Valve spring installed height");
+    validateOptionalPositiveField(spring.seatPressureN, "Valve spring seat pressure");
+    validateOptionalPositiveField(spring.openPressureN, "Valve spring open pressure");
+    validateOptionalPositiveField(spring.coilBindHeightMm, "Valve spring coil-bind height");
+  }
+  const followerLinks = new Set<string>();
+  for (const follower of train.followers) {
+    validateEngineInternalComponent(follower, "Valve follower", ids);
+    if (!valveIds.has(follower.valveInstanceId) || followerLinks.has(follower.valveInstanceId)) {
+      throw new Error("Each valve follower must reference one unique existing valve.");
+    }
+    followerLinks.add(follower.valveInstanceId);
+    validateEngineDataField(follower.effectiveRatio, "Valve follower effective ratio", (value, label) => {
+      if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 3) {
+        throw new Error(`${label} must be greater than zero and no more than 3.`);
+      }
+    });
+  }
+  validateOptionalPositiveField(train.camshaftAssembly.lobeCount, "Camshaft lobe count");
+  if (springLinks.size !== expectedValves || followerLinks.size !== expectedValves) {
+    throw new Error("Every valve must have exactly one spring and one follower.");
+  }
+}
+
 function validateEngineInternals(engine: EngineSpec): void {
   const internals = engine.internals;
   if (internals === undefined) return;
@@ -219,6 +280,7 @@ export function validateEngineSpec(engine: EngineSpec): void {
     throw new Error("Redline RPM must be greater than idle RPM.");
   }
   validateEngineInternals(engine);
+  validateEngineValvetrain(engine);
   validateOptionalPositiveField(engine.flywheelAndAccessoriesInertiaKgM2, "Flywheel and accessories rotational inertia");
   const mechanicalLimits = resolveEngineMechanicalLimits(engine);
   if (mechanicalLimits.maximumRpm < engine.geometry.idleRpm + 500) {
