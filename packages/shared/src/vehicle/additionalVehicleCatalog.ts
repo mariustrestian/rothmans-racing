@@ -282,7 +282,7 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [205, 50, 15],
   }),
 
-  // 9. Honda Civic EK4 VTi hatch, B16A2 157.8 hp / 150 Nm, 5MT.
+  // 9. Honda Civic EK4 VTi hatch, B16A2 157.8 hp / 153 Nm, 5MT.
   // Factory engine geometry/output/weight are sourced; gear ratios are representative S4C values.
   makeVehicle({
     id: "honda-civic-ek4-vti-b16a2", displayName: "Honda Civic EK4 VTi", modelYear: 1996,
@@ -337,7 +337,7 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 12. BMW M5 F90 2018, S63B44T4 4.4 biturbo: 591.8 hp / 750 Nm, M xDrive, 8AT.
-  // DIN unladen mass is 1855 kg; the 1930 kg EU figure includes a 75 kg driver.
+  // DIN unladen mass is 1865 kg; the 1940 kg EU figure includes a 75 kg driver.
   // Source: BMW technical data 08/2017: https://www.7-forum.com/news/2017/bmw_m5_f90/technische_daten.pdf
   makeVehicle({
     id: "bmw-m5-f90-s63b44t4", displayName: "BMW M5 F90", modelYear: 2018,
