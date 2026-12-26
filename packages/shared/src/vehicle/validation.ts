@@ -325,6 +325,9 @@ export function validateEngineSpec(engine: EngineSpec): void {
   if (engine.turbocharger?.chokeMassFlowKgS !== undefined) {
     requireFinitePositive(engine.turbocharger.chokeMassFlowKgS, "Compressor choke flow");
   }
+  if (engine.turbocharger?.turbineFlowCapacityKgS !== undefined) {
+    requireFinitePositive(engine.turbocharger.turbineFlowCapacityKgS, "Turbine exhaust-flow capacity");
+  }
   for (const [key, value] of Object.entries(engine.airPath ?? {})) requireFinitePositive(value, `Air path ${key}`);
   for (const [key, value] of Object.entries(engine.cooling ?? {})) requireFinitePositive(value, `Cooling ${key}`);
   if (engine.fuelSystem.injectorDeadTimeMs !== undefined) {
