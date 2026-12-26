@@ -9,7 +9,7 @@
  *   kinetic grip factor, not a tyre slip-ratio curve; brake lock-up is not modelled;
  * - gearbox shaft inertia, differential behaviour and turbo shaft lag are ignored.
  */
-import { calculateEngineFrictionTorqueNm, calculateValidatedEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
+import { calculateEngineFrictionTorqueNm, calculateTurbineSpoolFactor, calculateValidatedEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
 import {
   createEngineThermalState, stepEngineThermal, thermalTorqueFactor, type EngineThermalState,
@@ -299,7 +299,15 @@ function substep(
     if (usesExhaustDrivenTurbo) {
       const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
       const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
-      const responseTime = targetBoost >= state.inductionBoostBar ? riseTime : decayTime;
+      const buildingBoost = targetBoost >= state.inductionBoostBar;
+      const turbineDrive = buildingBoost
+        ? calculateTurbineSpoolFactor(engine, state.engineRpm, throttle, environment.ambientTemperatureC)
+        : 1;
+      // Less exhaust mass through a given turbine means a slower shaft response.
+      // Decay remains governed by the existing manifold/rotor coast-down estimate.
+      const responseTime = buildingBoost
+        ? riseTime / Math.max(0.05, turbineDrive)
+        : decayTime;
       const response = 1 - Math.exp(-dt / responseTime);
       state.inductionBoostBar += (targetBoost - state.inductionBoostBar) * response;
     } else {
