@@ -33,6 +33,10 @@ export interface RunReport {
   maxClutchTemperatureC: number;
   /** Time-weighted engine-speed histogram captured during the green-light portion of the run. */
   engineRpmExposure?: Array<{ rpm: number; durationS: number }>;
+  /** Time spent above the turbocharger shaft-speed limit during the run. */
+  turboOverspeedS?: number;
+  /** Time spent materially above the ECU boost target during the run. */
+  turboOverboostS?: number;
 }
 
 export const FAULTS: Record<FaultId, { repairCost: number }> = {
@@ -108,7 +112,8 @@ function chooseFault(vehicle: VehicleSpec, condition: CarCondition, run: RunRepo
     ["puncture", 1 + run.wheelspinS + (1 - condition.tyres) * 4],
     ["gearbox", 1 + run.throttleShifts],
   ];
-  if (vehicle.engine.turbocharger) weights.push(["boost-leak", 1 + run.nitrousS * 0.3]);
+  if (vehicle.engine.turbocharger) weights.push(["boost-leak",
+    1 + run.nitrousS * 0.3 + (run.turboOverspeedS ?? 0) * 2 + (run.turboOverboostS ?? 0) * 0.5]);
   let pick = random() * weights.reduce((sum, [, weight]) => sum + weight, 0);
   for (const [id, weight] of weights) {
     pick -= weight;
@@ -136,6 +141,7 @@ export function wearAfterRun(
   c.oil = clamp(c.oil - 0.045 - run.limiterS * 0.01 - run.nitrousS * 0.003);
   c.coolant = clamp(c.coolant - 0.028 - run.nitrousS * 0.003 - boost * 0.008);
   c.engine = clamp(c.engine - 0.002 - run.limiterS * 0.004 - run.nitrousS * 0.001 - boost * 0.002
+    - (run.turboOverspeedS ?? 0) * 0.001 - (run.turboOverboostS ?? 0) * 0.0003
     - (before.oil < LOW_FLUID ? 0.03 : 0) - (before.coolant < LOW_FLUID ? 0.03 : 0));
   if (c.fault === "oil-leak") c.oil = clamp(c.oil - 0.2);
   if (c.fault === "radiator") c.coolant = clamp(c.coolant - 0.25);
