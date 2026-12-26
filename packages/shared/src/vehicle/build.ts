@@ -189,7 +189,7 @@ export function getVehicleBuildSlotProfile(vehicle: VehicleSpec): VehicleBuildSl
     } else {
       slots.set(slotId, {
         id: slotId as VehicleBuildSlotId,
-        label: slotId === "intake-duct" ? "Intake duct" : slotId === "intake-manifold" ? "Intake manifold" : slotId === "injectors" ? "Injectors" : slotId,
+        label: slotId === "intake-duct" ? "Intake duct" : slotId === "intake-manifold" ? "Intake manifold" : slotId === "injectors" ? "Injectors" : slotId === "fuel-pressure-regulator" ? "Fuel pressure regulator" : slotId,
         cardinality: "single",
         maxItems: 1,
         allowedCategories: [part.category],
