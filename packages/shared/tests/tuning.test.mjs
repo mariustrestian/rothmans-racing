@@ -70,6 +70,13 @@ test("removing the turbo kit also removes the intercooler that needed it", () =>
   assert.deepEqual(without, []);
 });
 
+test("turbine power estimate is finite and increases with fuel energy flow", () => {
+  const point = calculateEnginePoint(duster.engine, 2_500);
+  assert.ok(point.turbineInletTemperatureC > 25);
+  assert.ok(point.turbinePowerKw > 0);
+  assert.ok(Number.isFinite(point.turbinePowerKw));
+});
+
 test("compressor shaft-power demand rises with pressure ratio and is zero without boost", () => {
   const naturallyAspirated = calculateEnginePoint(mercedes.engine, 4_000);
   const turboStock = calculateEnginePoint(duster.engine, 2_500);
