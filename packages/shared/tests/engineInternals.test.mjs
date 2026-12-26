@@ -550,3 +550,29 @@ test("published engine-specific dimensions retain their source provenance", () =
   assert.equal(rb.internals.crankshaft.rodJournalDiameterMm.value, 48);
   assert.equal(rb.internals.connectingRods[0].centerToCenterLengthMm.provenance.kind, "manufacturer-datasheet");
 });
+
+test("additional factory engine dimensions carry separate rod and crank source records", () => {
+  const byId = new Map(VEHICLE_CATALOG.map((vehicle) => [vehicle.engine.id, vehicle.engine]));
+
+  const m177 = byId.get("amg-m177-40-v8");
+  assert.equal(m177.internals.crankshaft.mainJournalDiameterMm.value, 63.955);
+  assert.equal(m177.internals.crankshaft.rodJournalDiameterMm.value, 51.955);
+  assert.equal(m177.internals.mainBearings[0].oilClearanceMm.value, 0.034);
+
+  const vr6 = byId.get("vw-baa-32-vr6");
+  assert.equal(vr6.internals.mainBearings.length, 7);
+  assert.equal(vr6.internals.crankshaft.mainJournalDiameterMm.value, 59.968);
+  assert.equal(vr6.internals.crankshaft.rodJournalDiameterMm.value, 53.968);
+
+  const lt1 = byId.get("gm-lt1-62-v8");
+  assert.equal(lt1.internals.connectingRods[0].centerToCenterLengthMm.value, 154.8892);
+  assert.equal(lt1.internals.pistons[0].wristPinDiameterMm.value, 23.95474);
+
+  const m54 = byId.get("bmw-m54b22");
+  assert.equal(m54.internals.connectingRods[0].bigEndBoreMm.provenance.reference,
+    "BMW AG TIS, M54 connecting rods and bearings, technical data");
+
+  const fourG63 = byId.get("mitsubishi-4g63-20-turbo");
+  assert.match(fourG63.internals.crankshaft.mainJournalDiameterMm.provenance.reference, /Mitsubishi/);
+  assert.match(fourG63.internals.connectingRods[0].centerToCenterLengthMm.provenance.reference, /TOMEI/);
+});

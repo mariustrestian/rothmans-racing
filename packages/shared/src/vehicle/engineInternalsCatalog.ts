@@ -7,6 +7,9 @@ import type {
 
 interface EngineDimensionSource {
   provenance: EngineDataProvenance;
+  /** Measurements that come from a different source than the crankshaft data. */
+  rodProvenance?: EngineDataProvenance;
+  crankProvenance?: EngineDataProvenance;
   rodLengthMm?: number;
   rodBigEndBoreMm?: number;
   rodSmallEndBoreMm?: number;
@@ -38,9 +41,15 @@ const sources: Record<string, EngineDimensionSource> = {
   "mercedes-m111-e18": {
     provenance: {
       kind: "oem-service-manual",
-      reference: "Mercedes-Benz WIS BE03.10-P-1000-01A and BE03.20-P-1000-02A, M111 inspection data",
+      reference: "Mercedes-Benz WIS BE03.10-P-1000-01A, M111 connecting-rod inspection data",
       url: "https://lemon-manuals.org.ua/Mercedes%20Benz/2003/SLK320%20Automatic/Repair%20and%20Diagnosis/Engine%20Mechanical/Mechanical/Crank%20Assembly%20--%20170%20Chassis/Test%20%26%20Adjustment%20Values/Inspection%20data%20of%20connecting%20rod%20-%20BE03.10-P-1000/Inspection%20data%20of%20connecting%20rod%20-%20BE03.10-P-1000-01A/",
-      notes: "154 mm rod centre distance applies to M111.920/.921 family; crank journal values are midpoint values from the M111 specification ranges.",
+      notes: "Rod big-end and centre-distance data are from the WIS connecting-rod page. Crank journal dimensions are assigned a separate WIS source below.",
+    },
+    crankProvenance: {
+      kind: "oem-service-manual",
+      reference: "Mercedes-Benz WIS BE03.20-P-1000-02A, M111 crankshaft inspection data",
+      url: "https://lemon-manuals.org.ua/Mercedes%20Benz/2003/SLK320%20Automatic/Repair%20and%20Diagnosis/Engine%20Mechanical/Mechanical/Crank%20Assembly%20--%20170%20Chassis/Test%20%26%20Adjustment%20Values/",
+      notes: "Main-journal and crankpin values are stored as midpoints of the M111 specification ranges.",
     },
     rodLengthMm: 154,
     rodBigEndBoreMm: 51.61,
@@ -97,20 +106,27 @@ const sources: Record<string, EngineDimensionSource> = {
   "mercedes-m256-30-i6": {
     provenance: {
       kind: "oem-service-manual",
-      reference: "Mercedes-Benz WIS BE03.20-P-1000-02M, crankshaft test specifications, Engine 256",
+      reference: "Mercedes-Benz WIS BE03.20-P-1000-02M, M256 crankshaft test specifications",
       url: "https://lemon.dogeware.me/Mercedes%20Benz/2025/S580e/Repair%20and%20Diagnosis%20%28Single%20Page%29/Engine%20Mechanical/Mechanical/Crank%20Assembly%20--%20223%20Chassis/Test%20%26%20Adjustment%20Values/Test%20Specifications%20For%20Crankshaft/Test%20Specifications%20For%20Crankshaft%20-%20BE03.20-P-1000-02M/",
-      notes: "Main journal 54.940–54.965 mm; connecting-rod journal 47.940–47.965 mm. Values stored as range midpoints.",
+      notes: "Main journal 54.940–54.965 mm, rod journal 47.940–47.965 mm, and main bearing radial clearance 0.022–0.054 mm. Values stored as range midpoints.",
     },
     crankMainJournalMm: 54.9525,
     crankRodJournalMm: 47.9525,
+    mainBearingOilClearanceMm: 0.038,
     mainBearingCount: 7,
   },
   "bmw-m50b25": {
     provenance: {
       kind: "oem-service-manual",
-      reference: "BMW AG TIS, M50 B25 crankshaft and connecting rod bearing technical data",
+      reference: "BMW AG TIS, M50 B25 crankshaft and bearing technical data",
       url: "https://workshop-manuals.com/bmw/3_series_e36/325i_m50_coupe/3_technical_data/11__engine_%28m50%29/21__crankshaft_with_bearing/8_td__crankshaft_and_bearings_m50_b_25/",
-      notes: "M50 B25 crankpin standard size 45.00 −0.009/−0.025 mm; rod eye and small-end sizes from BMW M50 B25 TIS. Crankpin value is the nominal size less midpoint tolerance.",
+      notes: "Crankpin standard diameter is calculated from 45.00 mm nominal minus the midpoint of the specified negative tolerance.",
+    },
+    rodProvenance: {
+      kind: "oem-service-manual",
+      reference: "BMW AG TIS, M50 B25 connecting rods and bearings technical data",
+      url: "https://workshop-manuals.com/bmw/5_series_e34/525ix_m50_sal/3_technical_data/11__engine_%28m50%29/24__connecting_rod_with_bearing/3_td__connecting_rods_and_bearings_m50_b_25/",
+      notes: "Big-end eye and small-end bush diameters are stored as range midpoints from the M50 B25 rod-bearing data.",
     },
     crankRodJournalMm: 44.983,
     rodBigEndBoreMm: 48.008,
@@ -122,7 +138,13 @@ const sources: Record<string, EngineDimensionSource> = {
       kind: "oem-service-manual",
       reference: "Mitsubishi 4G63 Turbo Engine Workshop Manual, crankshaft and cylinder block specifications",
       url: "https://manualmachine.com/mitsubishi/4g63turbo/5875982-workshop-manual/",
-      notes: "Mitsubishi workshop data lists 57.0 mm main journals and 45.0 mm crankpins. Rod centre distance and rod-end dimensions are separately sourced from TOMEI's 4G63-compatible component specification.",
+      notes: "Mitsubishi workshop data lists 57.0 mm main journals and 45.0 mm crankpins.",
+    },
+    rodProvenance: {
+      kind: "manufacturer-datasheet",
+      reference: "TOMEI 4G63-compatible connecting-rod specification",
+      url: "https://www.tomei-p.co.jp/manuals_data/pdf/connecting.pdf",
+      notes: "150 mm rod centre distance, big-end and small-end dimensions and rod-bearing width are aftermarket replacement-rod fitment specifications, not OEM dimensions.",
     },
     crankMainJournalMm: 57.0,
     crankRodJournalMm: 45.0,
@@ -238,6 +260,44 @@ const sources: Record<string, EngineDimensionSource> = {
     crankRodJournalMm: 47.824,
     mainBearingCount: 5,
   },
+  "vw-baa-32-vr6": {
+    provenance: {
+      kind: "oem-service-manual",
+      reference: "Volkswagen 3.2L V6 BAA workshop manual, crankshaft assembly overview",
+      url: "https://charm.li/Volkswagen/2004/Touareg%20%287LA%29%20V6-3.2L%20%28BAA%29/Repair%20and%20Diagnosis/Engine%2C%20Cooling%20and%20Exhaust/Engine/Cylinder%20Block%20Assembly/Crankshaft/Service%20and%20Repair/Crankshaft%2C%20Assembly%20Overview/",
+      notes: "Crankshaft data for exact BAA code: seven bearing caps are identified; main journal 59.958–59.978 mm and rod journal 53.958–53.978 mm. Midpoints are stored. Journal dimensions are exact BAA workshop data.",
+    },
+    crankMainJournalMm: 59.968,
+    crankRodJournalMm: 53.968,
+    mainBearingCount: 7,
+  },
+  "gm-lt1-62-v8": {
+    provenance: {
+      kind: "derived",
+      reference: "OnAllCylinders / Summit Racing Gen-V LT1 rotating assembly technical guide, inch-to-SI conversion",
+      url: "https://www.onallcylinders.com/2018/02/08/lt1-2014-present-engine-specs-performance-bore-stroke-cylinder-heads-cam-specs-more/",
+      notes: "Stock Gen-V LT1 rod length, wrist-pin diameter, big-end housing bore and crank journal diameters are converted from published inch dimensions using 25.4 mm/in. The guide credits Summit Racing technical contributors; values are not claimed as an official GM workshop specification.",
+    },
+    rodLengthMm: 154.8892,
+    rodBigEndBoreMm: 56.515,
+    pistonPinDiameterMm: 23.95474,
+    crankMainJournalMm: 65.000,
+    crankRodJournalMm: 53.34,
+    mainBearingCount: 5,
+  },
+  "honda-b16a2-16v-vtec": {
+    provenance: {
+      kind: "manufacturer-datasheet",
+      reference: "SCAT 2009 crankshaft and connecting-rod catalog, B16A DOHC VTEC application",
+      url: "https://www.hprengines.com/uploads/2/7/4/5/2745655/scat_crank_2009.pdf",
+      notes: "Aftermarket B16A connecting-rod dimensions converted from SCAT's inch table: rod length 5.290 in, big-end journal/bore 1.771 in, wrist pin 0.827 in, and big-end width 0.935 in. These describe the catalogued replacement rod application, not OEM rod mass.",
+    },
+    rodLengthMm: 134.366,
+    rodBigEndBoreMm: 44.9834,
+    pistonPinDiameterMm: 21.0058,
+    rodBearingWidthMm: 23.749,
+    mainBearingCount: 5,
+  },
   "mercedes-m119-50-v8": {
     provenance: {
       kind: "oem-service-manual",
@@ -287,6 +347,8 @@ function reciprocatingVelocityFactor(strokeMm: number, rodLengthMm: number): num
 export function createEngineInternalsSpec(engine: EngineSpec): EngineInternalsSpec {
   const dimensions = sources[engine.id];
   const provenance = dimensions?.provenance;
+  const rodProvenance = dimensions?.rodProvenance ?? provenance;
+  const crankProvenance = dimensions?.crankProvenance ?? provenance;
   const cylinders = engine.geometry.cylinders;
   const bore = engine.geometry.boreMm;
   const stroke = engine.geometry.strokeMm;
@@ -299,8 +361,8 @@ export function createEngineInternalsSpec(engine: EngineSpec): EngineInternalsSp
   const pistons = Array.from({ length: cylinders }, (_, index) => ({
     instanceId: `${engine.id}:piston:${index + 1}`,
     massKg: field(pistonMassKg, ESTIMATE_PROVENANCE),
-    ...(dimensions?.pistonPinDiameterMm !== undefined && provenance
-      ? { wristPinDiameterMm: field(dimensions.pistonPinDiameterMm, provenance) }
+    ...(dimensions?.pistonPinDiameterMm !== undefined && rodProvenance
+      ? { wristPinDiameterMm: field(dimensions.pistonPinDiameterMm, rodProvenance) }
       : {}),
   }));
   const connectingRods = Array.from({ length: cylinders }, (_, index) => ({
@@ -308,12 +370,12 @@ export function createEngineInternalsSpec(engine: EngineSpec): EngineInternalsSp
     massKg: field(rodMassKg, ESTIMATE_PROVENANCE),
     rotatingMassKg: field(rotatingRodMassKg, ESTIMATE_PROVENANCE),
     reciprocatingMassKg: field(reciprocatingRodMassKg, ESTIMATE_PROVENANCE),
-    centerToCenterLengthMm: field(rodLength, dimensions?.rodLengthMm !== undefined && provenance
-      ? provenance : ESTIMATE_PROVENANCE),
-    ...(dimensions?.rodBigEndBoreMm !== undefined && provenance
-      ? { bigEndBoreMm: field(dimensions.rodBigEndBoreMm, provenance) } : {}),
-    ...(dimensions?.rodSmallEndBoreMm !== undefined && provenance
-      ? { smallEndBoreMm: field(dimensions.rodSmallEndBoreMm, provenance) } : {}),
+    centerToCenterLengthMm: field(rodLength, dimensions?.rodLengthMm !== undefined && rodProvenance
+      ? rodProvenance : ESTIMATE_PROVENANCE),
+    ...(dimensions?.rodBigEndBoreMm !== undefined && rodProvenance
+      ? { bigEndBoreMm: field(dimensions.rodBigEndBoreMm, rodProvenance) } : {}),
+    ...(dimensions?.rodSmallEndBoreMm !== undefined && rodProvenance
+      ? { smallEndBoreMm: field(dimensions.rodSmallEndBoreMm, rodProvenance) } : {}),
   }));
 
   const crankInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * 0.65;
@@ -330,19 +392,19 @@ export function createEngineInternalsSpec(engine: EngineSpec): EngineInternalsSp
   const mainCount = mainBearingCount(engine, dimensions);
   const mainBearings = Array.from({ length: mainCount }, (_, index) => ({
     instanceId: `${engine.id}:main-bearing:${index + 1}`,
-    ...(dimensions?.crankMainJournalMm !== undefined && provenance
-      ? { journalDiameterMm: field(dimensions.crankMainJournalMm, provenance) } : {}),
-    ...(dimensions?.mainBearingOilClearanceMm !== undefined && provenance
-      ? { oilClearanceMm: field(dimensions.mainBearingOilClearanceMm, provenance) } : {}),
+    ...(dimensions?.crankMainJournalMm !== undefined && crankProvenance
+      ? { journalDiameterMm: field(dimensions.crankMainJournalMm, crankProvenance) } : {}),
+    ...(dimensions?.mainBearingOilClearanceMm !== undefined && crankProvenance
+      ? { oilClearanceMm: field(dimensions.mainBearingOilClearanceMm, crankProvenance) } : {}),
   }));
   const rodBearings = Array.from({ length: cylinders }, (_, index) => ({
     instanceId: `${engine.id}:rod-bearing:${index + 1}`,
-    ...(dimensions?.crankRodJournalMm !== undefined && provenance
-      ? { journalDiameterMm: field(dimensions.crankRodJournalMm, provenance) } : {}),
-    ...(dimensions?.rodBearingOilClearanceMm !== undefined && provenance
-      ? { oilClearanceMm: field(dimensions.rodBearingOilClearanceMm, provenance) } : {}),
-    ...(dimensions?.rodBearingWidthMm !== undefined && provenance
-      ? { bearingWidthMm: field(dimensions.rodBearingWidthMm, provenance) } : {}),
+    ...(dimensions?.crankRodJournalMm !== undefined && crankProvenance
+      ? { journalDiameterMm: field(dimensions.crankRodJournalMm, crankProvenance) } : {}),
+    ...(dimensions?.rodBearingOilClearanceMm !== undefined && crankProvenance
+      ? { oilClearanceMm: field(dimensions.rodBearingOilClearanceMm, crankProvenance) } : {}),
+    ...(dimensions?.rodBearingWidthMm !== undefined && rodProvenance
+      ? { bearingWidthMm: field(dimensions.rodBearingWidthMm, rodProvenance) } : {}),
   }));
 
   return {
@@ -357,10 +419,10 @@ export function createEngineInternalsSpec(engine: EngineSpec): EngineInternalsSp
         notes: "Mirrors the installed EngineSpec geometry.strokeMm value; not independently measured here.",
       }),
       rotationalInertiaKgM2: field(crankInertiaKgM2, ESTIMATE_PROVENANCE),
-      ...(dimensions?.crankMainJournalMm !== undefined && provenance
-        ? { mainJournalDiameterMm: field(dimensions.crankMainJournalMm, provenance) } : {}),
-      ...(dimensions?.crankRodJournalMm !== undefined && provenance
-        ? { rodJournalDiameterMm: field(dimensions.crankRodJournalMm, provenance) } : {}),
+      ...(dimensions?.crankMainJournalMm !== undefined && crankProvenance
+        ? { mainJournalDiameterMm: field(dimensions.crankMainJournalMm, crankProvenance) } : {}),
+      ...(dimensions?.crankRodJournalMm !== undefined && crankProvenance
+        ? { rodJournalDiameterMm: field(dimensions.crankRodJournalMm, crankProvenance) } : {}),
     },
     mainBearings,
     rodBearings,
