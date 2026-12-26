@@ -339,3 +339,8 @@ This is a simplified controller, not a PID/solenoid duty-cycle model. Compressor
 ## Compressor operating maps (26.12.2026)
 
 Turbocharger specs may provide an optional compressor map sampled at increasing pressure ratios. Each sample defines surge and choke corrected inlet mass-flow boundaries plus peak isentropic efficiency. The simulation linearly interpolates these values at the current pressure ratio, limits delivered air at choke, and penalizes compressor efficiency inside the surge region. Corrected flow uses inlet temperature and absolute pressure relative to 288.15 K and standard pressure. This is a sparse one-dimensional envelope approximation, not a full manufacturer speed-line map: it does not model shaft-speed lines, transient surge dynamics, or compressor acoustics. Existing scalar choke limits remain supported and are combined conservatively with map choke limits. No stock vehicle is assigned invented compressor-map data.
+
+
+## Turbo model consistency follow-up (26.12.2026)
+
+The compressor map is already implemented as a sparse one-dimensional pressure-ratio envelope; this follow-up does not duplicate it or assign speculative maps to stock cars. Exhaust turbine power is now reported only for exhaust-driven turbochargers. Roots and centrifugal superchargers retain compressor shaft demand and crankshaft drive loss, but no longer appear to produce turbine shaft power. The transient turbo path now passes ambient absolute pressure through both its steady boost estimate and flow-based turbine spool estimate. Regression tests cover zero turbine power for naturally aspirated/mechanically supercharged engines, map efficiency effects, and lower corrected airflow at reduced ambient pressure. Tests are authored but not run locally.
