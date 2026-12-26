@@ -199,6 +199,7 @@ export class RacingScene extends Phaser.Scene {
     this.run = {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0, engineRpmExposure: [],
+      turboOverspeedS: 0, turboOverboostS: 0,
     };
     this.warning = car ? carWarnings(car.condition)[0] ?? "" : "";
     this.player = makeSimCar(vehicle);
@@ -429,6 +430,12 @@ export class RacingScene extends Phaser.Scene {
     if (state.engineRpm >= getRevLimitRpm(this.player.vehicle) * 0.99) this.run.limiterS += dt;
     if (state.wheelSlipMps > 1) this.run.wheelspinS += dt;
     if (state.nitrousActive) this.run.nitrousS += dt;
+    if (this.phase === "racing" && this.player.vehicle.engine.turbocharger) {
+      if (state.turboOverspeed) this.run.turboOverspeedS = (this.run.turboOverspeedS ?? 0) + dt;
+      if (state.inductionBoostBar > this.player.vehicle.engine.ecu.boostTargetBar + 0.05) {
+        this.run.turboOverboostS = (this.run.turboOverboostS ?? 0) + dt;
+      }
+    }
     this.run.maxClutchTemperatureC = Math.max(this.run.maxClutchTemperatureC, state.dynamics.clutchTemperatureC);
 
     // Only count operating exposure after the tree goes green; the histogram
