@@ -53,6 +53,8 @@ export interface EngineInternalComponentSpec {
 }
 
 export interface EnginePistonSpec extends EngineInternalComponentSpec {
+  /** Total reciprocating assembly mass used by the inertia model: piston, pin and rings. */
+  massKg?: EngineDataField<number>;
   /**
    * Signed volume relative to the stock piston: positive = dome displaces
    * clearance volume; negative = dish adds clearance volume.
@@ -63,9 +65,9 @@ export interface EnginePistonSpec extends EngineInternalComponentSpec {
 }
 
 export interface EngineConnectingRodSpec extends EngineInternalComponentSpec {
-  /** Big-end mass rotating with the crank throw; excludes the small end. */
+  /** Big-end equivalent mass from end-weighing; it is part of the complete rod mass. */
   rotatingMassKg?: EngineDataField<number>;
-  /** Small-end mass moving with the piston; excludes the big end. */
+  /** Small-end equivalent mass from end-weighing; both end masses together account for the rod. */
   reciprocatingMassKg?: EngineDataField<number>;
   centerToCenterLengthMm?: EngineDataField<number>;
   bigEndBoreMm?: EngineDataField<number>;
@@ -196,7 +198,7 @@ export interface EngineSpec {
   peakVolumetricEfficiencyRpm: number;
   /** Crankshaft, flywheel and accessories. Estimate; a default applies if absent. */
   rotationalInertiaKgM2?: number;
-  /** Explicit flywheel and accessory inertia, used with a fully specified rotating assembly. */
+  /** Explicit flywheel, clutch and accessory inertia, used with a fully specified rotating assembly. */
   flywheelAndAccessoriesInertiaKgM2?: EngineDataField<number>;
   cylinderHead: CylinderHeadSpec;
   camshaft: CamshaftSpec;

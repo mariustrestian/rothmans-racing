@@ -239,8 +239,8 @@ test("detailed rotating assembly inertia replaces rather than double-counts the 
   });
   vehicle.engine.internals.connectingRods.forEach((rod) => {
     rod.massKg = { value: 0.62, provenance };
-    rod.rotatingMassKg = { value: 0.22, provenance };
-    rod.reciprocatingMassKg = { value: 0.18, provenance };
+    rod.rotatingMassKg = { value: 0.34, provenance };
+    rod.reciprocatingMassKg = { value: 0.28, provenance };
     rod.centerToCenterLengthMm = { value: 140, provenance };
   });
 
@@ -263,5 +263,64 @@ test("connecting rod mass split cannot exceed total rod mass", () => {
   rod.rotatingMassKg = { value: 0.3, provenance };
   rod.reciprocatingMassKg = { value: 0.25, provenance };
   assert.throws(() => validateVehicleSpec(vehicle), /cannot exceed total rod mass/);
+});
+
+test("connecting rod end masses must account for its complete measured mass", () => {
+  const vehicle = withInternals();
+  const rod = vehicle.engine.internals.connectingRods[0];
+  rod.massKg = { value: 0.62, provenance };
+  rod.rotatingMassKg = { value: 0.22, provenance };
+  rod.reciprocatingMassKg = { value: 0.18, provenance };
+  assert.throws(() => validateVehicleSpec(vehicle), /must account for the total rod mass within 2%/);
+});
+
+test("crankshaft stroke data must agree with installed engine geometry", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.crankshaft.strokeMm = { value: vehicle.engine.geometry.strokeMm + 1, provenance };
+  assert.throws(() => validateVehicleSpec(vehicle), /must match the installed engine geometry/);
+});
+
+test("greater detailed rotating mass slows free-rev acceleration through the same powertrain integrator", () => {
+  const light = withInternals();
+  const heavy = withInternals();
+
+  for (const vehicle of [light, heavy]) {
+    vehicle.engine.internals.crankshaft.rotationalInertiaKgM2 = { value: 0.04, provenance };
+    vehicle.engine.flywheelAndAccessoriesInertiaKgM2 = { value: 0.02, provenance };
+  }
+
+  light.engine.internals.pistons.forEach((piston) => {
+    piston.massKg = { value: 0.15, provenance };
+  });
+  light.engine.internals.connectingRods.forEach((rod) => {
+    rod.massKg = { value: 0.3, provenance };
+    rod.rotatingMassKg = { value: 0.15, provenance };
+    rod.reciprocatingMassKg = { value: 0.15, provenance };
+    rod.centerToCenterLengthMm = { value: 140, provenance };
+  });
+
+  heavy.engine.internals.pistons.forEach((piston) => {
+    piston.massKg = { value: 0.8, provenance };
+  });
+  heavy.engine.internals.connectingRods.forEach((rod) => {
+    rod.massKg = { value: 1.6, provenance };
+    rod.rotatingMassKg = { value: 0.8, provenance };
+    rod.reciprocatingMassKg = { value: 0.8, provenance };
+    rod.centerToCenterLengthMm = { value: 140, provenance };
+  });
+
+  const lightState = createPowertrainState(light);
+  const heavyState = createPowertrainState(heavy);
+  const controls = { throttle: 1, brake: 0, clutchEngagement: 0 };
+  const environment = { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 };
+  for (let frame = 0; frame < 20; frame += 1) {
+    stepPowertrain(light, lightState, controls, environment, 1 / 60);
+    stepPowertrain(heavy, heavyState, controls, environment, 1 / 60);
+  }
+
+  assert.ok(
+    lightState.engineRpm > heavyState.engineRpm,
+    `light assembly reached ${lightState.engineRpm} RPM; heavy assembly reached ${heavyState.engineRpm} RPM`,
+  );
 });
 

@@ -148,6 +148,10 @@ function validateEngineInternals(engine: EngineSpec): void {
     validateOptionalPositiveField(component.bearingWidthMm, `${label} bearing width`);
   });
   validateOptionalPositiveField(internals.crankshaft.strokeMm, "Crankshaft stroke");
+  if (internals.crankshaft.strokeMm
+    && Math.abs(internals.crankshaft.strokeMm.value - engine.geometry.strokeMm) > 0.5) {
+    throw new Error("Crankshaft stroke must match the installed engine geometry within 0.5 mm.");
+  }
   validateOptionalPositiveField(internals.crankshaft.mainJournalDiameterMm, "Crankshaft main-journal diameter");
   validateOptionalPositiveField(internals.crankshaft.rodJournalDiameterMm, "Crankshaft rod-journal diameter");
   validateOptionalPositiveField(internals.crankshaft.rotationalInertiaKgM2, "Crankshaft rotational inertia");
@@ -157,6 +161,13 @@ function validateEngineInternals(engine: EngineSpec): void {
     if (rod.massKg && rod.rotatingMassKg && rod.reciprocatingMassKg
       && rod.rotatingMassKg.value + rod.reciprocatingMassKg.value > rod.massKg.value + 1e-9) {
       throw new Error(`Connecting rod ${index + 1} rotating and reciprocating masses cannot exceed total rod mass.`);
+    }
+    if (rod.massKg && rod.rotatingMassKg && rod.reciprocatingMassKg) {
+      const splitMassKg = rod.rotatingMassKg.value + rod.reciprocatingMassKg.value;
+      const allowedDifferenceKg = Math.max(0.005, rod.massKg.value * 0.02);
+      if (rod.massKg.value - splitMassKg > allowedDifferenceKg) {
+        throw new Error(`Connecting rod ${index + 1} mass split must account for the total rod mass within 2%.`);
+      }
     }
     if (rod.centerToCenterLengthMm
       && rod.centerToCenterLengthMm.value <= (internals.crankshaft.strokeMm?.value ?? engine.geometry.strokeMm) / 2) {
