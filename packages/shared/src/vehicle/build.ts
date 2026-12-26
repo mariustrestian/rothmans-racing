@@ -146,6 +146,7 @@ const CATEGORY_LABELS: Record<EnginePartCategory, string> = {
   intake: "Intake",
   exhaust: "Exhaust",
   "fuel-system": "Fuel system",
+  "fuel-pump": "Fuel pump",
   intercooler: "Intercooler",
   camshaft: "Camshaft",
   "cylinder-head": "Cylinder head",
@@ -158,7 +159,7 @@ const CATEGORY_LABELS: Record<EnginePartCategory, string> = {
 };
 
 const CATEGORY_ORDER: readonly EnginePartCategory[] = [
-  "induction", "nitrous", "intake", "exhaust", "fuel-system", "intercooler",
+  "induction", "nitrous", "intake", "exhaust", "fuel-system", "fuel-pump", "intercooler",
   "camshaft", "cylinder-head", "bottom-end", "flywheel", "clutch", "gearbox",
   "tyres", "weight",
 ];

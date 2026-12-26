@@ -19,6 +19,7 @@ export type EnginePartCategory =
   | "intake"
   | "exhaust"
   | "fuel-system"
+  | "fuel-pump"
   | "intercooler"
   | "camshaft"
   | "cylinder-head"
@@ -135,6 +136,30 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: {
       fuelSystem: { injectorFlowCcMin: 750 },
     },
+  },
+  {
+    id: "fuel-pump-340",
+    name: "340 L/h Fuel Pump",
+    manufacturer: "Rothmans Parts Lab",
+    category: "fuel-pump",
+    description: "A larger in-tank pump that keeps big injectors supplied.",
+    technicalEffect: "340 L/h delivery at rail pressure",
+    weightDeltaKg: 0.6,
+    referencePriceCredits: 450,
+    compatibility: {},
+    effects: { fuelSystem: { pumpFlowLph: 340 } },
+  },
+  {
+    id: "fuel-pump-600",
+    name: "600 L/h Twin Pump",
+    manufacturer: "Rothmans Parts Lab",
+    category: "fuel-pump",
+    description: "Twin pumps for high-boost builds.",
+    technicalEffect: "600 L/h delivery at rail pressure",
+    weightDeltaKg: 2.2,
+    referencePriceCredits: 1100,
+    compatibility: {},
+    effects: { fuelSystem: { pumpFlowLph: 600 } },
   },
   {
     id: "front-mount-intercooler",
@@ -446,7 +471,14 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   if (effects.ecu) Object.assign(engine.ecu, effects.ecu);
   if (effects.cylinderHead) Object.assign(engine.cylinderHead, effects.cylinderHead);
   if (effects.camshaft) Object.assign(engine.camshaft, effects.camshaft);
-  if (effects.fuelSystem) Object.assign(engine.fuelSystem, effects.fuelSystem);
+  if (effects.fuelSystem) {
+    const stockPumpLph = engine.fuelSystem.pumpFlowLph;
+    Object.assign(engine.fuelSystem, effects.fuelSystem);
+    // A pump part never delivers less than the pump it replaces.
+    if (stockPumpLph !== undefined) {
+      engine.fuelSystem.pumpFlowLph = Math.max(stockPumpLph, engine.fuelSystem.pumpFlowLph!);
+    }
+  }
   if (effects.flowMultiplier !== undefined) engine.cylinderHead.maxFlowCfmPerCylinder *= effects.flowMultiplier;
   if (effects.inertiaMultiplier !== undefined) {
     engine.rotationalInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * effects.inertiaMultiplier;
@@ -457,9 +489,11 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   }
 }
 
+const STOCK_PUMP_HEADROOM = 1.25;
+
 /** Parts are applied in slot order, so the result does not depend on purchase order. */
 const APPLY_ORDER: readonly EnginePartCategory[] = [
-  "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "intercooler",
+  "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "fuel-pump", "intercooler",
   "bottom-end", "flywheel", "clutch", "gearbox", "tyres", "weight", "nitrous",
 ];
 
@@ -480,6 +514,12 @@ export function buildVehicleWithParts(
     if (!part) throw new Error(`Unknown installed engine part: ${partId}`);
     return part;
   }).sort((a, b) => APPLY_ORDER.indexOf(a.category) - APPLY_ORDER.indexOf(b.category));
+
+  // Factory pumps are not catalogued: estimate one with 25% headroom over the
+  // stock injectors, so only upgraded fuel demand can outrun it.
+  const stockFuel = vehicle.engine.fuelSystem;
+  stockFuel.pumpFlowLph ??= stockFuel.injectorCount * stockFuel.injectorFlowCcMin
+    * stockFuel.maxDutyCycle * 60 / 1_000 * STOCK_PUMP_HEADROOM;
 
   const seenCategories = new Set<EnginePartCategory>();
   let addedMassKg = 0;

@@ -22,14 +22,14 @@ import { button, pageTitle } from "../ui/widgets";
 const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
   { label: "Наддув", categories: ["induction", "intercooler"] },
   { label: "Закись азота", categories: ["nitrous"] },
-  { label: "Двигатель", categories: ["intake", "exhaust", "camshaft", "cylinder-head", "fuel-system", "bottom-end", "flywheel"] },
+  { label: "Двигатель", categories: ["intake", "exhaust", "camshaft", "cylinder-head", "fuel-system", "fuel-pump", "bottom-end", "flywheel"] },
   { label: "Трансмиссия", categories: ["clutch", "gearbox"] },
   { label: "Шины и вес", categories: ["tyres", "weight"] },
 ];
 
 const SLOT: Record<EnginePartCategory, string> = {
   induction: "Наддув", intercooler: "Интеркулер", nitrous: "Закись азота", intake: "Впуск", exhaust: "Выпуск",
-  camshaft: "Распредвалы", "cylinder-head": "Головка блока", "fuel-system": "Форсунки", "bottom-end": "Поршни и шатуны",
+  camshaft: "Распредвалы", "cylinder-head": "Головка блока", "fuel-system": "Форсунки", "fuel-pump": "Бензонасос", "bottom-end": "Поршни и шатуны",
   flywheel: "Маховик", clutch: "Сцепление", gearbox: "Коробка передач", tyres: "Шины", weight: "Облегчение",
 };
 
