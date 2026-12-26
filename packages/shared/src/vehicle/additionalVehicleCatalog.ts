@@ -178,7 +178,7 @@ export const ADDITIONAL_VEHICLES = [
     id: "audi-100-c4-23e-aar", displayName: "Audi 100 C4 2.3E", modelYear: 1993,
     factoryOutput: { peakPowerHp: 131.2, peakTorqueNm: 186 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 80,
-    chassis: { curbMassKg: 1370, driverMassKg: 75, wheelbaseMm: 2685, centerOfGravityHeightMm: 545,
+    chassis: { curbMassKg: 1370, driverMassKg: 75, wheelbaseMm: 2687, centerOfGravityHeightMm: 545,
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.30, frontalAreaM2: 2.12,
       rollingResistanceCoefficient: 0.013 },
     engine: { id: "audi-aar-23-i5", name: "2.3E AAR naturally aspirated inline-five", architecture: "inline", cylinders: 5,
@@ -397,9 +397,9 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 276.2 hp / 363 Nm, RWD 5MT.
-  // 2000 ER34 coupe manual figures: Toyota GAZOO catalogue (1410 kg, 280 PS, 37.0 kgf·m,
-  // 86.0 x 71.7 mm, 9.0:1); ratios/final drive follow the ER34 5MT technical data.
-  // https://gazoo.com/catalog/maker/NISSAN/SKYLINE/199805/1505766/
+  // 2000 ER34 coupe 5MT: 280 PS, 363 Nm, 1410 kg, 86.0 x 71.7 mm, 9.0:1.
+  // Nissan 2000 Skyline brochure, mechanical data (manual vs automatic variants):
+  // https://autocatalogarchive.com/wp-content/uploads/2023/09/Nissan-GT-R-2000-NZ.pdf
   makeVehicle({
     id: "nissan-skyline-r34-25gt-turbo-rb25det", displayName: "Nissan Skyline R34 25GT Turbo", modelYear: 2000,
     factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 363 },
