@@ -195,5 +195,7 @@ test('Civic EK4 B16A2 uses its factory S4C ratios, final drive and wheelbase', (
   assert.deepEqual(civic.transmission.gearRatios, [3.23, 2.105, 1.458, 1.107, 0.875]);
   assert.equal(civic.transmission.finalDriveRatio, 4.266);
   assert.equal(civic.chassis.wheelbaseMm, 2620);
+  assert.equal(civic.chassis.curbMassKg, 1090);
+  assert.equal(civic.engine.factoryOutputCalibration.ratedPeakTorqueNm, 153);
   assert.deepEqual([civic.frontTires.widthMm, civic.frontTires.aspectRatio, civic.frontTires.rimDiameterIn], [195, 55, 15]);
 });
