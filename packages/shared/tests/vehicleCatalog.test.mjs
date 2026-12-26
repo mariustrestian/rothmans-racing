@@ -170,4 +170,7 @@ test('corrected source-backed engine and transmission data remains stable', () =
   assert.equal(audi.engine.geometry.displacementCc, 2309);
   assert.equal(audi.engine.factoryOutputCalibration.ratedPeakTorqueNm, 186);
   assert.equal(audi.chassis.curbMassKg, 1370);
+
+  const octavia = byId('skoda-octavia-1u-18t-agu');
+  assert.equal(octavia.transmission.finalDriveRatio, 3.684);
 });
