@@ -230,3 +230,10 @@ Mass-model implementation follow-up:
 - Regression assertions for the Skyline, Dacia 1310, Audi 100 and Civic EK4 now compare chassis + reference fuel against the published DIN/kerb reference mass instead of incorrectly expecting that reference value in the chassis field alone.
 - The 30-vehicle invariant test checks positive, separate chassis/fuel/driver masses.
 - Fuel quantity is currently a static reference load; dynamic consumption/depletion is still outside this change.
+
+
+## Race appearance guard (26.12.2026)
+
+`apps/client/src/race/carVisual.ts` now validates the sprite registry entry and preloaded Phaser texture before constructing a car visual. It also checks both wheel geometry and the appearance mask before generating per-look textures. Missing assets/calibration now fail with a vehicle-specific error instead of silently producing a stock-looking race car or an opaque texture lookup failure.
+
+Change: `2c49243`. This is a defensive runtime guard; it does not establish that all appearance combinations have been visually verified. The mandatory local checks (`typecheck`, `build`, `test:shared`, `validate:vehicle-appearance`, and PNG alpha audit) remain unrun in this environment; no GitHub Actions workflows are configured for this repository.
