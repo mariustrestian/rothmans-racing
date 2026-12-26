@@ -316,6 +316,12 @@ export function validateEngineSpec(engine: EngineSpec): void {
   requireFinitePositive(engine.fuelSystem.injectorCount, "Injector count");
   requireFinitePositive(engine.fuelSystem.injectorFlowCcMin, "Injector flow");
   requireFinitePositive(engine.fuelSystem.fuelDensityKgL, "Fuel density");
+  if (engine.fuelSystem.injectorRatedPressureKpa !== undefined) {
+    requireRange(engine.fuelSystem.injectorRatedPressureKpa, 100, 1_000, "Injector rated differential pressure");
+  }
+  if (engine.fuelSystem.injectorDifferentialPressureKpa !== undefined) {
+    requireRange(engine.fuelSystem.injectorDifferentialPressureKpa, 100, 1_000, "Injector differential pressure");
+  }
   if (engine.turbocharger?.chokeMassFlowKgS !== undefined) {
     requireFinitePositive(engine.turbocharger.chokeMassFlowKgS, "Compressor choke flow");
   }
