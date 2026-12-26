@@ -74,6 +74,8 @@ export interface PowertrainState {
   wheelSpinRisk: number;
   /** Actual manifold boost after the induction system's transient response, in bar gauge. */
   inductionBoostBar: number;
+  /** Turbocharger rotor speed; zero for legacy or mechanically driven induction. */
+  turboShaftSpeedRpm: number;
   clutchEngagement: number;
   /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
   wheelSlipMps: number;
@@ -99,6 +101,7 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
     accelerationG: 0,
     wheelSpinRisk: 0,
     inductionBoostBar: 0,
+    turboShaftSpeedRpm: 0,
     clutchEngagement: 0,
     wheelSlipMps: 0,
     nitrousRemainingS: vehicle.nitrous?.durationS ?? 0,
@@ -297,19 +300,40 @@ function substep(
     const steadyStateBoost = calculateValidatedEnginePoint(engine, cache.limits, state.engineRpm).boostBar;
     const targetBoost = steadyStateBoost * throttle;
     if (usesExhaustDrivenTurbo) {
-      const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
       const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
-      const buildingBoost = targetBoost >= state.inductionBoostBar;
-      const turbineDrive = buildingBoost
-        ? calculateTurbineSpoolFactor(engine, state.engineRpm, throttle, environment.ambientTemperatureC, undefined, cache.limits)
-        : 1;
-      // Less exhaust mass through a given turbine means a slower shaft response.
-      // Decay remains governed by the existing manifold/rotor coast-down estimate.
-      const responseTime = buildingBoost
-        ? riseTime / Math.max(0.05, turbineDrive)
-        : decayTime;
-      const response = 1 - Math.exp(-dt / responseTime);
-      state.inductionBoostBar += (targetBoost - state.inductionBoostBar) * response;
+      if (engine.turbocharger.shaftInertiaKgM2 !== undefined) {
+        const point = calculateValidatedEnginePoint(
+          engine, cache.limits, state.engineRpm, environment.ambientTemperatureC,
+          101_325, state.inductionBoostBar,
+        );
+        const maximumShaftRpm = engine.turbocharger.maximumShaftSpeedRpm ?? 150_000;
+        const shaftOmega = state.turboShaftSpeedRpm * RPM_TO_RAD_S;
+        const minimumOmega = 1_000 * RPM_TO_RAD_S;
+        const netShaftPowerW = (point.turbinePowerKw - point.compressorPowerKw) * 1_000;
+        const angularAcceleration = netShaftPowerW
+          / (engine.turbocharger.shaftInertiaKgM2 * Math.max(minimumOmega, shaftOmega));
+        const nextOmega = clamp(
+          shaftOmega + angularAcceleration * dt,
+          0,
+          maximumShaftRpm * RPM_TO_RAD_S,
+        );
+        state.turboShaftSpeedRpm = nextOmega / RPM_TO_RAD_S;
+        const shaftFraction = state.turboShaftSpeedRpm / maximumShaftRpm;
+        const rotorLimitedBoost = targetBoost * shaftFraction * shaftFraction;
+        const response = 1 - Math.exp(-dt / decayTime);
+        state.inductionBoostBar += (rotorLimitedBoost - state.inductionBoostBar) * response;
+      } else {
+        const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
+        const buildingBoost = targetBoost >= state.inductionBoostBar;
+        const turbineDrive = buildingBoost
+          ? calculateTurbineSpoolFactor(engine, state.engineRpm, throttle, environment.ambientTemperatureC, undefined, cache.limits)
+          : 1;
+        const responseTime = buildingBoost
+          ? riseTime / Math.max(0.05, turbineDrive)
+          : decayTime;
+        const response = 1 - Math.exp(-dt / responseTime);
+        state.inductionBoostBar += (targetBoost - state.inductionBoostBar) * response;
+      }
     } else {
       // Roots and centrifugal superchargers are mechanically driven, not exhaust-spooled.
       state.inductionBoostBar = targetBoost;
@@ -318,6 +342,7 @@ function substep(
     state.inductionBoostBar = clamp(state.inductionBoostBar, 0, boostCeiling);
   } else {
     state.inductionBoostBar = 0;
+    state.turboShaftSpeedRpm = 0;
   }
 
   const fullTorque = fullLoadTorqueNm(
