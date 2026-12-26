@@ -84,7 +84,7 @@ function calculateVolumetricEfficiency(engine: EngineSpec, rpm: number): number 
  * share of each four-stroke cycle (120000 / rpm ms); the pump, when rated,
  * caps what reaches the rail whatever the injectors could spray.
  */
-function calculateMaximumFuelMassFlowKgS(
+export function calculateMaximumFuelMassFlowKgS(
   engine: EngineSpec,
   rpm: number,
 ): { massFlowKgS: number; limitedByPump: boolean } {
