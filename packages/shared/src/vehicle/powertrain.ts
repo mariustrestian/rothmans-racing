@@ -67,7 +67,7 @@ export interface PowertrainState {
   wheelForceN: number;
   accelerationG: number;
   wheelSpinRisk: number;
-  /** Actual manifold boost after turbocharger spool/decay lag, in bar gauge. */
+  /** Actual manifold boost after the induction system's transient response, in bar gauge. */
   inductionBoostBar: number;
   clutchEngagement: number;
   /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
