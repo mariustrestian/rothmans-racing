@@ -217,6 +217,23 @@ test('fuel pressure regulators have one independent slot and scale injector flow
 });
 
 
+
+test('fuel pressure cannot bypass the independent pump delivery ceiling', () => {
+  const ids = ['injectors-3000cc', 'fuel-pump-450', 'fuel-pressure-regulator-350'];
+  const lowPressure = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: ids,
+  })).vehicle.engine;
+  const highPressure = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: [...ids.filter((id) => id !== 'fuel-pressure-regulator-350'), 'fuel-pressure-regulator-400'],
+  })).vehicle.engine;
+  const low = calculateMaximumFuelMassFlowKgS(lowPressure, 6_000);
+  const high = calculateMaximumFuelMassFlowKgS(highPressure, 6_000);
+  assert.equal(low.limitedByPump, true);
+  assert.equal(high.limitedByPump, true);
+  assert.equal(low.massFlowKgS, high.massFlowKgS);
+  assert.ok(Math.abs(low.massFlowKgS - 450 / 3_600 * lowPressure.fuelSystem.fuelDensityKgL) < 1e-12);
+});
+
 test('throttle body, exhaust manifold, downpipe and catalyst stack in independent flow slots', () => {
   const ids = [
     'cold-air-intake', 'intake-throttle-body-70mm', 'intake-ram-air', 'intake-manifold-plenum',
