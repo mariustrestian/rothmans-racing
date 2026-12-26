@@ -120,11 +120,16 @@ for (const [id, file] of sprites) {
     for (const [kind, polygons] of [["windows", car.windows], ["keep", car.keep]]) {
       polygons.forEach((polygon, polygonIndex) => {
         const label = id + ": " + kind + "[" + polygonIndex + "]";
-        if (!Array.isArray(polygon) || polygon.length < 3 || !polygon.every(inside)) {
-          errors.push(label + ": polygon has invalid points or lies outside the PNG");
+        if (!Array.isArray(polygon) || polygon.length < 1 || !polygon.every(inside)) {
+          errors.push(label + ": shape has invalid points or lies outside the PNG");
           return;
         }
         const samePoint = (a, b) => Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7;
+        if (polygon.length === 1) return;
+        if (polygon.length === 2) {
+          if (samePoint(polygon[0], polygon[1])) errors.push(label + ": zero-length line segment");
+          return;
+        }
         for (let i = 0; i < polygon.length; i++) {
           if (samePoint(polygon[i], polygon[(i + 1) % polygon.length])) {
             errors.push(label + ": consecutive duplicate points at edge " + i);
