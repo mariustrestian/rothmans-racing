@@ -417,7 +417,8 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 16. Škoda Octavia I (1U) 1.8T 147.9 hp, early AGU engine, FWD 5MT.
-  // Factory engine figures are known; chosen 02J gearing/final ratio are representative, not VIN-specific.
+  // 02J 1.8-litre 110 kW application uses a 3.684 final drive; exact gearbox code remains VIN-specific.
+  // https://workshop-manuals.biz/skoda/octavia-mk1/power_transmission/manual_gearbox_02j/technical_data/identification_of_the_gearbox/identification_characters_aggregate_assignment_ratios_capacities/
   makeVehicle({
     id: "skoda-octavia-1u-18t-agu", displayName: "Škoda Octavia I 1.8T", modelYear: 1999,
     factoryOutput: { peakPowerHp: 147.9, peakTorqueNm: 210 },
