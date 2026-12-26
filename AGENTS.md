@@ -285,3 +285,8 @@ The fuel hardware catalogue now separates injector sets (`injectors` physical sl
 ## Fuel pressure hardware (26.12.2026)
 
 Added two adjustable manifold-referenced fuel-pressure regulator options in their own physical slot (350 and 400 kPa injector differential pressure). Injector effective flow now scales with the square root of the ratio between operating and rated differential pressure, while injector dead time/duty-cycle limits remain active. The pump remains an independent fixed rated-flow ceiling; this change does not claim to simulate pump pressure/voltage curves, rail pulsation, regulator transients or fuel temperature. Legacy engines without pressure fields retain a 300 kPa rated/operating default. Regression coverage checks slot coexistence, replacement and resolved pressure values. Tests have been authored but not executed locally.
+
+
+## Expanded fuel hardware (26.12.2026)
+
+Added 2500 and 3000 cc/min injector sets plus 525 and 650 L/h brushless pump options. Injector sets share the existing injector physical slot; pump upgrades share the independent fuel-pump slot, so replacing either cannot displace the pressure regulator or the other fuel component. Pump ratings are deliberately treated as nominal fixed-flow ceilings: pressure/voltage delivery curves, current draw and wiring voltage drop are not represented. Regression coverage checks slot-local replacement and resolved hardware ratings. Tests have been authored but not executed locally.
