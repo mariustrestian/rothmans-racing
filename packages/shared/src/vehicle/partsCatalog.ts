@@ -589,7 +589,7 @@ export function installEnginePart(
   const targetSlotId = part.slotId ?? part.category;
   const others = installedPartIds.filter((installedId) => {
     const installed = getEnginePart(installedId);
-    return installed !== undefined && (installed.slotId ?? installed.category) !== targetSlotId;
+    return installed === undefined || (installed.slotId ?? installed.category) !== targetSlotId;
   });
   const target = part.category === "induction" ? baseVehicle : buildVehicleWithParts(baseVehicle, others).vehicle;
   const compatibility = checkEnginePartCompatibility(target, part);
