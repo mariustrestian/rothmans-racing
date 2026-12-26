@@ -121,6 +121,7 @@ function calculateUncalibratedEnginePoint(
 
   const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
   const rpm = clamp(requestedRpm, engine.geometry.idleRpm, effectiveRevLimit);
+  const turbo = engine.turbocharger;
   const boostBar = turbo
     ? boostOverrideBar === undefined
       ? calculateBoostBar(engine, rpm)
@@ -128,7 +129,6 @@ function calculateUncalibratedEnginePoint(
     : 0;
   const manifoldPressurePa = ambientPressurePa + boostBar * 100_000;
   const pressureRatio = manifoldPressurePa / ambientPressurePa;
-  const turbo = engine.turbocharger;
   const chargeTemperatureK = turbo
     ? calculateChargeTemperatureK(
       ambientTemperatureC,
