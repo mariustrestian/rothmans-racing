@@ -43,6 +43,34 @@ function path(context: CanvasRenderingContext2D, polygons: Point[][]): void {
   }
 }
 
+/** Calibration contains filled polygons as well as thin trim lines and isolated detail points. */
+function drawMaskShapes(context: CanvasRenderingContext2D, shapes: Point[][], lineWidth: number): void {
+  for (const shape of shapes) {
+    if (shape.length >= 3) {
+      path(context, [shape]);
+      context.fill();
+      continue;
+    }
+    if (shape.length === 0) continue;
+    context.save();
+    context.lineWidth = lineWidth;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.strokeStyle = context.fillStyle;
+    if (shape.length === 2) {
+      context.beginPath();
+      context.moveTo(shape[0]![0] * MASK_AT, shape[0]![1] * MASK_AT);
+      context.lineTo(shape[1]![0] * MASK_AT, shape[1]![1] * MASK_AT);
+      context.stroke();
+    } else {
+      context.beginPath();
+      context.arc(shape[0]![0] * MASK_AT, shape[0]![1] * MASK_AT, lineWidth / 2, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+}
+
 /** Opaque where the car has paint. */
 export function buildPaintMask(source: CanvasImageSource & { width: number; height: number },
   mask: CarMask, wheels: WheelGeometry, alphaCutoff = SOURCE_ALPHA_CUTOFF): HTMLCanvasElement {
@@ -68,10 +96,9 @@ export function buildPaintMask(source: CanvasImageSource & { width: number; heig
   }
   c.putImageData(image, 0, 0);
   c.globalCompositeOperation = "destination-out";
-  for (const polygon of [...mask.windows, ...mask.keep]) {
-    path(c, [polygon]);
-    c.fill();
-  }
+  const detailWidth = Math.max(1.5, Math.min(3.5, width / 256));
+  drawMaskShapes(c, mask.windows, detailWidth);
+  drawMaskShapes(c, mask.keep, detailWidth * 1.2);
   for (const wheel of [wheels.rear, wheels.front]) {
     c.beginPath();
     c.arc(wheel.x, wheel.y, Math.max(wheels.tyreRadius + 2, wheels.tyreRadius * (mask.arch ?? 1)), 0, Math.PI * 2);
@@ -275,13 +302,10 @@ export function dressCar(source: CanvasImageSource & { width: number; height: nu
   if (tint) {
     const [layer, t] = canvas(source.width, source.height);
     t.fillStyle = `rgba(4,7,10,${tint})`;
-    path(t, mask.windows);
-    t.fill();
+    const detailWidth = Math.max(1.5, Math.min(3.5, source.width / 256));
+    drawMaskShapes(t, mask.windows, detailWidth);
     t.globalCompositeOperation = "destination-out";
-    for (const polygon of mask.keep) {
-      path(t, [polygon]);
-      t.fill();
-    }
+    drawMaskShapes(t, mask.keep, detailWidth * 1.2);
     c.globalCompositeOperation = "source-atop";
     c.drawImage(layer, 0, 0);
     c.globalCompositeOperation = "source-over";
