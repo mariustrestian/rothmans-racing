@@ -14,20 +14,42 @@ const sprites = new Map([...readFileSync(resolve(assets, "vehicleSprites.ts"), "
 function dimensions(file) {
   const bytes = readFileSync(resolve(root, "apps/client/public/assets/vehicles/racing", file));
   if (bytes.toString("hex", 0, 8) !== "89504e470d0a1a0a") throw new Error(file + ": invalid PNG signature");
-  return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (width <= 0 || height <= 0) throw new Error(file + ": invalid PNG dimensions " + width + "x" + height);
+  return [width, height];
 }
 
 const errors = [];
-const warnings = [];
 const calibrationIds = new Set(Object.keys(CALIBRATION));
 const spriteFiles = new Map();
+const spriteKeys = new Map();
 
+for (const id of catalogIds) {
+  if (!sprites.has(id)) errors.push(id + ": vehicle catalog entry without sprite");
+  if (!vehicleInfoIds.has(id)) errors.push(id + ": vehicle catalog entry without presentation data");
+  if (!calibrationIds.has(id)) errors.push(id + ": vehicle catalog entry without appearance calibration");
+}
+for (const id of sprites.keys()) {
+  if (!catalogIds.has(id)) errors.push(id + ": sprite without vehicle catalog entry");
+  if (!vehicleInfoIds.has(id)) errors.push(id + ": sprite without presentation data");
+}
+for (const id of vehicleInfoIds) {
+  if (!catalogIds.has(id)) errors.push(id + ": presentation data without vehicle catalog entry");
+}
 for (const id of calibrationIds) {
   if (!sprites.has(id)) errors.push(id + ": calibration without sprite");
+  if (!catalogIds.has(id)) errors.push(id + ": calibration without vehicle catalog entry");
 }
 for (const [id, file] of sprites) {
   if (spriteFiles.has(file)) errors.push(id + ": duplicate sprite file also used by " + spriteFiles.get(file));
   else spriteFiles.set(file, id);
+  const assetKey = spriteSource.match(new RegExp('^\\\\s*"' + id.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  if (spriteFiles.has(file)) errors.push(id + ": duplicate sprite file also used by " + spriteFiles.get(file));
+  else spriteFiles.set(file, id);
+") + '"\\\\s*:\\\\s*\\\\{\\\\s*key:\\\\s*"([^"]+)"', "m"))?.[1];
+  if (!assetKey) errors.push(id + ": missing Phaser texture key");
+  else if (spriteKeys.has(assetKey)) errors.push(id + ": duplicate Phaser texture key also used by " + spriteKeys.get(assetKey));
+  else spriteKeys.set(assetKey, id);
   const car = CALIBRATION[id];
   if (!car) { errors.push(id + ": not calibrated"); continue; }
 
