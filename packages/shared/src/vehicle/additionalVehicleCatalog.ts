@@ -429,7 +429,7 @@ export const ADDITIONAL_VEHICLES = [
       cc: 1781, bore: 81, stroke: 86.4, compression: 9.5, idle: 800, redline: 6800, peakRpm: 3000,
       bmep: 10.5, maxBmep: 25, ve: 0.96, flow: 150, valves: 5, duration: 228, lift: 9.0,
       injector: 320, inertia: 0.15, boost: { max: 0.60, start: 1700, full: 2800 } },
-    transmission: { gearRatios: [3.30, 1.944, 1.308, 1.034, 0.838], finalDriveRatio: 3.39,
+    transmission: { gearRatios: [3.30, 1.944, 1.308, 1.034, 0.838], finalDriveRatio: 3.684,
       drivetrainEfficiency: 0.88, clutchTorqueCapacityNm: 280, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [205, 55, 16],
   }),
