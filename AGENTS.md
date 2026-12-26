@@ -201,3 +201,5 @@ Regression test covers Civic torque/mass and M5 DIN mass.
 - M119.980 maximum engine speed: 6000 rpm (вместо 6200).
 - 722.6 S500 forward ratios: 3.59 / 2.19 / 1.41 / 1.00 / 0.83; main gear 2.82 (вместо ошибочных ratio set 3.67 / 2.10 / 1.36 / 1.00 / 0.82 и 3.90).
 - Источники и regression test внесены в код/исследовательские заметки.
+
+W140 source notes were expanded to cover the late-1996 5G-Tronic variant, curb mass, wheelbase and tank capacity. The code now explicitly identifies the late-1996 722.6 configuration.
