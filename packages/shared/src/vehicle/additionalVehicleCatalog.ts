@@ -286,9 +286,9 @@ export const ADDITIONAL_VEHICLES = [
   // Factory engine geometry/output/weight are sourced; gear ratios are representative S4C values.
   makeVehicle({
     id: "honda-civic-ek4-vti-b16a2", displayName: "Honda Civic EK4 VTi", modelYear: 1996,
-    factoryOutput: { peakPowerHp: 157.8, peakTorqueNm: 150 },
+    factoryOutput: { peakPowerHp: 157.8, peakTorqueNm: 153 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 45,
-    chassis: { curbMassKg: 1080, driverMassKg: 75, wheelbaseMm: 2620, centerOfGravityHeightMm: 470,
+    chassis: { curbMassKg: 1090, driverMassKg: 75, wheelbaseMm: 2620, centerOfGravityHeightMm: 470,
       fuelMassKg: 0, frontWeightDistribution: 0.63, dragCoefficient: 0.32, frontalAreaM2: 1.88,
       rollingResistanceCoefficient: 0.012 },
     engine: { id: "honda-b16a2-16v-vtec", name: "1.6 B16A2 VTEC naturally aspirated inline-four", architecture: "inline", cylinders: 4,
@@ -343,7 +343,7 @@ export const ADDITIONAL_VEHICLES = [
     id: "bmw-m5-f90-s63b44t4", displayName: "BMW M5 F90", modelYear: 2018,
     factoryOutput: { peakPowerHp: 591.8, peakTorqueNm: 750 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 68,
-    chassis: { curbMassKg: 1855, driverMassKg: 75, wheelbaseMm: 2982, centerOfGravityHeightMm: 535,
+    chassis: { curbMassKg: 1865, driverMassKg: 75, wheelbaseMm: 2982, centerOfGravityHeightMm: 535,
       fuelMassKg: 0, frontWeightDistribution: 0.53, dragCoefficient: 0.33, frontalAreaM2: 2.35,
       rollingResistanceCoefficient: 0.012 },
     engine: { id: "bmw-s63b44t4-44-v8", name: "4.4 S63B44T4 twin-turbo V8", architecture: "v", cylinders: 8,
