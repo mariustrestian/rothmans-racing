@@ -386,7 +386,9 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 15. Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO: 276.2 hp / 363 Nm, RWD 5MT.
-  // Gear ratios/final drive are factory ER34 manual values. Coupe curb mass differs from sedan.
+  // 2000 ER34 coupe manual figures: Toyota GAZOO catalogue (1410 kg, 280 PS, 37.0 kgf·m,
+  // 86.0 x 71.7 mm, 9.0:1); ratios/final drive follow the ER34 5MT technical data.
+  // https://gazoo.com/catalog/maker/NISSAN/SKYLINE/199805/1505766/
   makeVehicle({
     id: "nissan-skyline-r34-25gt-turbo-rb25det", displayName: "Nissan Skyline R34 25GT Turbo", modelYear: 2000,
     factoryOutput: { peakPowerHp: 276.2, peakTorqueNm: 363 },
@@ -532,7 +534,9 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 23. Mercedes-Benz S 500 W140 facelift, M119.980 5.0 V8: 315.6 hp / 470 Nm, 5G-Tronic RWD.
-  // Model year 1996 selected because it corresponds to the facelift/5G-Tronic version.
+  // Model year 1996 selected for the facelift/5G-Tronic version. M119 geometry, compression
+  // and output are checked against the W140 S500 technical manual (engine 119, 4973 cc, 10:1).
+  // https://w140.ne.jp/Manual/w140_1995_S500_S600C.pdf
   makeVehicle({
     id: "mercedes-s500-w140-m119", displayName: "Mercedes-Benz S 500 W140", modelYear: 1996,
     factoryOutput: { peakPowerHp: 315.6, peakTorqueNm: 470 },
