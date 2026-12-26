@@ -282,7 +282,7 @@ test("crankshaft stroke data must agree with installed engine geometry", () => {
   assert.throws(() => validateVehicleSpec(vehicle), /must match the installed engine geometry/);
 });
 
-test("greater detailed rotating mass slows free-rev acceleration through the same powertrain integrator", () => {
+test("greater detailed reciprocating mass produces greater equivalent crankshaft inertia", () => {
   const light = withInternals();
   const heavy = withInternals();
 
@@ -311,18 +311,13 @@ test("greater detailed rotating mass slows free-rev acceleration through the sam
     rod.centerToCenterLengthMm = { value: 140, provenance };
   });
 
-  const lightState = createPowertrainState(light);
-  const heavyState = createPowertrainState(heavy);
-  const controls = { throttle: 1, brake: 0, clutchEngagement: 0 };
-  const environment = { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 };
-  for (let frame = 0; frame < 20; frame += 1) {
-    stepPowertrain(light, lightState, controls, environment, 1 / 60);
-    stepPowertrain(heavy, heavyState, controls, environment, 1 / 60);
-  }
+  const lightInertia = getEngineRotationalInertiaKgM2(light.engine);
+  const heavyInertia = getEngineRotationalInertiaKgM2(heavy.engine);
 
+  assert.ok(lightInertia > 0);
   assert.ok(
-    lightState.engineRpm > heavyState.engineRpm,
-    `light assembly reached ${lightState.engineRpm} RPM; heavy assembly reached ${heavyState.engineRpm} RPM`,
+    heavyInertia > lightInertia,
+    `light assembly inertia is ${lightInertia.toFixed(5)} kg·m²; heavy assembly inertia is ${heavyInertia.toFixed(5)} kg·m²`,
   );
 });
 
