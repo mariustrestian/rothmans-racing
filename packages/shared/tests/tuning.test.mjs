@@ -11,6 +11,7 @@ import {
   summarizeVehicle,
   createPowertrainState,
   calculateEnginePoint,
+  calculateMaximumFuelMassFlowKgS,
   stepPowertrain,
 } from "../dist/index.js";
 
