@@ -1,4 +1,4 @@
-import type { EngineMechanicalLoadSummary } from "./engineMechanicalLoads.js";
+import { calculateEngineMechanicalLoads, type EngineMechanicalLoadSummary } from "./engineMechanicalLoads.js";
 import type {
   EngineInternalComponentSpec,
   EngineSpec,
@@ -61,6 +61,57 @@ export function updateEngineComponentConditions(
     next[piston.instanceId] = updateComponent(
       piston, next[piston.instanceId], cylinder.pistonAxialUtilization, durationSeconds,
     );
+  }
+  return next;
+}
+
+/**
+ * Integrates component exposure over the RPM histogram collected during an
+ * actual run. Wear and damage accumulate for each occupied RPM bin; stressRatio
+ * records the peak utilization observed during this run.
+ */
+export function updateEngineComponentConditionsFromExposure(
+  current: VehicleComponentConditionMap,
+  engine: EngineSpec,
+  exposure: readonly { rpm: number; durationS: number }[],
+): VehicleComponentConditionMap {
+  const validExposure = exposure.filter((sample) => {
+    if (!Number.isFinite(sample.rpm) || sample.rpm < 0
+      || !Number.isFinite(sample.durationS) || sample.durationS < 0) {
+      throw new RangeError("Engine RPM exposure samples must contain finite non-negative RPM and duration values.");
+    }
+    return sample.durationS > 0;
+  });
+  if (validExposure.length === 0 || !engine.internals) return { ...current };
+
+  let next = { ...current };
+  const peakStress = new Map<string, number>();
+  for (const sample of validExposure) {
+    const loads = calculateEngineMechanicalLoads(engine, sample.rpm);
+    if (!loads.available) continue;
+
+    next = updateEngineComponentConditions(next, engine, loads, sample.durationS);
+    for (const cylinder of loads.cylinders) {
+      const rod = engine.internals.connectingRods[cylinder.cylinderIndex]!;
+      const piston = engine.internals.pistons[cylinder.cylinderIndex]!;
+      const rodRatios = [cylinder.tensileUtilization, cylinder.compressiveUtilization]
+        .filter((value): value is number => value !== null);
+      const rodRatio = rodRatios.length > 0 ? Math.max(...rodRatios) : null;
+      if (rodRatio !== null) {
+        peakStress.set(rod.instanceId, Math.max(peakStress.get(rod.instanceId) ?? 0, rodRatio));
+      }
+      if (cylinder.pistonAxialUtilization !== null) {
+        peakStress.set(
+          piston.instanceId,
+          Math.max(peakStress.get(piston.instanceId) ?? 0, cylinder.pistonAxialUtilization),
+        );
+      }
+    }
+  }
+
+  for (const [instanceId, stressRatio] of peakStress) {
+    const state = next[instanceId];
+    if (state) next[instanceId] = { ...state, stressRatio };
   }
   return next;
 }

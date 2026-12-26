@@ -458,3 +458,46 @@ test("component condition updates preserve accumulated wear and damage until rep
   assert.ok(updated["rod-1"].damage > previous["rod-1"].damage);
 });
 
+
+test("actual-run RPM exposure accumulates component wear and overload damage", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(baseline.available, true);
+
+  const rod = vehicle.engine.internals.connectingRods[0];
+  const piston = vehicle.engine.internals.pistons[0];
+  rod.maximumTensileLoadN = { value: baseline.cylinders[0].peakTensileLoadN / 2, provenance };
+  rod.wearRatePerHourAtRatedLoad = { value: 0.02, provenance };
+  rod.overloadDamageRatePerSecond = { value: 0.01, provenance };
+  piston.maximumAxialLoadN = { value: baseline.cylinders[0].peakAxialLoadN / 2, provenance };
+  piston.wearRatePerHourAtRatedLoad = { value: 0.01, provenance };
+
+  const updated = updateEngineComponentConditionsFromExposure({}, vehicle.engine, [
+    { rpm: 3_000, durationS: 2 },
+    { rpm: 6_000, durationS: 3 },
+  ]);
+  assert.ok(updated["rod-1"].stressRatio > 1);
+  assert.ok(updated["rod-1"].wear > 0);
+  assert.ok(updated["rod-1"].damage > 0);
+  assert.ok(updated["piston-1"].stressRatio > 1);
+  assert.ok(updated["piston-1"].wear > 0);
+});
+
+test("empty or unavailable RPM exposure leaves existing component state unchanged", () => {
+  const vehicle = withInternals();
+  const previous = {
+    "rod-1": { stressRatio: 0.85, wear: 0.2, damage: 0.1 },
+  };
+  assert.deepEqual(
+    updateEngineComponentConditionsFromExposure(previous, vehicle.engine, []),
+    previous,
+  );
+  assert.deepEqual(
+    updateEngineComponentConditionsFromExposure(previous, prototypeTurboCoupe.engine, [
+      { rpm: 4_000, durationS: 2 },
+    ]),
+    previous,
+  );
+});
+

@@ -31,6 +31,8 @@ export interface RunReport {
   /** Manual gear changes made without lifting off the throttle. */
   throttleShifts: number;
   maxClutchTemperatureC: number;
+  /** Time-weighted engine-speed histogram captured during the green-light portion of the run. */
+  engineRpmExposure?: Array<{ rpm: number; durationS: number }>;
 }
 
 export const FAULTS: Record<FaultId, { repairCost: number }> = {

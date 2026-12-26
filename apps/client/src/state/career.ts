@@ -24,6 +24,7 @@ import {
   starterVehicles,
   useUpgradeVoucher,
   wearAfterRun,
+  updateEngineComponentConditionsFromExposure,
 } from "@rothmans/shared";
 import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
 import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
@@ -275,7 +276,17 @@ export function recordWear(vehicleId: string, vehicle: VehicleSpec, run: RunRepo
   if (!state || !car) return null;
   const result = wearAfterRun(vehicle, car.condition, run);
   car.condition = result.condition;
-  write(state);
+  const saved = write(state);
+  const exposure = run.engineRpmExposure ?? [];
+  if (saved && exposure.length > 0) {
+    updatePersistedVehicleBuild(vehicleId, (build) => {
+      build.componentConditions = updateEngineComponentConditionsFromExposure(
+        build.componentConditions ?? {},
+        vehicle.engine,
+        exposure,
+      );
+    });
+  }
   return result.newFault;
 }
 
