@@ -259,7 +259,7 @@ export interface EngineSpec {
   /** Air mass each side passes before it starts to restrict; absent means not modelled. */
   airPath?: { intakeCapacityKgS?: number; exhaustCapacityKgS?: number };
   /** Cooling hardware; absent values are estimated from the engine. */
-  cooling?: { radiatorKwPerK?: number; coolantCapacityKjPerK?: number; oilCapacityKjPerK?: number };
+  cooling?: { radiatorKwPerK?: number; coolantCapacityKjPerK?: number; oilCapacityKjPerK?: number; oilCoolerKwPerK?: number };
   ecu: EngineECUSettings;
   turbocharger?: TurbochargerSpec;
   condition: EngineCondition;

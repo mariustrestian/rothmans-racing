@@ -1,4 +1,5 @@
 import { createEngineDynoCurve } from "./engineSimulation.js";
+import { stockCooling } from "./engineThermal.js";
 import type {
   CamshaftSpec,
   CylinderHeadSpec,
@@ -22,6 +23,8 @@ export type EnginePartCategory =
   | "fuel-system"
   | "fuel-pump"
   | "intercooler"
+  | "radiator"
+  | "oil-cooler"
   | "camshaft"
   | "cylinder-head"
   | "bottom-end"
@@ -58,6 +61,8 @@ export interface EnginePartEffects {
   inertiaMultiplier?: number;
   nitrous?: NitrousSpec;
   clutchCapacityMultiplier?: number;
+  /** Multipliers over the factory cooling system. */
+  cooling?: Partial<NonNullable<EngineSpec["cooling"]>>;
   shiftTimeMultiplier?: number;
   tyres?: Pick<TireSpec, "compound" | "frictionCoefficient" | "pressureKpa">;
 }
@@ -177,6 +182,18 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: {
       turbocharger: { intercoolerEffectiveness: 0.86 },
     },
+  },
+  {
+    id: "radiator-aluminium", name: "Aluminium Radiator", manufacturer: "Rothmans Parts Lab", category: "radiator",
+    description: "A thicker core with more coolant", technicalEffect: "Radiator +50% · coolant capacity +20%",
+    weightDeltaKg: 2.5, referencePriceCredits: 600, compatibility: ANY,
+    effects: { cooling: { radiatorKwPerK: 1.5, coolantCapacityKjPerK: 1.2 } },
+  },
+  {
+    id: "oil-cooler", name: "Oil Cooler", manufacturer: "Rothmans Parts Lab", category: "oil-cooler",
+    description: "An extra oil core and more oil", technicalEffect: "Oil heat exchange +80% · oil capacity +35%",
+    weightDeltaKg: 3, referencePriceCredits: 450, compatibility: ANY,
+    effects: { cooling: { oilCoolerKwPerK: 1.8, oilCapacityKjPerK: 1.35 } },
   },
   {
     id: "stage-2-camshafts",
@@ -452,6 +469,7 @@ function cloneEngine(engine: EngineSpec): EngineSpec {
     fuelSystem: { ...engine.fuelSystem },
     ecu: { ...engine.ecu },
     condition: { ...engine.condition },
+    ...(engine.cooling ? { cooling: { ...engine.cooling } } : {}),
     ...(engine.turbocharger ? { turbocharger: { ...engine.turbocharger } } : {}),
   };
 }
@@ -488,6 +506,9 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   if (engine.airPath && effects.exhaustCapacityMultiplier !== undefined) {
     engine.airPath.exhaustCapacityKgS! *= effects.exhaustCapacityMultiplier;
   }
+  for (const [key, factor] of Object.entries(effects.cooling ?? {})) {
+    engine.cooling![key as keyof NonNullable<EngineSpec["cooling"]>]! *= factor;
+  }
   if (effects.flowMultiplier !== undefined) engine.cylinderHead.maxFlowCfmPerCylinder *= effects.flowMultiplier;
   if (effects.inertiaMultiplier !== undefined) {
     engine.rotationalInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * effects.inertiaMultiplier;
@@ -504,7 +525,7 @@ const STOCK_AIR_HEADROOM = 1.3;
 /** Parts are applied in slot order, so the result does not depend on purchase order. */
 const APPLY_ORDER: readonly EnginePartCategory[] = [
   "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "fuel-pump", "intercooler",
-  "bottom-end", "flywheel", "clutch", "gearbox", "tyres", "weight", "nitrous",
+  "radiator", "oil-cooler", "bottom-end", "flywheel", "clutch", "gearbox", "tyres", "weight", "nitrous",
 ];
 
 export function buildVehicleWithParts(
@@ -537,6 +558,9 @@ export function buildVehicleWithParts(
     intakeCapacityKgS: baseVehicle.engine.airPath?.intakeCapacityKgS ?? stockAirKgS * STOCK_AIR_HEADROOM,
     exhaustCapacityKgS: baseVehicle.engine.airPath?.exhaustCapacityKgS ?? stockAirKgS * STOCK_AIR_HEADROOM,
   };
+
+  // Sized from the factory engine, so bigger injectors do not grow the radiator.
+  vehicle.engine.cooling = stockCooling(baseVehicle.engine);
 
   const seenCategories = new Set<EnginePartCategory>();
   let addedMassKg = 0;

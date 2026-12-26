@@ -27,6 +27,19 @@ function ratedPowerKw(engine: EngineSpec): number {
   return fuel.injectorCount * fuel.injectorFlowCcMin / 1_000 / 60 * fuel.fuelDensityKgL * 43_000 * 0.28;
 }
 
+/** The factory cooling system, with any figures the car declares taking priority. */
+export function stockCooling(engine: EngineSpec): Required<NonNullable<EngineSpec["cooling"]>> {
+  const litres = engine.geometry.displacementCc / 1_000;
+  const rated = ratedPowerKw(engine);
+  return {
+    radiatorKwPerK: rated / 45,
+    coolantCapacityKjPerK: 25 + litres * 8,
+    oilCapacityKjPerK: 8 + litres * 3,
+    oilCoolerKwPerK: rated / 150,
+    ...engine.cooling,
+  };
+}
+
 function oilPressureBar(rpm: number, oilTemperatureC: number): number {
   const thinning = clamp(1 - (oilTemperatureC - 90) * 0.004, 0.6, 1.2);
   return clamp(1 + rpm * 0.0008, 1, 5.5) * thinning;
@@ -42,13 +55,8 @@ export function stepEngineThermal(
   state: EngineThermalState,
   input: { shaftPowerKw: number; rpm: number; speedMps: number; ambientTemperatureC: number; dtSeconds: number },
 ): EngineThermalState {
-  const litres = engine.geometry.displacementCc / 1_000;
-  const cooling = engine.cooling;
-  const rated = ratedPowerKw(engine);
-  const radiatorKwPerK = cooling?.radiatorKwPerK ?? rated / 45;
-  const coolantKjPerK = cooling?.coolantCapacityKjPerK ?? 25 + litres * 8;
-  const oilKjPerK = cooling?.oilCapacityKjPerK ?? 8 + litres * 3;
-  const oilToCoolantKwPerK = rated / 150;
+  const { radiatorKwPerK, coolantCapacityKjPerK: coolantKjPerK, oilCapacityKjPerK: oilKjPerK,
+    oilCoolerKwPerK: oilToCoolantKwPerK } = stockCooling(engine);
 
   const power = Math.max(0, input.shaftPowerKw);
   const thermostat = clamp((state.coolantTemperatureC - 85) / 10, 0, 1);

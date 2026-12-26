@@ -11,6 +11,8 @@ export interface DragRunEstimate {
   timeS: number;
   zeroTo100S: number | null;
   trapKph: number;
+  peakCoolantC: number;
+  peakOilC: number;
 }
 
 const STEP_S = 1 / 60;
@@ -27,15 +29,19 @@ export function estimateDragRun(vehicle: VehicleSpec, distanceM = 500): DragRunE
   let time = 0;
   let clutch = 0;
   let zeroTo100S: number | null = null;
+  let peakCoolantC = state.thermal.coolantTemperatureC;
+  let peakOilC = state.thermal.oilTemperatureC;
   while (state.dynamics.distanceM < distanceM && time < 90) {
     updateAutomaticShifting(vehicle, state, upshiftRpm);
     clutch = Math.min(1, clutch + STEP_S * 2);
     stepPowertrain(vehicle, state,
       { throttle: 1, brake: 0, clutchEngagement: clutch, nitrous: state.gearIndex >= 1 }, environment, STEP_S);
     time += STEP_S;
+    peakCoolantC = Math.max(peakCoolantC, state.thermal.coolantTemperatureC);
+    peakOilC = Math.max(peakOilC, state.thermal.oilTemperatureC);
     if (zeroTo100S === null && state.dynamics.speedMps >= 100 / 3.6) zeroTo100S = time;
   }
   const speed = state.dynamics.speedMps;
   const overshoot = speed > 0 ? Math.max(0, state.dynamics.distanceM - distanceM) / speed : 0;
-  return { timeS: time - overshoot, zeroTo100S, trapKph: speed * 3.6 };
+  return { timeS: time - overshoot, zeroTo100S, trapKph: speed * 3.6, peakCoolantC, peakOilC };
 }

@@ -23,6 +23,7 @@ const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
   { label: "Наддув", categories: ["induction", "intercooler"] },
   { label: "Закись азота", categories: ["nitrous"] },
   { label: "Двигатель", categories: ["intake", "exhaust", "camshaft", "cylinder-head", "fuel-system", "fuel-pump", "bottom-end", "flywheel"] },
+  { label: "Охлаждение", categories: ["radiator", "oil-cooler"] },
   { label: "Трансмиссия", categories: ["clutch", "gearbox"] },
   { label: "Шины и вес", categories: ["tyres", "weight"] },
 ];
@@ -30,6 +31,7 @@ const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
 const SLOT: Record<EnginePartCategory, string> = {
   induction: "Наддув", intercooler: "Интеркулер", nitrous: "Закись азота", intake: "Впуск", exhaust: "Выпуск",
   camshaft: "Распредвалы", "cylinder-head": "Головка блока", "fuel-system": "Форсунки", "fuel-pump": "Бензонасос", "bottom-end": "Поршни и шатуны",
+  radiator: "Радиатор", "oil-cooler": "Масляный радиатор",
   flywheel: "Маховик", clutch: "Сцепление", gearbox: "Коробка передач", tyres: "Шины", weight: "Облегчение",
 };
 
@@ -43,6 +45,10 @@ const TEXT: Record<string, [string, string]> = {
   "turbo-stage-2": ["Турбина Stage 2", "Гибридная турбина, наддув 2,1 бар."],
   "turbo-gtx2867r": ["Турбокомпрессор GTX2867R", "Много воздуха на верхах ценой отклика."],
   "front-mount-intercooler": ["Фронтальный интеркулер", "Охлаждает воздух после наддува."],
+  "fuel-pump-340": ["Бензонасос 340 л/ч", "Нужен, только если штатный не успевает за форсунками и наддувом."],
+  "fuel-pump-600": ["Два насоса, 600 л/ч", "Для самых сильных наддувных сборок."],
+  "radiator-aluminium": ["Алюминиевый радиатор", "Ниже температура антифриза в долгом заезде под нагрузкой."],
+  "oil-cooler": ["Масляный радиатор", "Ниже температура масла, давление держится лучше."],
   "nitrous-shot-50": ["Закись азота, 35 кВт", "Баллон на 5 секунд. Включается при полном газе."],
   "nitrous-shot-100": ["Закись азота, 60 кВт", "Баллон на 7 секунд. Нужно крепкое сцепление."],
   "nitrous-shot-150": ["Закись азота, 90 кВт", "Баллон на 9 секунд. Нужно очень крепкое сцепление."],
@@ -64,7 +70,7 @@ const TEXT: Record<string, [string, string]> = {
   "weight-stage-2": ["Облегчение Stage 2", "Композитные панели и ковши, −130 кг."],
 };
 
-interface Measure { hp: number; nm: number; kg: number; time: number }
+interface Measure { hp: number; nm: number; kg: number; time: number; coolantC: number; oilC: number }
 
 export class PartsCatalogScene extends DomScene {
   protected readonly navKey: NavKey = "parts";
@@ -91,7 +97,9 @@ export class PartsCatalogScene extends DomScene {
     if (!result) {
       const vehicle = buildVehicleWithParts(base, partIds).vehicle;
       const summary = summarizeVehicle(vehicle);
+      const long = estimateDragRun(vehicle, 1000);
       result = {
+        coolantC: long.peakCoolantC, oilC: long.peakOilC,
         hp: summary.peakPower.powerHp, nm: summary.peakTorque.torqueNm, kg: summary.totalMassKg,
         time: estimateDragRun(vehicle, 500).timeS,
       };
@@ -117,7 +125,13 @@ export class PartsCatalogScene extends DomScene {
     const available = (part: EnginePartDefinition): boolean => {
       if (car.installed.includes(part.id)) return true;
       try {
-        installEnginePart(base, car.installed, part.id);
+        const next = installEnginePart(base, car.installed, part.id);
+        // Do not sell a pump that delivers no more than the factory one.
+        if (part.category === "fuel-pump") {
+          const flow = (ids: readonly string[]): number =>
+            buildVehicleWithParts(base, ids).vehicle.engine.fuelSystem.pumpFlowLph!;
+          return flow(next) > flow(car.installed.filter((id) => !id.startsWith("fuel-pump")));
+        }
         return true;
       } catch { return false; }
     };
@@ -186,6 +200,10 @@ export class PartsCatalogScene extends DomScene {
     const deltas = [
       delta(next.hp - now.hp, "л.с.", 0), delta(next.nm - now.nm, "Н·м", 0),
       delta(next.kg - now.kg, "кг", 0, true), delta(next.time - now.time, "с на 500 м", 2, true),
+      ...(part.category === "radiator" || part.category === "oil-cooler" ? [
+        delta(next.coolantC - now.coolantC, "°C антифриза на 1000 м", 0, true),
+        delta(next.oilC - now.oilC, "°C масла на 1000 м", 0, true),
+      ] : []),
     ].filter((node): node is HTMLElement => node !== false);
 
     const affordable = owned || free || credits >= price;

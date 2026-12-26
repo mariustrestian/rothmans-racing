@@ -13,6 +13,7 @@ import {
   balancedGrid,
   type Look,
   stockLook,
+  thermalTorqueFactor,
   createDriverPlan,
   driverControls,
   getBoss,
@@ -722,7 +723,11 @@ export class RacingScene extends Phaser.Scene {
   private statusLine(): string {
     if (this.phase === "finished") return "";
     if (this.noticeSeconds > 0) return this.notice;
-    if (this.phase === "racing") return this.raceElapsedSeconds < 1.5 ? "Старт!" : "";
+    if (this.phase === "racing") {
+      if (this.raceElapsedSeconds < 1.5) return "Старт!";
+      const overheated = thermalTorqueFactor(this.player.vehicle.engine, this.player.powertrain.thermal) < 0.995;
+      return overheated ? "Перегрев: мотор теряет тягу" : "";
+    }
     if (this.warning && this.countdownSeconds > 1.8) return this.warning;
     return this.player.vehicle.transmissionType === "automatic"
       ? "Держите «Старт» и газ"
@@ -763,6 +768,8 @@ export class RacingScene extends Phaser.Scene {
       `Ускорение     ${formatNumber(powertrain.accelerationG, 2)} g`,
       `Момент        ${formatNumber(powertrain.engineTorqueNm)} Н·м`,
       `Наддув        ${formatNumber(boost, 2)} бар`,
+      `Антифриз      ${formatNumber(powertrain.thermal.coolantTemperatureC)} °C`,
+      `Масло         ${formatNumber(powertrain.thermal.oilTemperatureC)} °C, ${formatNumber(powertrain.thermal.oilPressureBar, 1)} бар`,
       `Тяга          ${formatNumber(powertrain.wheelForceN)} Н`,
       `Сцепление     ${formatNumber(powertrain.clutchEngagement * 100)} %, ${formatNumber(d.clutchTemperatureC)} °C`,
       `Пробуксовка   ${formatNumber(powertrain.wheelSlipMps * 3.6)} км/ч`,
