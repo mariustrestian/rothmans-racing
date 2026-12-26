@@ -176,6 +176,24 @@ test('injector sets share one physical slot while pump hardware remains independ
   assert.equal(resolved.vehicle.engine.fuelSystem.pumpFlowLph, 450);
 });
 
+test('fuel pressure regulators have one independent slot and scale injector flow by pressure', () => {
+  const ids = ['injectors-1000cc', 'fuel-pump-450', 'fuel-pressure-regulator-350'];
+  const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
+  assert.deepEqual(build.installedComponents.map((item) => item.slotId).sort(),
+    ['fuel-pump', 'fuel-pressure-regulator', 'injectors']);
+  assert.equal(validateVehicleBuild(build, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+  const resolved = resolveVehicleBuild(vehicle, build).vehicle.engine.fuelSystem;
+  assert.equal(resolved.injectorDifferentialPressureKpa, 350);
+  assert.equal(resolved.injectorFlowCcMin, 1_000);
+  assert.equal(resolved.pumpFlowLph, 450);
+  const replacement = installEnginePart(vehicle, ids, 'fuel-pressure-regulator-400');
+  assert.deepEqual(replacement.sort(), ['fuel-pump-450', 'fuel-pressure-regulator-400', 'injectors-1000cc']);
+  const highPressure = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
+    installedPartIds: replacement,
+  })).vehicle.engine.fuelSystem;
+  assert.equal(highPressure.injectorDifferentialPressureKpa, 400);
+});
+
 test('intake duct, manifold and airbox occupy independent physical slots', () => {
   const ids = ['cold-air-intake', 'intake-ram-air', 'intake-manifold-plenum'];
   const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
