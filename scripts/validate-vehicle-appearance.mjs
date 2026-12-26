@@ -18,28 +18,119 @@ function dimensions(file) {
 }
 
 const errors = [];
-for (const id of Object.keys(CALIBRATION)) if (!sprites.has(id)) errors.push(id + ": calibration without sprite");
+const warnings = [];
+const calibrationIds = new Set(Object.keys(CALIBRATION));
+const spriteFiles = new Map();
+
+for (const id of calibrationIds) {
+  if (!sprites.has(id)) errors.push(id + ": calibration without sprite");
+}
 for (const [id, file] of sprites) {
+  if (spriteFiles.has(file)) errors.push(id + ": duplicate sprite file also used by " + spriteFiles.get(file));
+  else spriteFiles.set(file, id);
   const car = CALIBRATION[id];
   if (!car) { errors.push(id + ": not calibrated"); continue; }
-  const [width, height] = dimensions(file);
+
+  let width;
+  let height;
+  try {
+    [width, height] = dimensions(file);
+  } catch (error) {
+    errors.push(id + ": " + error.message);
+    continue;
+  }
+
   const inside = ([x, y]) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= width && y >= 0 && y <= height;
-  const { rear, front, tyre, rim } = car.wheels;
-  if (!(rear[0] < front[0])) errors.push(id + ": rear axle must be left of front axle");
-  if (!(tyre > rim && rim > 0)) errors.push(id + ": invalid tyre/rim radii");
-  for (const [x, y] of [rear, front]) {
-    if (x - tyre < 0 || x + tyre > width || y - tyre < 0 || y + tyre > height) errors.push(id + ": tyre outside image");
+  const { rear, front, tyre, rim } = car.wheels ?? {};
+  if (!Array.isArray(rear) || !Array.isArray(front) || !rear.every(Number.isFinite) || !front.every(Number.isFinite)) {
+    errors.push(id + ": invalid wheel axle coordinates");
+  } else if (!(rear[0] < front[0])) {
+    errors.push(id + ": rear axle must be left of front axle");
   }
-  if (!car.windows.length || !car.keep.length) errors.push(id + ": missing glass or keep polygons");
-  for (const polygon of [...car.windows, ...car.keep]) {
-    if (polygon.length < 3 || !polygon.every(inside)) errors.push(id + ": invalid polygon " + JSON.stringify(polygon));
+  if (!(Number.isFinite(tyre) && Number.isFinite(rim) && tyre > rim && rim > 0)) {
+    errors.push(id + ": invalid tyre/rim radii");
+  } else if (Array.isArray(rear) && Array.isArray(front)) {
+    for (const [name, center] of [["rear", rear], ["front", front]]) {
+      if (center.length !== 2 || !center.every(Number.isFinite)) {
+        errors.push(id + ": invalid " + name + " wheel center");
+      } else if (center[0] - tyre < 0 || center[0] + tyre > width ||
+                 center[1] - tyre < 0 || center[1] + tyre > height) {
+        errors.push(id + ": " + name + " tyre outside image");
+      }
+    }
   }
+
+  if (!Array.isArray(car.windows) || !car.windows.length || !Array.isArray(car.keep) || !car.keep.length) {
+    errors.push(id + ": missing glass or keep polygons");
+  } else {
+    for (const [kind, polygons] of [["windows", car.windows], ["keep", car.keep]]) {
+      polygons.forEach((polygon, polygonIndex) => {
+        const label = id + ": " + kind + "[" + polygonIndex + "]";
+        if (!Array.isArray(polygon) || polygon.length < 3 || !polygon.every(inside)) {
+          errors.push(label + ": polygon has invalid points or lies outside the PNG");
+          return;
+        }
+        const samePoint = (a, b) => Math.abs(a[0] - b[0]) < 1e-7 && Math.abs(a[1] - b[1]) < 1e-7;
+        for (let i = 0; i < polygon.length; i++) {
+          if (samePoint(polygon[i], polygon[(i + 1) % polygon.length])) {
+            errors.push(label + ": consecutive duplicate points at edge " + i);
+          }
+        }
+
+        let twiceArea = 0;
+        for (let i = 0; i < polygon.length; i++) {
+          const a = polygon[i];
+          const b = polygon[(i + 1) % polygon.length];
+          twiceArea += a[0] * b[1] - b[0] * a[1];
+        }
+        if (Math.abs(twiceArea) < 1e-4) errors.push(label + ": polygon has zero or near-zero area");
+
+        const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        const onSegment = (a, b, p) =>
+          Math.abs(cross(a, b, p)) < 1e-7 &&
+          p[0] >= Math.min(a[0], b[0]) - 1e-7 && p[0] <= Math.max(a[0], b[0]) + 1e-7 &&
+          p[1] >= Math.min(a[1], b[1]) - 1e-7 && p[1] <= Math.max(a[1], b[1]) + 1e-7;
+        const intersects = (a, b, c, d) => {
+          const abC = cross(a, b, c);
+          const abD = cross(a, b, d);
+          const cdA = cross(c, d, a);
+          const cdB = cross(c, d, b);
+          if (((abC > 1e-7 && abD < -1e-7) || (abC < -1e-7 && abD > 1e-7)) &&
+              ((cdA > 1e-7 && cdB < -1e-7) || (cdA < -1e-7 && cdB > 1e-7))) return true;
+          return (Math.abs(abC) < 1e-7 && onSegment(a, b, c)) ||
+            (Math.abs(abD) < 1e-7 && onSegment(a, b, d)) ||
+            (Math.abs(cdA) < 1e-7 && onSegment(c, d, a)) ||
+            (Math.abs(cdB) < 1e-7 && onSegment(c, d, b));
+        };
+        for (let a = 0; a < polygon.length; a++) {
+          const aNext = (a + 1) % polygon.length;
+          for (let b = a + 1; b < polygon.length; b++) {
+            const bNext = (b + 1) % polygon.length;
+            if (a === b || aNext === b || bNext === a) continue;
+            if (intersects(polygon[a], polygon[aNext], polygon[b], polygon[bNext])) {
+              errors.push(label + ": self-intersection between edges " + a + " and " + b);
+            }
+          }
+        }
+      });
+    }
+  }
+
   if (!inside(car.spoiler) || !inside(car.hood)) errors.push(id + ": anchor outside image");
+  if (!Array.isArray(car.tilt) || car.tilt.length !== 2 || !car.tilt.every(Number.isFinite)) {
+    errors.push(id + ": invalid body tilt calibration");
+  }
+  if (car.arch !== undefined && !(Number.isFinite(car.arch) && car.arch > 0)) {
+    errors.push(id + ": invalid wheel-arch calibration");
+  }
+  if (car.dark !== undefined && !inside(car.dark)) errors.push(id + ": dark-trim sample outside image");
 }
 
 if (errors.length) {
   console.error(errors.map((error) => "FAIL " + error).join("\n"));
   process.exitCode = 1;
 } else {
-  console.log("PASS: " + sprites.size + " vehicles have calibrated wheels, glass, keep areas and anchors inside their PNG.");
+  const polygonCount = Object.values(CALIBRATION).reduce((total, car) => total + car.windows.length + car.keep.length, 0);
+  console.log("PASS: " + sprites.size + " vehicles and " + polygonCount +
+    " appearance polygons have valid sprite mappings, wheel geometry, polygon topology and anchors.");
 }
