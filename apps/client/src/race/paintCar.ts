@@ -1,6 +1,7 @@
 /** Draws a player's cosmetic setup over a side-view PNG on a canvas. The files are never changed. */
 import { findLookOption, type Look, type LookSlot } from "@rothmans/shared";
 import { getCarMask, MASK_AT, type CarMask, type Point } from "../assets/appearanceMasks";
+import { CALIBRATION } from "../assets/appearanceCalibration";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { getWheelGeometry, type WheelGeometry } from "../assets/wheelGeometry";
 import { h } from "../ui/dom";
@@ -11,11 +12,10 @@ const SOURCE_ALPHA_FULL = 255;
 const DROP_PX: Record<string, number> = { stock: 0, low: 5, slammed: 10 };
 const REFERENCE_TYRE_RADIUS = 47;
 const wheelStyleScale = (wheels: WheelGeometry): number => wheels.tyreRadius / REFERENCE_TYRE_RADIUS;
-/** Cars photographed with a wing of their own: a second one would sit inside it. */
-export const FACTORY_WING: ReadonlySet<string> = new Set([
-  "mitsubishi-lancer-evo-viii-4g63", "subaru-impreza-wrx-gd-ej205",
-  "nissan-skyline-r34-25gt-turbo-rb25det", "ford-shelby-gt500-2013-trinity",
-]);
+/** Cars photographed with a fixed factory wing are tagged in their appearance profile. */
+export const FACTORY_WING: ReadonlySet<string> = new Set(
+  Object.entries(CALIBRATION).filter(([, calibration]) => calibration.factoryWing).map(([id]) => id),
+);
 const TINT_ALPHA: Record<string, number> = { light: 0.3, medium: 0.55, dark: 0.85 };
 
 const colorOf = (look: Look, slot: LookSlot): string | undefined => findLookOption(slot, look[slot])?.color;
