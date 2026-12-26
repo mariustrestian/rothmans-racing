@@ -303,3 +303,8 @@ The integrated turbo/airflow/fuel regression now assembles the Duster with stage
 ## Turbine flow restriction (26.12.2026)
 
 The steady-state engine model supports an optional estimated turbine exhaust-mass-flow ceiling, separate from compressor choke flow. When configured, requested boost is derated as estimated exhaust flow (air plus fuel) exceeds that ceiling; resulting manifold pressure then feeds the existing charge-temperature, intake-flow, fuel, and torque calculations. The estimate is intentionally first-order: it is not a compressor/turbine map, shaft-power balance, exhaust-temperature/enthalpy model, or transient wastegate controller. Existing turbo definitions without the optional field preserve their previous behaviour. Regression coverage compares an unrestricted Stage 1 Duster turbo with a deliberately restrictive turbine ceiling. Tests are authored but have not been executed locally.
+
+
+## Transient turbine-driven spool response (26.12.2026)
+
+For turbochargers with an explicit turbine exhaust-flow capacity, transient boost rise now scales with estimated exhaust mass flow relative to that capacity. Low exhaust flow therefore produces a slower boost rise; increasing flow approaches the configured nominal response time. Boost decay retains its existing coast-down time constant. Superchargers and legacy turbo definitions without turbine capacity retain the previous response. This remains a first-order response-rate approximation: it does not integrate turbo shaft inertia, turbine enthalpy, compressor maps, wastegate control or exhaust pulse energy. A powertrain regression test compares early boost build with and without a turbine-flow capacity. Tests are authored but not executed locally.
