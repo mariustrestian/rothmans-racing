@@ -124,6 +124,42 @@ export interface CamshaftSpec {
   exhaustValveLiftMm: number;
 }
 
+/** Physical valvetrain inventory. Unknown dimensions and ratings remain omitted. */
+export interface EngineValveSpec extends EngineInternalComponentSpec {
+  position: "intake" | "exhaust";
+  cylinderIndex: number;
+  valveIndex: number;
+  headDiameterMm?: EngineDataField<number>;
+  stemDiameterMm?: EngineDataField<number>;
+}
+
+export interface EngineValveSpringSpec extends EngineInternalComponentSpec {
+  valveInstanceId: string;
+  installedHeightMm?: EngineDataField<number>;
+  seatPressureN?: EngineDataField<number>;
+  openPressureN?: EngineDataField<number>;
+  coilBindHeightMm?: EngineDataField<number>;
+}
+
+export interface EngineFollowerSpec extends EngineInternalComponentSpec {
+  valveInstanceId: string;
+  type: "bucket" | "finger-follower" | "rocker" | "hydraulic-lifter" | "solid-lifter" | "unknown";
+  effectiveRatio?: EngineDataField<number>;
+}
+
+export interface EngineCamshaftAssemblySpec extends EngineInternalComponentSpec {
+  /** The engine-level CamshaftSpec remains the source of timing/lift behaviour. */
+  lobeCount?: EngineDataField<number>;
+}
+
+export interface EngineValvetrainSpec {
+  cylinderHead: EngineInternalComponentSpec;
+  valves: EngineValveSpec[];
+  valveSprings: EngineValveSpringSpec[];
+  followers: EngineFollowerSpec[];
+  camshaftAssembly: EngineCamshaftAssemblySpec;
+}
+
 export interface TurbochargerSpec {
   maxBoostBar: number;
   boostStartRpm: number;
@@ -199,6 +235,8 @@ export interface EngineSpec {
   geometry: EngineGeometry;
   /** Optional sourced component detail; aggregate legacy fields remain the fallback until populated. */
   internals?: EngineInternalsSpec;
+  /** Explicit valve/head/follower inventory; unverified hardware dimensions are omitted. */
+  valvetrain?: EngineValvetrainSpec;
   induction: InductionType;
   naturallyAspiratedBMEPBar: number;
   maximumBMEPBar: number;
