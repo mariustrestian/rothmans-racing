@@ -42,3 +42,24 @@ test("worn parts and faults make the car slower without altering the original", 
   }
   assert.equal(mercedes.engine.condition.health, 1);
 });
+
+
+test("turbo overspeed and overboost add engine wear", () => {
+  const turbo = VEHICLE_CATALOG.find((vehicle) => vehicle.engine.turbocharger);
+  assert.ok(turbo, "catalogue should contain a turbocharged car");
+  const baseline = wearAfterRun(turbo, fresh(), clean, random).condition.engine;
+  const abused = wearAfterRun(turbo, fresh(), {
+    ...clean, turboOverspeedS: 2, turboOverboostS: 3,
+  }, random).condition.engine;
+  assert.ok(abused < baseline);
+});
+
+test("severe turbo overspeed makes boost-leak more likely", () => {
+  const turbo = VEHICLE_CATALOG.find((vehicle) => vehicle.engine.turbocharger);
+  assert.ok(turbo, "catalogue should contain a turbocharged car");
+  const before = { ...fresh(), faultClock: 9, faultAt: 10 };
+  const { condition } = wearAfterRun(turbo, before, {
+    ...clean, turboOverspeedS: 20,
+  }, () => 0.999);
+  assert.equal(condition.fault, "boost-leak");
+});
