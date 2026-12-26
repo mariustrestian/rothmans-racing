@@ -39,7 +39,9 @@ const errors = [];
 for (const { slot, options } of LOOK_SLOTS) {
   for (const option of options) {
     if (option.id === "stock" || (["paint", "rimColor", "decalColor", "neon"].includes(slot) && option.color)) continue;
-    if (!paintCarSource.includes('"'+option.id+'"') && !paintCarSource.includes("'"+option.id+"'")) {
+    const quotedOption = paintCarSource.includes('"'+option.id+'"') || paintCarSource.includes("'"+option.id+"'");
+    const objectKey = new RegExp("\\b" + option.id + "\\s*:").test(paintCarSource);
+    if (!quotedOption && !objectKey) {
       errors.push("look option has no renderer implementation: " + slot + ":" + option.id);
     }
   }
