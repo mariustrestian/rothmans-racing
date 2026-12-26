@@ -173,3 +173,5 @@ Regression coverage теперь включает эти параметры, gea
 Создан `docs/VEHICLE_CATALOG_RESEARCH_NOTES.md` с индексом источников для всех 23 дополнительных автомобилей, указанием выбранной модификации, заводских данных и параметров, остающихся оценочными. Верхний комментарий `additionalVehicleCatalog.ts` теперь ссылается на этот документ.
 
 Важно: обнаружена неоднозначность семантики `curbMassKg` против отдельно добавляемого `fuelMassKg`. В документе зафиксировано как открытый вопрос; массовую модель не менять до отдельного решения, поскольку это влияет на баланс всех автомобилей.
+
+The research index was committed at `5cc2736`; the catalog header now points to it. A later documentation sync did not alter the document content. The branch currently has no GitHub Actions workflow runs for the latest commits, so remote CI has not executed the mandatory checks.
