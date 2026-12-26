@@ -316,6 +316,12 @@ export function validateEngineSpec(engine: EngineSpec): void {
   requireFinitePositive(engine.fuelSystem.injectorCount, "Injector count");
   requireFinitePositive(engine.fuelSystem.injectorFlowCcMin, "Injector flow");
   requireFinitePositive(engine.fuelSystem.fuelDensityKgL, "Fuel density");
+  if (engine.fuelSystem.injectorDeadTimeMs !== undefined) {
+    requireRange(engine.fuelSystem.injectorDeadTimeMs, 0, 5, "Injector dead time");
+  }
+  if (engine.fuelSystem.pumpFlowLph !== undefined) {
+    requireFinitePositive(engine.fuelSystem.pumpFlowLph, "Fuel pump flow");
+  }
   requireFinitePositive(engine.fuelSystem.stoichiometricAfr, "Stoichiometric AFR");
   requireRange(engine.fuelSystem.targetLambda, 0.5, 1.2, "Fuel-system reference lambda");
 

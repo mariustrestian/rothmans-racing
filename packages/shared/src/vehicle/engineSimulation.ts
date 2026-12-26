@@ -78,10 +78,23 @@ function calculateVolumetricEfficiency(engine: EngineSpec, rpm: number): number 
   return clamp(engine.peakVolumetricEfficiency * lowRpmBreathing * headFlowFactor, 0.15, 1.35);
 }
 
-function calculateMaximumFuelMassFlowKgS(engine: EngineSpec): number {
+/**
+ * Fuel the hardware can deliver at this RPM. Injector dead time takes a growing
+ * share of each four-stroke cycle (120000 / rpm ms); the pump, when rated,
+ * caps what reaches the rail whatever the injectors could spray.
+ */
+function calculateMaximumFuelMassFlowKgS(
+  engine: EngineSpec,
+  rpm: number,
+): { massFlowKgS: number; limitedByPump: boolean } {
   const fuel = engine.fuelSystem;
-  const totalLitresPerMinute = fuel.injectorCount * fuel.injectorFlowCcMin / 1_000;
-  return totalLitresPerMinute * fuel.fuelDensityKgL / 60 * fuel.maxDutyCycle;
+  const deadShare = (fuel.injectorDeadTimeMs ?? 0) * rpm / 120_000;
+  const injectorKgS = fuel.injectorCount * fuel.injectorFlowCcMin / 1_000
+    * fuel.fuelDensityKgL / 60 * Math.max(0, fuel.maxDutyCycle - deadShare);
+  const pumpKgS = fuel.pumpFlowLph === undefined
+    ? Number.POSITIVE_INFINITY
+    : fuel.pumpFlowLph / 3_600 * fuel.fuelDensityKgL;
+  return { massFlowKgS: Math.min(injectorKgS, pumpKgS), limitedByPump: pumpKgS < injectorKgS };
 }
 
 function calculateFrictionMepBar(engine: EngineSpec, rpm: number): number {
@@ -161,7 +174,7 @@ function calculateUncalibratedEnginePoint(
 
   const targetAfr = engine.fuelSystem.stoichiometricAfr * engine.ecu.targetLambda;
   const requiredFuelMassFlowKgS = airMassFlowKgS / targetAfr;
-  const maximumFuelMassFlowKgS = calculateMaximumFuelMassFlowKgS(engine);
+  const { massFlowKgS: maximumFuelMassFlowKgS, limitedByPump } = calculateMaximumFuelMassFlowKgS(engine, rpm);
   const fuelSystemFactor = requiredFuelMassFlowKgS > 0
     ? clamp(maximumFuelMassFlowKgS / requiredFuelMassFlowKgS, 0, 1)
     : 1;
@@ -226,7 +239,7 @@ function calculateUncalibratedEnginePoint(
 
   let limitReason: EngineSimulationPoint["limitReason"] = null;
   if (mechanicallyLimited || mechanicallyRpmLimited) limitReason = "mechanical";
-  else if (fuelSystemFactor < 0.999) limitReason = "fuel-system";
+  else if (fuelSystemFactor < 0.999) limitReason = limitedByPump ? "fuel-pump" : "fuel-system";
   else if (headFlowFactor < 0.999) limitReason = "cylinder-head";
   else if (knockRisk >= 0.4) limitReason = "knock";
 

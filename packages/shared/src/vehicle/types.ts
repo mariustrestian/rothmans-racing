@@ -188,6 +188,10 @@ export interface NitrousSpec {
 export interface FuelSystemSpec {
   injectorCount: number;
   injectorFlowCcMin: number;
+  /** Opening delay per injection; absent means it is not modelled. */
+  injectorDeadTimeMs?: number;
+  /** Pump delivery at rail pressure, litres per hour; absent means not limiting. */
+  pumpFlowLph?: number;
   maxDutyCycle: number;
   fuelDensityKgL: number;
   stoichiometricAfr: number;
@@ -325,7 +329,7 @@ export interface VehicleSpec {
   torqueScale?: number;
 }
 
-export type EngineLimitReason = "mechanical" | "fuel-system" | "cylinder-head" | "knock" | null;
+export type EngineLimitReason = "mechanical" | "fuel-system" | "fuel-pump" | "cylinder-head" | "knock" | null;
 
 export interface EngineSimulationPoint {
   rpm: number;
