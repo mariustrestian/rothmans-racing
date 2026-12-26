@@ -1,6 +1,7 @@
 import {
   getVehicleById,
   migrateVehicleBuild,
+  validateVehicleBuild,
 } from "@rothmans/shared";
 import type { VehicleBuild, VehicleSpec } from "@rothmans/shared";
 
@@ -21,6 +22,14 @@ export function readPersistedVehicleBuild(vehicle: VehicleSpec): VehicleBuild | 
 
 /** Writes one complete build snapshot. The legacy stores remain compatibility mirrors during rollout. */
 export function savePersistedVehicleBuild(build: VehicleBuild): boolean {
+  const vehicle = getVehicleById(build.vehicleId);
+  if (!vehicle) return false;
+  const errors = validateVehicleBuild(build, vehicle).filter((issue) => issue.severity === "error");
+  if (errors.length) {
+    console.warn("[Rothmans Racing] Refusing to save an invalid vehicle build:", errors);
+    return false;
+  }
+
   try {
     window.localStorage.setItem(keyFor(build.vehicleId), JSON.stringify(build));
     return true;
