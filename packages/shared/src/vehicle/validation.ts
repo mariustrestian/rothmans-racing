@@ -1,3 +1,4 @@
+import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
 import type {
   EngineDataField,
   EngineInternalComponentSpec,
@@ -179,6 +180,10 @@ export function validateEngineSpec(engine: EngineSpec): void {
     throw new Error("Redline RPM must be greater than idle RPM.");
   }
   validateEngineInternals(engine);
+  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
+  if (mechanicalLimits.maximumRpm < engine.geometry.idleRpm + 500) {
+    throw new Error("An engine internal component RPM limit must be at least 500 RPM above idle.");
+  }
   if (engine.induction === "turbocharged" && !engine.turbocharger) {
     throw new Error("A turbocharged engine must define a turbocharger.");
   }
@@ -215,8 +220,8 @@ export function validateEngineSpec(engine: EngineSpec): void {
   requireRange(engine.ecu.targetLambda, 0.65, 1.10, "ECU target lambda");
   requireRange(engine.ecu.highLoadIgnitionAdvanceDeg, 5, 40, "High-load ignition advance");
   if (engine.ecu.revLimiterRpm < engine.geometry.idleRpm + 500
-    || engine.ecu.revLimiterRpm > engine.geometry.redlineRpm) {
-    throw new Error("ECU rev limiter must be at least 500 RPM above idle and cannot exceed the mechanical redline.");
+    || engine.ecu.revLimiterRpm > mechanicalLimits.maximumRpm) {
+    throw new Error("ECU rev limiter must be at least 500 RPM above idle and cannot exceed the lowest mechanical component RPM limit.");
   }
   if (engine.ecu.launchControlRpm < engine.geometry.idleRpm
     || engine.ecu.launchControlRpm >= engine.ecu.revLimiterRpm) {

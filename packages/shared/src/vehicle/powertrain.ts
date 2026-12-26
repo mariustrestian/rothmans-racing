@@ -11,6 +11,7 @@
  */
 import { calculateEngineFrictionTorqueNm, calculateEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
+import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
 import type { EngineSpec, VehicleSpec } from "./types.js";
 import {
   advanceTireTemperatures,
@@ -100,7 +101,7 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
 }
 
 export function getRevLimitRpm(vehicle: VehicleSpec): number {
-  return Math.min(vehicle.engine.geometry.redlineRpm, vehicle.engine.ecu.revLimiterRpm);
+  return Math.min(resolveEngineMechanicalLimits(vehicle.engine).maximumRpm, vehicle.engine.ecu.revLimiterRpm);
 }
 
 /** Engine speed implied by road speed in a given gear. */
@@ -401,7 +402,11 @@ function substep(
     ...tyres,
     clutchTemperatureC,
   };
-  state.engineRpm = clamp(nextEngineSpeed / RPM_TO_RAD_S, idleRpm * 0.6, getRevLimitRpm(vehicle) * 1.08);
+  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
+  const upperEngineRpm = mechanicalLimits.rpmLimitComponentIds.length > 0
+    ? mechanicalLimits.maximumRpm
+    : getRevLimitRpm(vehicle) * 1.08;
+  state.engineRpm = clamp(nextEngineSpeed / RPM_TO_RAD_S, idleRpm * 0.6, upperEngineRpm);
   state.clutchLocked = locked;
   state.shiftRemainingS = Math.max(0, state.shiftRemainingS - dt);
   state.engineTorqueNm = engineTorque;

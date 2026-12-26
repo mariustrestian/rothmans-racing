@@ -340,6 +340,7 @@ Every warning must name the active constraint, measured value, allowed limit and
 - [x] Define provenance-aware engine-internal component structures and validation.
 - [x] Apply component-level BMEP limits to the dyno calculation and report limiting component instance IDs.
 - [x] Keep component BMEP ceilings active after factory curve calibration.
+- [x] Apply component-level maximum-RPM limits across dyno, ECU and transient powertrain.
 
 **Deliverable:** this document, reviewed and amended before Stage 2 implementation.
 
@@ -510,3 +511,9 @@ Validation enforces instance identity, per-cylinder component counts, bearing pr
 ### 11.6 Mechanical limit after factory curve calibration
 
 Factory-output calibration is an empirical correction used to align the stock dyno curve with the vehicle's published peak rating. It is not additional component strength. The dyno point now carries a torque ceiling derived from the active mechanical BMEP ceiling after the model's friction, fuel/air and ignition derates. The calibrated curve is clamped to that ceiling, and a newly active component limit is reported with its component instance IDs.
+
+### 11.7 Component maximum-RPM limits
+
+The engine's active mechanical speed ceiling is the lowest of the base engine redline and populated component-level `maximumRpm` ratings. ECU normalization clamps the soft limiter to this ceiling, and validation rejects a persisted ECU value above it. The same ceiling is consumed by dyno generation, factory curve calibration, centrifugal-supercharger speed scaling, shift recommendations and transient powertrain operation.
+
+When a component RPM rating is the active ceiling, an engine simulation point requested above it reports the limiting component instance IDs. The transient powertrain also prevents the state integrator from using the generic overspeed allowance beyond a component-rated RPM ceiling. This is a limit model, not yet a fatigue or damage model; overspeed exposure and component damage remain Stage 6 work.

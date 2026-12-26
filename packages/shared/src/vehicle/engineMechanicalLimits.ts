@@ -5,6 +5,10 @@ export interface EngineMechanicalLimits {
   maximumBMEPBar: number;
   /** Component instances tied for the lowest active BMEP ceiling. */
   limitingComponentIds: string[];
+  /** Lowest active mechanical engine-speed ceiling, in RPM. */
+  maximumRpm: number;
+  /** Component instances tied for the lowest active RPM ceiling. */
+  rpmLimitComponentIds: string[];
 }
 
 function collectInternalComponents(engine: EngineSpec): EngineInternalComponentSpec[] {
@@ -22,8 +26,8 @@ function collectInternalComponents(engine: EngineSpec): EngineInternalComponentS
 }
 
 /**
- * Resolves the mechanical BMEP ceiling from the baseline engine and every
- * component for which a sourced/estimated BMEP limit has been supplied.
+ * Resolves mechanical BMEP and RPM ceilings from the baseline engine and
+ * every component for which a sourced/estimated limit has been supplied.
  *
  * Cylinder-pressure ratings are deliberately not converted here: their
  * relationship to brake mean effective pressure depends on combustion
@@ -43,5 +47,17 @@ export function resolveEngineMechanicalLimits(engine: EngineSpec): EngineMechani
     .map((entry) => entry.instanceId)
     .sort();
 
-  return { maximumBMEPBar, limitingComponentIds };
+  const ratedRpmLimits = components.flatMap((component) => component.maximumRpm
+    ? [{ instanceId: component.instanceId, maximumRpm: component.maximumRpm.value }]
+    : []);
+  const maximumRpm = Math.min(
+    engine.geometry.redlineRpm,
+    ...ratedRpmLimits.map((entry) => entry.maximumRpm),
+  );
+  const rpmLimitComponentIds = ratedRpmLimits
+    .filter((entry) => Math.abs(entry.maximumRpm - maximumRpm) <= 1e-9)
+    .map((entry) => entry.instanceId)
+    .sort();
+
+  return { maximumBMEPBar, limitingComponentIds, maximumRpm, rpmLimitComponentIds };
 }

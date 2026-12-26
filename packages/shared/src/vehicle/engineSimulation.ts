@@ -29,9 +29,10 @@ function calculateBoostBar(engine: EngineSpec, rpm: number): number {
   if (engine.induction !== "turbocharged" || !turbo) return 0;
 
   const hardwareAndEcuLimit = Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar);
+  const mechanicalRedline = resolveEngineMechanicalLimits(engine).maximumRpm;
   if (turbo.compressor === "roots") return hardwareAndEcuLimit;
   if (turbo.compressor === "centrifugal") {
-    return hardwareAndEcuLimit * clamp(rpm / engine.geometry.redlineRpm, 0, 1) ** 2;
+    return hardwareAndEcuLimit * clamp(rpm / mechanicalRedline, 0, 1) ** 2;
   }
   const spoolProgress = (rpm - turbo.boostStartRpm) / (turbo.fullBoostRpm - turbo.boostStartRpm);
   return hardwareAndEcuLimit * smoothStep(spoolProgress);
@@ -121,8 +122,11 @@ function calculateUncalibratedEnginePoint(
     throw new Error("Ambient pressure must be greater than zero.");
   }
 
-  const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
+  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
+  const effectiveRevLimit = Math.min(mechanicalLimits.maximumRpm, engine.ecu.revLimiterRpm);
   const rpm = clamp(requestedRpm, engine.geometry.idleRpm, effectiveRevLimit);
+  const mechanicallyRpmLimited = requestedRpm > mechanicalLimits.maximumRpm
+    && mechanicalLimits.maximumRpm <= engine.ecu.revLimiterRpm;
   const turbo = engine.turbocharger;
   const boostBar = turbo
     ? boostOverrideBar === undefined
@@ -178,7 +182,6 @@ function calculateUncalibratedEnginePoint(
     * ((ambientTemperatureC + 273.15) / chargeTemperatureK)
     * healthFactor
     * oilTemperaturePenalty;
-  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
   const mechanicallyLimited = indicatedBMEPBar > mechanicalLimits.maximumBMEPBar;
   const cappedBMEPBar = Math.min(indicatedBMEPBar, mechanicalLimits.maximumBMEPBar);
   const netBMEPBar = Math.max(0, cappedBMEPBar - frictionMepBar);
@@ -224,7 +227,7 @@ function calculateUncalibratedEnginePoint(
   const powerKw = torqueNm * (rpm * 2 * Math.PI / 60) / 1_000;
 
   let limitReason: EngineSimulationPoint["limitReason"] = null;
-  if (mechanicallyLimited) limitReason = "mechanical";
+  if (mechanicallyLimited || mechanicallyRpmLimited) limitReason = "mechanical";
   else if (fuelSystemFactor < 0.999) limitReason = "fuel-system";
   else if (headFlowFactor < 0.999) limitReason = "cylinder-head";
   else if (knockRisk >= 0.4) limitReason = "knock";
@@ -248,6 +251,9 @@ function calculateUncalibratedEnginePoint(
     ...(mechanicallyLimited && mechanicalLimits.limitingComponentIds.length > 0
       ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
       : {}),
+    ...(mechanicallyRpmLimited && mechanicalLimits.rpmLimitComponentIds.length > 0
+      ? { mechanicalRpmLimitComponentIds: mechanicalLimits.rpmLimitComponentIds }
+      : {}),
   };
 }
 
@@ -269,7 +275,7 @@ export function calibrateEngineOutput(
   }
 
   const referenceRpm = 1_000;
-  const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
+  const effectiveRevLimit = Math.min(resolveEngineMechanicalLimits(engine).maximumRpm, engine.ecu.revLimiterRpm);
   const startRpm = Math.ceil(engine.geometry.idleRpm / FACTORY_CALIBRATION_STEP_RPM) * FACTORY_CALIBRATION_STEP_RPM;
   const points: Array<{ rpm: number; torqueNm: number; angularSpeed: number }> = [];
   for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += FACTORY_CALIBRATION_STEP_RPM) {

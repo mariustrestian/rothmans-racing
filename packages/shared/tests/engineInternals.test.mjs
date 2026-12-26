@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyEngineECUSettings,
   calculateEnginePoint,
+  getRevLimitRpm,
+  normalizeEngineECUSettings,
   prototypeTurboCoupe,
   resolveEngineMechanicalLimits,
   validateVehicleSpec,
@@ -138,4 +141,67 @@ test("factory dyno calibration cannot raise torque above component mechanical ca
   assert.equal(point.limitReason, "mechanical");
   assert.deepEqual(point.mechanicalLimitComponentIds, ["rod-1"]);
   assert.ok(point.powerKw < 300);
+});
+
+test("the lowest internal maximum RPM becomes the active mechanical redline", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.block.maximumRpm = { value: 6_400, provenance };
+  vehicle.engine.internals.pistons[1].maximumRpm = { value: 5_800, provenance };
+  vehicle.engine.internals.connectingRods[0].maximumRpm = { value: 6_000, provenance };
+
+  const limits = resolveEngineMechanicalLimits(vehicle.engine);
+  assert.equal(limits.maximumRpm, 5_800);
+  assert.deepEqual(limits.rpmLimitComponentIds, ["piston-2"]);
+});
+
+test("ECU normalization cannot exceed an internal component RPM rating", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.connectingRods[0].maximumRpm = { value: 5_900, provenance };
+
+  const normalized = normalizeEngineECUSettings(vehicle.engine, {
+    ...vehicle.engine.ecu,
+    revLimiterRpm: 9_000,
+    launchControlRpm: 8_000,
+  });
+  assert.equal(normalized.revLimiterRpm, 5_900);
+  assert.ok(normalized.launchControlRpm < normalized.revLimiterRpm);
+
+  const applied = applyEngineECUSettings(vehicle.engine, normalized);
+  assert.equal(applied.ecu.revLimiterRpm, 5_900);
+});
+
+test("the dyno and transient powertrain both obey internal component RPM limits", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.connectingRods[0].maximumRpm = { value: 5_700, provenance };
+  vehicle.engine = applyEngineECUSettings(vehicle.engine, {
+    ...vehicle.engine.ecu,
+    revLimiterRpm: 9_000,
+  });
+
+  const point = calculateEnginePoint(vehicle.engine, 8_000);
+  assert.equal(point.rpm, 5_700);
+  assert.equal(point.limitReason, "mechanical");
+  assert.deepEqual(point.mechanicalRpmLimitComponentIds, ["rod-1"]);
+  assert.equal(getRevLimitRpm(vehicle), 5_700);
+});
+
+test("engine validation rejects an ECU limiter above internal component RPM capacity", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.pistons[0].maximumRpm = { value: 5_500, provenance };
+  assert.throws(
+    () => validateVehicleSpec(vehicle),
+    /cannot exceed the lowest mechanical component RPM limit/,
+  );
+});
+
+test("engine validation rejects an internal RPM limit too close to idle", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.block.maximumRpm = {
+    value: vehicle.engine.geometry.idleRpm + 300,
+    provenance,
+  };
+  assert.throws(
+    () => validateVehicleSpec(vehicle),
+    /at least 500 RPM above idle/,
+  );
 });

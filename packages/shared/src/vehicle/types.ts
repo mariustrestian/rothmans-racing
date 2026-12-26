@@ -291,6 +291,8 @@ export interface EngineSimulationPoint {
   mechanicalLimitTorqueNm: number;
   /** Internal component instance IDs that impose the active BMEP ceiling. */
   mechanicalLimitComponentIds?: string[];
+  /** Internal component instance IDs that impose the active mechanical RPM ceiling. */
+  mechanicalRpmLimitComponentIds?: string[];
 }
 
 export interface EngineSimulationSummary {
