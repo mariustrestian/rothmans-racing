@@ -223,17 +223,59 @@ function calculateUncalibratedEnginePoint(
   // Pressure loss grows with the square of flow once a side is past its capacity.
   const airPathFactor = restrictionFactor(unrestrictedAirKgS, engine.airPath?.intakeCapacityKgS, INTAKE_LOSS)
     * restrictionFactor(unrestrictedAirKgS, engine.airPath?.exhaustCapacityKgS, EXHAUST_LOSS);
-  // A choked compressor passes no more air, however much boost is commanded.
+  // Compressor maps use corrected inlet mass flow, interpolated between
+  // pressure-ratio samples. Outside the mapped envelope, choke caps delivered
+  // flow and surge reduces effective efficiency rather than inventing extra air.
+  const correctedFlowScale = Math.sqrt((ambientTemperatureC + 273.15) / 288.15)
+    / (ambientPressurePa / STANDARD_PRESSURE_PA);
+  const requestedCorrectedFlowKgS = unrestrictedAirKgS * airPathFactor * correctedFlowScale;
+  const map = turbo?.compressorMap;
+  let mapSurgeFlowKgS: number | undefined;
+  let mapChokeFlowKgS: number | undefined;
+  let mapPeakEfficiency: number | undefined;
+  if (map && map.points.length > 0) {
+    const samples = map.points;
+    let lower = samples[0]!;
+    let upper = samples[samples.length - 1]!;
+    for (let i = 1; i < samples.length; i += 1) {
+      if (pressureRatio <= samples[i]!.pressureRatio) {
+        lower = samples[i - 1]!;
+        upper = samples[i]!;
+        break;
+      }
+    }
+    const span = upper.pressureRatio - lower.pressureRatio;
+    const t = span > 0 ? clamp((pressureRatio - lower.pressureRatio) / span, 0, 1) : 0;
+    const interpolate = (a: number, b: number) => a + (b - a) * t;
+    mapSurgeFlowKgS = interpolate(lower.surgeCorrectedMassFlowKgS, upper.surgeCorrectedMassFlowKgS);
+    mapChokeFlowKgS = interpolate(lower.chokeCorrectedMassFlowKgS, upper.chokeCorrectedMassFlowKgS);
+    mapPeakEfficiency = interpolate(lower.peakEfficiency, upper.peakEfficiency);
+  }
   const choke = turbo?.chokeMassFlowKgS;
-  const chokeFactor = choke === undefined ? 1 : Math.min(1, choke / (unrestrictedAirKgS * airPathFactor));
+  const effectiveChokeFlowKgS = Math.min(
+    choke === undefined ? Number.POSITIVE_INFINITY : choke * correctedFlowScale,
+    mapChokeFlowKgS ?? Number.POSITIVE_INFINITY,
+  );
+  const chokeFactor = Number.isFinite(effectiveChokeFlowKgS)
+    ? Math.min(1, effectiveChokeFlowKgS / Math.max(1e-9, requestedCorrectedFlowKgS))
+    : 1;
   const airMassFlowKgS = unrestrictedAirKgS * airPathFactor * chokeFactor;
+  const correctedAirMassFlowKgS = airMassFlowKgS * correctedFlowScale;
+  const compressorOperatingRegion = mapSurgeFlowKgS !== undefined
+    && correctedAirMassFlowKgS < mapSurgeFlowKgS ? "surge"
+    : effectiveChokeFlowKgS < requestedCorrectedFlowKgS ? "choke" : "normal";
+  const surgeEfficiencyFactor = compressorOperatingRegion === "surge"
+    ? clamp(correctedAirMassFlowKgS / Math.max(1e-9, mapSurgeFlowKgS!), 0.55, 1)
+    : 1;
+  const effectiveCompressorEfficiency = Math.max(0.35, Math.min(
+    turbo?.compressorEfficiency ?? 1,
+    mapPeakEfficiency ?? turbo?.compressorEfficiency ?? 1,
+  ) * surgeEfficiencyFactor);
 
-  // Isentropic ideal-gas compressor work, corrected by the configured compressor
-  // efficiency. Energy-based turbo configurations compare this demand with the
-  // separately estimated exhaust-turbine output below.
+  // Isentropic ideal-gas compressor work, corrected by the active map efficiency.
   const compressorSpecificWorkJkg = AIR_GAS_CONSTANT * (ambientTemperatureC + 273.15)
     * (Math.pow(pressureRatio, (AIR_HEAT_CAPACITY_RATIO - 1) / AIR_HEAT_CAPACITY_RATIO) - 1)
-    / (turbo?.compressorEfficiency ?? 1);
+    / effectiveCompressorEfficiency;
   const compressorPowerKw = airMassFlowKgS * compressorSpecificWorkJkg / 1_000;
 
   // Flow-bench CFM is measured at a fixed pressure differential. The 0.8
@@ -346,6 +388,7 @@ function calculateUncalibratedEnginePoint(
     volumetricEfficiency,
     airMassFlowKgS,
     compressorPowerKw,
+    compressorOperatingRegion,
     turbineInletTemperatureC: turbineInletTemperatureK - 273.15,
     turbinePowerKw,
     fuelMassFlowKgS,
