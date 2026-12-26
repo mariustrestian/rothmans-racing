@@ -496,6 +496,13 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: { intakeCapacityMultiplier: 1.12 },
   },
   {
+    id: "intake-manifold-plenum", slotId: "intake-manifold", name: "High-Flow Intake Manifold", manufacturer: "Rothmans Parts Lab", category: "intake",
+    description: "A larger plenum and smoother runners reduce intake restriction independently of the airbox and front duct. Runner resonance is not yet modelled.",
+    technicalEffect: "Intake capacity ×1.08 · peak VE ×1.015",
+    weightDeltaKg: 1.6, referencePriceCredits: 980, compatibility: ANY,
+    effects: { intakeCapacityMultiplier: 1.08, peakVolumetricEfficiencyMultiplier: 1.015 },
+  },
+  {
     id: "exhaust-76mm", name: "76 mm Competition Exhaust", manufacturer: "Rothmans Parts Lab", category: "exhaust",
     description: "A larger low-restriction exhaust reduces the modelled exhaust-side flow restriction. Actual pipe resonance and sound are not simulated.",
     technicalEffect: "Exhaust capacity ×1.75 · flow ×1.04",
