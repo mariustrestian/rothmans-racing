@@ -153,11 +153,24 @@ function calculateUncalibratedEnginePoint(
   const mechanicallyRpmLimited = requestedRpm > mechanicalLimits.maximumRpm
     && mechanicalLimits.maximumRpm <= engine.ecu.revLimiterRpm;
   const turbo = engine.turbocharger;
-  const boostBar = turbo
+  const requestedBoostBar = turbo
     ? boostOverrideBar === undefined
       ? calculateBoostBar(engine, rpm)
       : clamp(boostOverrideBar, 0, Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar))
     : 0;
+  // First-order turbine limit: exhaust mass is approximated as intake air plus fuel.
+  // This is not a turbine map or an exhaust-energy/shaft-power solver.
+  const estimatedVe = calculateVolumetricEfficiency(engine, rpm);
+  const ambientDensity = ambientPressurePa / (AIR_GAS_CONSTANT * (ambientTemperatureC + 273.15));
+  const requestedPressureRatio = (ambientPressurePa + requestedBoostBar * 100_000) / ambientPressurePa;
+  const estimatedAirFlowKgS = engine.geometry.displacementCc / 1_000_000
+    * rpm / 120 * estimatedVe * ambientDensity * requestedPressureRatio;
+  const estimatedAfr = engine.fuelSystem.stoichiometricAfr * engine.ecu.targetLambda;
+  const estimatedExhaustFlowKgS = estimatedAirFlowKgS * (1 + 1 / estimatedAfr);
+  const turbineFlowFactor = turbo?.turbineFlowCapacityKgS === undefined
+    ? 1
+    : restrictionFactor(estimatedExhaustFlowKgS, turbo.turbineFlowCapacityKgS, EXHAUST_LOSS);
+  const boostBar = requestedBoostBar * turbineFlowFactor;
   const manifoldPressurePa = ambientPressurePa + boostBar * 100_000;
   const pressureRatio = manifoldPressurePa / ambientPressurePa;
   const chargeTemperatureK = turbo
