@@ -188,6 +188,10 @@ export interface TurbochargerSpec {
   shaftInertiaKgM2?: number;
   /** Modelled maximum turbo shaft speed. Defaults to 150,000 RPM when energy-based spool is enabled. */
   maximumShaftSpeedRpm?: number;
+  /** Enables the transient exhaust bypass controller; absent preserves legacy boost behaviour. */
+  wastegateResponseTimeS?: number;
+  /** Pressure error that commands full wastegate opening, in bar. Defaults to 0.15. */
+  wastegateControlBandBar?: number;
 }
 
 export interface NitrousSpec {
