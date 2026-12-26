@@ -106,3 +106,40 @@ test('build validation reports fitment conflicts before simulation resolution', 
   assert.ok(issues.some((issue) => issue.code === 'incompatible-build' && issue.severity === 'error'));
   assert.throws(() => resolveVehicleBuild(vehicle, build), /Cannot resolve VehicleBuild/);
 });
+
+test('component condition is initialized, persisted and restored with the canonical build', () => {
+  const source = createVehicleBuildFromLegacy(vehicle);
+  assert.deepEqual(source.componentConditions, {});
+  source.componentConditions['legacy:weight-stage-1'] = {
+    stressRatio: 0.72,
+    wear: 0.15,
+    damage: 0.04,
+  };
+  const migration = migrateVehicleBuild(vehicle, JSON.parse(JSON.stringify(source)));
+
+  assert.equal(migration.migrated, false);
+  assert.deepEqual(migration.build.componentConditions, source.componentConditions);
+  assert.equal(validateVehicleBuild(migration.build, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+});
+
+test('older v1 builds without component conditions migrate with an empty condition map', () => {
+  const source = createVehicleBuildFromLegacy(vehicle);
+  const { componentConditions: _ignored, ...oldV1 } = source;
+  const migration = migrateVehicleBuild(vehicle, JSON.parse(JSON.stringify(oldV1)));
+
+  assert.equal(migration.migrated, false);
+  assert.deepEqual(migration.build.componentConditions, {});
+});
+
+test('invalid component condition values are rejected instead of silently normalized', () => {
+  const source = createVehicleBuildFromLegacy(vehicle);
+  source.componentConditions['legacy:turbo-stage-1'] = {
+    stressRatio: 0.8,
+    wear: 1.2,
+    damage: 0,
+  };
+  assert.throws(
+    () => migrateVehicleBuild(vehicle, JSON.parse(JSON.stringify(source))),
+    /componentConditions contains an invalid component state/,
+  );
+});

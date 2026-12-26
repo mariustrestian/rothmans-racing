@@ -60,6 +60,16 @@ export interface VehicleBuildTransmissionSetup {
   finalDriveRatio: number;
 }
 
+/** Persisted condition for one installed component instance. */
+export interface VehicleComponentCondition {
+  /** Latest measured load divided by the component's rated load; null when unavailable. */
+  stressRatio: number | null;
+  /** Accumulated service-life fraction, 0 = new and 1 = consumed. */
+  wear: number;
+  /** Persistent structural damage fraction, 0 = undamaged and 1 = failed. */
+  damage: number;
+}
+
 export interface VehicleBuild {
   schemaVersion: typeof VEHICLE_BUILD_SCHEMA_VERSION;
   buildId: string;
@@ -68,8 +78,10 @@ export interface VehicleBuild {
   engineSetup: VehicleBuildEngineSetup;
   transmissionSetup: VehicleBuildTransmissionSetup;
   chassisSetup: ChassisTuningSettings;
-  /** Legacy aggregate condition is retained until component-level condition lands. */
+  /** Legacy aggregate condition remains for compatibility during migration. */
   condition?: CarCondition;
+  /** Persistent per-instance component condition; absent in older v1 saves means an empty map. */
+  componentConditions: Record<string, VehicleComponentCondition>;
   /** Unknown legacy IDs are retained instead of being silently discarded. */
   orphanedLegacyPartIds: string[];
 }
@@ -182,6 +194,9 @@ function cloneBuild(build: VehicleBuild): VehicleBuild {
     },
     chassisSetup: { ...build.chassisSetup },
     ...(build.condition ? { condition: cloneCondition(build.condition)! } : {}),
+    componentConditions: Object.fromEntries(Object.entries(build.componentConditions ?? {}).map(([id, state]) => [
+      id, { ...state },
+    ])),
     orphanedLegacyPartIds: [...build.orphanedLegacyPartIds],
   };
 }
@@ -237,6 +252,7 @@ export function createVehicleBuildFromLegacy(
       ...(legacy.chassis ?? {}),
     }),
     ...(legacy.condition ? { condition: cloneCondition(legacy.condition)! } : {}),
+    componentConditions: {},
     orphanedLegacyPartIds,
   };
 }
@@ -310,7 +326,22 @@ export function migrateVehicleBuild(
     ) {
       throw new Error("Invalid VehicleBuild v1: required identity, component, setup or orphan fields are missing.");
     }
-    const candidate = record as unknown as VehicleBuild;
+    if (record.componentConditions !== undefined
+      && (!asRecord(record.componentConditions)
+        || Object.values(asRecord(record.componentConditions)!).some((state) => {
+          const entry = asRecord(state);
+          return !entry
+            || !(entry.stressRatio === null || (typeof entry.stressRatio === "number"
+              && Number.isFinite(entry.stressRatio) && entry.stressRatio >= 0))
+            || typeof entry.wear !== "number" || !Number.isFinite(entry.wear) || entry.wear < 0 || entry.wear > 1
+            || typeof entry.damage !== "number" || !Number.isFinite(entry.damage) || entry.damage < 0 || entry.damage > 1;
+        }))) {
+      throw new Error("Invalid VehicleBuild v1: componentConditions contains an invalid component state.");
+    }
+    const candidate = {
+      ...record,
+      componentConditions: asRecord(record.componentConditions) ?? {},
+    } as unknown as VehicleBuild;
     const build = cloneBuild(candidate);
     const issues = validateVehicleBuild(build, vehicle);
     const errors = issues.filter((issue) => issue.severity === "error");
@@ -366,6 +397,29 @@ export function validateVehicleBuild(
       message: `Build/profile vehicle does not match target vehicle "${vehicle.id}".`,
       severity: "error",
     });
+  }
+
+  if (!build.componentConditions || typeof build.componentConditions !== "object"
+    || Array.isArray(build.componentConditions)) {
+    issues.push({
+      code: "invalid-schema",
+      message: "Build componentConditions must be a record keyed by component instance ID.",
+      severity: "error",
+    });
+  } else {
+    for (const [instanceId, state] of Object.entries(build.componentConditions)) {
+      if (!instanceId.trim() || !state || typeof state !== "object"
+        || !(state.stressRatio === null || (Number.isFinite(state.stressRatio) && state.stressRatio >= 0))
+        || !Number.isFinite(state.wear) || state.wear < 0 || state.wear > 1
+        || !Number.isFinite(state.damage) || state.damage < 0 || state.damage > 1) {
+        issues.push({
+          code: "invalid-schema",
+          message: `Invalid component condition for instance "${instanceId}".`,
+          severity: "error",
+          componentId: instanceId,
+        });
+      }
+    }
   }
 
   const slots = new Map(profile.slots.map((slot) => [slot.id, slot]));

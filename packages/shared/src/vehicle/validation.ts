@@ -60,6 +60,17 @@ function validateOptionalPositiveField(
   });
 }
 
+function validateOptionalNonNegativeField(
+  field: EngineDataField<number> | undefined,
+  label: string,
+): void {
+  validateEngineDataField(field, label, (value, fieldLabel) => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new Error(`${fieldLabel} must be a finite number greater than or equal to zero.`);
+    }
+  });
+}
+
 function validateEngineInternalComponent(
   component: EngineInternalComponentSpec,
   label: string,
@@ -85,6 +96,8 @@ function validateEngineInternalComponent(
   validateOptionalPositiveField(component.maximumCylinderPressureMpa, `${label} maximum cylinder pressure`);
   validateOptionalPositiveField(component.maximumBMEPBar, `${label} maximum BMEP`);
   validateOptionalPositiveField(component.maximumRpm, `${label} maximum RPM`);
+  validateOptionalNonNegativeField(component.wearRatePerHourAtRatedLoad, `${label} wear rate at rated load`);
+  validateOptionalNonNegativeField(component.overloadDamageRatePerSecond, `${label} overload damage rate`);
 }
 
 function validateEngineInternals(engine: EngineSpec): void {

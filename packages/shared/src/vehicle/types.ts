@@ -50,6 +50,10 @@ export interface EngineInternalComponentSpec {
   maximumCylinderPressureMpa?: EngineDataField<number>;
   maximumBMEPBar?: EngineDataField<number>;
   maximumRpm?: EngineDataField<number>;
+  /** Fraction of component service life consumed per operating hour at stress ratio 1. */
+  wearRatePerHourAtRatedLoad?: EngineDataField<number>;
+  /** Fraction of structural damage added per second at 100% overload (stress ratio 2). */
+  overloadDamageRatePerSecond?: EngineDataField<number>;
 }
 
 export interface EnginePistonSpec extends EngineInternalComponentSpec {

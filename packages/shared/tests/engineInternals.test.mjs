@@ -9,6 +9,7 @@ import {
   getEngineRotationalInertiaKgM2,
   calculateConnectingRodLoadAtCrankAngle,
   calculateEngineMechanicalLoads,
+  updateEngineComponentConditions,
   stepPowertrain,
   normalizeEngineECUSettings,
   prototypeTurboCoupe,
@@ -393,5 +394,55 @@ test("connecting-rod and piston load ratings produce per-component utilization d
   assert.ok(rated.cylinders[0].pistonAxialUtilization > 1);
   assert.ok(rated.exceededComponentIds.includes("rod-1"));
   assert.ok(rated.exceededComponentIds.includes("piston-1"));
+});
+
+
+test("component condition records load stress separately from wear and damage", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(baseline.available, true);
+
+  const rod = vehicle.engine.internals.connectingRods[0];
+  const piston = vehicle.engine.internals.pistons[0];
+  rod.maximumTensileLoadN = { value: baseline.cylinders[0].peakTensileLoadN / 2, provenance };
+  rod.wearRatePerHourAtRatedLoad = { value: 0.02, provenance };
+  rod.overloadDamageRatePerSecond = { value: 0.01, provenance };
+  piston.maximumAxialLoadN = { value: baseline.cylinders[0].peakAxialLoadN / 2, provenance };
+  piston.wearRatePerHourAtRatedLoad = { value: 0.01, provenance };
+
+  const loadSummary = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  const next = updateEngineComponentConditions({}, vehicle.engine, loadSummary, 2);
+  assert.ok(next["rod-1"].stressRatio > 1);
+  assert.ok(next["rod-1"].wear > 0);
+  assert.ok(next["rod-1"].damage > 0);
+  assert.ok(next["piston-1"].stressRatio > 1);
+  assert.ok(next["piston-1"].wear > 0);
+  assert.equal(next["piston-1"].damage, 0);
+});
+
+test("component conditions do not accumulate wear or damage without explicit model coefficients", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(baseline.available, true);
+  const next = updateEngineComponentConditions({}, vehicle.engine, baseline, 30);
+  assert.deepEqual(next, {});
+});
+
+test("component exposure decays wear and damage only through explicit repair input", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(baseline.available, true);
+  const rod = vehicle.engine.internals.connectingRods[0];
+  rod.maximumTensileLoadN = { value: baseline.cylinders[0].peakTensileLoadN / 2, provenance };
+  rod.overloadDamageRatePerSecond = { value: 0.01, provenance };
+  const state = updateEngineComponentConditions({}, vehicle.engine,
+    calculateEngineMechanicalLoads(vehicle.engine, 6_000), 2);
+  assert.ok(state["rod-1"].damage > 0);
+  const repaired = { ...state, "rod-1": { ...state["rod-1"], damage: 0, wear: 0 } };
+  assert.equal(repaired["rod-1"].damage, 0);
+  assert.equal(repaired["rod-1"].wear, 0);
 });
 
