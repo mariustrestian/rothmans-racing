@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   applyEngineECUSettings,
   calculateEnginePoint,
+  createEngineDynoCurve,
   getRevLimitRpm,
   normalizeEngineECUSettings,
   prototypeTurboCoupe,
@@ -183,6 +184,7 @@ test("the dyno and transient powertrain both obey internal component RPM limits"
   assert.equal(point.limitReason, "mechanical");
   assert.deepEqual(point.mechanicalRpmLimitComponentIds, ["rod-1"]);
   assert.equal(getRevLimitRpm(vehicle), 5_700);
+  assert.equal(createEngineDynoCurve(vehicle.engine, 100).at(-1).rpm, 5_700);
 });
 
 test("engine validation rejects an ECU limiter above internal component RPM capacity", () => {

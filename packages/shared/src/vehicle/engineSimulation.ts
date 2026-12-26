@@ -406,7 +406,7 @@ export function createEngineDynoCurve(
   if (!Number.isFinite(stepRpm) || stepRpm <= 0) throw new Error("Dyno RPM step must be greater than zero.");
 
   const curve: EngineSimulationPoint[] = [];
-  const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
+  const effectiveRevLimit = Math.min(resolveEngineMechanicalLimits(engine).maximumRpm, engine.ecu.revLimiterRpm);
   const startRpm = Math.ceil(engine.geometry.idleRpm / stepRpm) * stepRpm;
   for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += stepRpm) {
     curve.push(calculateEnginePoint(engine, rpm, ambientTemperatureC, ambientPressurePa));
