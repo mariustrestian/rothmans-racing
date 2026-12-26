@@ -19,6 +19,7 @@
  * can be reviewed and validated before merging them into VEHICLE_CATALOG.
  */
 import type { VehicleSpec } from "./types.js";
+import { attachEngineInternals } from "./engineInternalsCatalog.js";
 import { calibrateEngineOutput } from "./engineSimulation.js";
 
 type Architecture = "inline" | "v" | "boxer";
@@ -46,7 +47,7 @@ interface VehicleInput extends Omit<VehicleSpec, "engine" | "frontTires" | "rear
 function makeEngine(o: EngineInput): VehicleSpec["engine"] {
   const forced = o.boost !== undefined;
   const lambda = o.lambda ?? (forced ? 0.84 : 0.88);
-  return {
+  const spec: VehicleSpec["engine"] = {
     id: o.id,
     name: o.name,
     geometry: {
@@ -104,6 +105,7 @@ function makeEngine(o: EngineInput): VehicleSpec["engine"] {
     },
     condition: { health: 1, oilTemperatureC: 95, coolantTemperatureC: 90 },
   };
+  return attachEngineInternals(spec);
 }
 
 function tyre([widthMm, aspectRatio, rimDiameterIn]: [number, number, number]) {

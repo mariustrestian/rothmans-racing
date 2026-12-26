@@ -10,6 +10,8 @@ import {
   calculateConnectingRodLoadAtCrankAngle,
   calculateEngineMechanicalLoads,
   updateEngineComponentConditions,
+  updateEngineComponentConditionsFromExposure,
+  VEHICLE_CATALOG,
   stepPowertrain,
   normalizeEngineECUSettings,
   prototypeTurboCoupe,
@@ -501,3 +503,50 @@ test("empty or unavailable RPM exposure leaves existing component state unchange
   );
 });
 
+
+test("every production catalogue engine has a complete sourced/estimated EngineInternalsSpec", () => {
+  assert.equal(VEHICLE_CATALOG.length, 30);
+  for (const vehicle of VEHICLE_CATALOG) {
+    const engine = vehicle.engine;
+    const internals = engine.internals;
+    assert.ok(internals, `${engine.id} has no EngineInternalsSpec`);
+    assert.equal(internals.pistons.length, engine.geometry.cylinders, engine.id);
+    assert.equal(internals.connectingRods.length, engine.geometry.cylinders, engine.id);
+    assert.equal(internals.rodBearings.length, engine.geometry.cylinders, engine.id);
+    assert.ok(internals.mainBearings.length >= 2, engine.id);
+    assert.ok(internals.pistons.every((piston) => piston.massKg?.provenance?.kind === "estimated"), engine.id);
+    assert.ok(internals.connectingRods.every((rod) =>
+      rod.massKg?.provenance?.kind === "estimated"
+      && rod.rotatingMassKg?.provenance?.kind === "estimated"
+      && rod.reciprocatingMassKg?.provenance?.kind === "estimated"
+      && rod.centerToCenterLengthMm?.provenance), engine.id);
+    assert.ok(internals.crankshaft.strokeMm, engine.id);
+    assert.ok(internals.crankshaft.rotationalInertiaKgM2, engine.id);
+    assert.ok(engine.flywheelAndAccessoriesInertiaKgM2, engine.id);
+    assert.equal(calculateEngineMechanicalLoads(engine, engine.geometry.redlineRpm).available, true, engine.id);
+
+    const detailed = getEngineRotationalInertiaKgM2(engine);
+    const legacy = engine.rotationalInertiaKgM2 ?? 0.16;
+    assert.ok(Math.abs(detailed - legacy) < 1e-8, `${engine.id}: ${detailed} vs ${legacy}`);
+  }
+});
+
+test("published engine-specific dimensions retain their source provenance", () => {
+  const byId = new Map(VEHICLE_CATALOG.map((vehicle) => [vehicle.engine.id, vehicle.engine]));
+  const k9k = byId.get("renault-k9k-1.5-dci");
+  assert.equal(k9k.internals.connectingRods[0].centerToCenterLengthMm.value, 133.75);
+  assert.equal(k9k.internals.crankshaft.mainJournalDiameterMm.value, 48.0);
+  assert.equal(k9k.internals.crankshaft.rodJournalDiameterMm.value, 43.97);
+  assert.equal(k9k.internals.connectingRods[0].centerToCenterLengthMm.provenance.kind, "oem-service-manual");
+
+  const toyota = byId.get("toyota-3zz-fe");
+  assert.equal(toyota.internals.crankshaft.mainJournalDiameterMm.value, 47.994);
+  assert.equal(toyota.internals.crankshaft.rodJournalDiameterMm.value, 43.996);
+  assert.equal(toyota.internals.pistons[0].wristPinDiameterMm.value, 20.0085);
+
+  const rb = byId.get("nissan-rb25det-neo-25-i6");
+  assert.equal(rb.internals.connectingRods[0].centerToCenterLengthMm.value, 121.5);
+  assert.equal(rb.internals.crankshaft.mainJournalDiameterMm.value, 55);
+  assert.equal(rb.internals.crankshaft.rodJournalDiameterMm.value, 48);
+  assert.equal(rb.internals.connectingRods[0].centerToCenterLengthMm.provenance.kind, "manufacturer-datasheet");
+});

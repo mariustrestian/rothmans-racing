@@ -1,4 +1,5 @@
-import type { VehicleSpec } from "./types.js";
+import type { EngineSpec, VehicleSpec } from "./types.js";
+import { attachEngineInternals } from "./engineInternalsCatalog.js";
 import { ADDITIONAL_VEHICLES } from "./additionalVehicleCatalog.js";
 
 function engine(o: {
@@ -8,7 +9,7 @@ function engine(o: {
   boostStart?: number; boostFull?: number; inertia: number; density?: number; cylinders?: number; valves?: number;
 }) {
   const dieselTurbo = o.turbo !== undefined;
-  return {
+  const spec: EngineSpec = {
     id: o.id, name: o.name,
     geometry: { architecture: "inline" as const, cylinders: o.cylinders ?? 4, displacementCc: o.cc,
       boreMm: o.bore, strokeMm: o.stroke, compressionRatio: o.compression,
@@ -29,6 +30,7 @@ function engine(o: {
       revLimiterRpm: o.redline, launchControlEnabled: false, launchControlRpm: Math.round(o.peakRpm * 0.72) },
     condition: { health: 1, oilTemperatureC: 95, coolantTemperatureC: 90 },
   };
+  return attachEngineInternals(spec);
 }
 
 const tire = (width: number, aspect: number, rim: number) => ({ widthMm: width, aspectRatio: aspect,
