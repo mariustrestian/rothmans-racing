@@ -235,3 +235,37 @@ test("invalid compressor map samples are rejected", () => {
   };
   assert.throws(() => estimateDragRun(invalid), /Compressor map/);
 });
+
+
+test("mechanically driven superchargers do not report fictitious exhaust turbine power", () => {
+  const roots = buildVehicleWithParts(mercedes, ["supercharger-roots"]).vehicle;
+  const centrifugal = buildVehicleWithParts(mercedes, ["supercharger-centrifugal"]).vehicle;
+  assert.equal(calculateEnginePoint(roots.engine, 4_000).turbinePowerKw, 0);
+  assert.equal(calculateEnginePoint(centrifugal.engine, 4_000).turbinePowerKw, 0);
+  assert.equal(calculateEnginePoint(mercedes.engine, 4_000).turbinePowerKw, 0);
+});
+
+test("compressor-map efficiency changes shaft demand and respects ambient correction", () => {
+  const base = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle.engine;
+  const points = [
+    { pressureRatio: 1.2, surgeCorrectedMassFlowKgS: 0.01, chokeCorrectedMassFlowKgS: 0.09, peakEfficiency: 0.45 },
+    { pressureRatio: 3.5, surgeCorrectedMassFlowKgS: 0.02, chokeCorrectedMassFlowKgS: 0.12, peakEfficiency: 0.45 },
+  ];
+  const lowEfficiency = {
+    ...base,
+    turbocharger: { ...base.turbocharger, compressorMap: { points } },
+  };
+  const highEfficiency = {
+    ...base,
+    turbocharger: {
+      ...base.turbocharger,
+      compressorMap: { points: points.map((point) => ({ ...point, peakEfficiency: 0.85 })) },
+    },
+  };
+  const low = calculateEnginePoint(lowEfficiency, 3_500);
+  const high = calculateEnginePoint(highEfficiency, 3_500);
+  const highAltitude = calculateEnginePoint(highEfficiency, 3_500, 20, 80_000);
+  assert.ok(low.compressorPowerKw > high.compressorPowerKw);
+  assert.ok(Number.isFinite(highAltitude.compressorPowerKw));
+  assert.ok(highAltitude.airMassFlowKgS < high.airMassFlowKgS);
+});
