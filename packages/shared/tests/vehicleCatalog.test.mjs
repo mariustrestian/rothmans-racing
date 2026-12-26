@@ -112,3 +112,10 @@ test('1996 Dacia 1310 1.4 uses the selected five-speed manual configuration', ()
   assert.deepEqual(dacia.transmission.gearRatios, [3.81, 2.23, 1.47, 0.97, 0.86]);
   assert.equal(dacia.transmission.finalDriveRatio, 3.78);
 });
+
+test('2010 Mégane III 1.6 VVT 110 uses the six-speed TL4 030 gearbox', () => {
+  const megane = VEHICLE_CATALOG.find((vehicle) => vehicle.id === 'renault-megane-3-16-k4m');
+  assert.equal(megane.transmission.gearRatios.length, 6);
+  assert.deepEqual(megane.transmission.gearRatios, [3.727, 2.105, 1.452, 1.114, 0.914, 0.732]);
+  assert.equal(megane.transmission.finalDriveRatio, 4.4375);
+});
