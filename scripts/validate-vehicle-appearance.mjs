@@ -8,8 +8,18 @@ const source = readFileSync(resolve(assets, "appearanceCalibration.ts"), "utf8")
 const { code } = transformSync(source, { loader: "ts", format: "esm" });
 const { CALIBRATION } = await import("data:text/javascript," + encodeURIComponent(code));
 
-const sprites = new Map([...readFileSync(resolve(assets, "vehicleSprites.ts"), "utf8")
-  .matchAll(/^  "([^"]+)": \{[\s\S]*?file: "([^"]+\.png)"/gm)].map((match) => [match[1], match[2]]));
+const spriteSource = readFileSync(resolve(assets, "vehicleSprites.ts"), "utf8");
+const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \\{[\\s\\S]*?key: "([^"]+)", file: "([^"]+\\.png)"/gm)];
+const sprites = new Map(spriteEntries.map((match) => [match[1], match[3]]));
+const spriteTextureKeys = new Map(spriteEntries.map((match) => [match[1], match[2]]));
+const vehicleInfoSource = readFileSync(resolve(assets, "vehicleInfo.ts"), "utf8");
+const vehicleInfoIds = new Set([...vehicleInfoSource.matchAll(/^  "([^"]+)": \\{/gm)].map((match) => match[1]));
+const catalogSources = [
+  readFileSync(resolve(root, "packages/shared/src/vehicle/vehicleCatalog.ts"), "utf8"),
+  readFileSync(resolve(root, "packages/shared/src/vehicle/additionalVehicleCatalog.ts"), "utf8"),
+];
+const catalogIds = new Set(catalogSources.flatMap((text) =>
+  [...text.matchAll(/^    id: "([^"]+)"/gm)].map((match) => match[1])));
 
 function dimensions(file) {
   const bytes = readFileSync(resolve(root, "apps/client/public/assets/vehicles/racing", file));
@@ -41,15 +51,15 @@ for (const id of calibrationIds) {
   if (!sprites.has(id)) errors.push(id + ": calibration without sprite");
   if (!catalogIds.has(id)) errors.push(id + ": calibration without vehicle catalog entry");
 }
+
 for (const [id, file] of sprites) {
   if (spriteFiles.has(file)) errors.push(id + ": duplicate sprite file also used by " + spriteFiles.get(file));
   else spriteFiles.set(file, id);
-  const assetKey = spriteSource.match(new RegExp('^\\\\s*"' + id.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  if (spriteFiles.has(file)) errors.push(id + ": duplicate sprite file also used by " + spriteFiles.get(file));
-  else spriteFiles.set(file, id);
-") + '"\\\\s*:\\\\s*\\\\{\\\\s*key:\\\\s*"([^"]+)"', "m"))?.[1];
+  const assetKey = spriteTextureKeys.get(id);
   if (!assetKey) errors.push(id + ": missing Phaser texture key");
   else if (spriteKeys.has(assetKey)) errors.push(id + ": duplicate Phaser texture key also used by " + spriteKeys.get(assetKey));
   else spriteKeys.set(assetKey, id);
+
   const car = CALIBRATION[id];
   if (!car) { errors.push(id + ": not calibrated"); continue; }
 
@@ -153,6 +163,6 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   const polygonCount = Object.values(CALIBRATION).reduce((total, car) => total + car.windows.length + car.keep.length, 0);
-  console.log("PASS: " + sprites.size + " vehicles and " + polygonCount +
-    " appearance polygons have valid sprite mappings, wheel geometry, polygon topology and anchors.");
+  console.log("PASS: " + catalogIds.size + " vehicle catalog entries, " + sprites.size +
+    " sprites and " + polygonCount + " appearance polygons have valid registry coverage, wheel geometry, polygon topology and anchors.");
 }
