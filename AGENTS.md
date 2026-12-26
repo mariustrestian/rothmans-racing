@@ -327,3 +327,10 @@ The steady-state engine point now exposes an ideal-gas estimate of compressor sh
 Engine simulation points now report a lumped exhaust turbine-inlet temperature and estimated turbine shaft power. The estimate assigns 25% of fuel lower-heating-value power to exhaust sensible energy, uses a fixed exhaust heat capacity, and applies an idealized expansion-work relation with configurable turbine efficiency and expansion ratio. These are explicit game-model assumptions, not measured vehicle data or a turbine map.
 
 When a turbocharger declares `shaftInertiaKgM2`, `turbineEfficiency`, and `turbineExpansionRatio`, transient spool switches to an energy balance: turbine power accelerates the shared rotor, compressor power loads it, rotor inertia controls angular acceleration, and shaft speed limits boost. Maximum shaft speed defaults to 150,000 RPM. Legacy turbo configurations retain the prior first-order spool model. The energy model is opt-in until per-turbo values can be calibrated. Regression tests cover positive exhaust/turbine power and bounded rotor acceleration. Tests have been authored but not executed locally.
+
+
+## Wastegate regulation and turbo overspeed protection (26.12.2026)
+
+Turbocharger specs may opt into a first-order wastegate actuator with `wastegateResponseTimeS` and an optional pressure-control band. In this mode the ECU boost target is treated as a regulated setpoint, the wastegate bypasses turbine power in the energy-based shaft model, and the legacy first-order spool path reduces its boost target as the gate opens. The rotor-speed ceiling remains a hard mechanical bound; an overspeed event is latched until speed falls below 90% of the configured limit and commands full gate opening. Legacy turbo configurations without wastegate response data retain their prior boost ceiling and spool behaviour.
+
+This is a simplified controller, not a PID/solenoid duty-cycle model. Compressor surge/choke maps and a validated compressor operating envelope remain separate follow-up work; the existing scalar choke-flow ceiling is not represented as a full compressor map. Regression tests have been added but have not been run locally.
