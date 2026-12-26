@@ -3,7 +3,7 @@ import type {
   EngineSpec,
 } from "./types.js";
 import { validateEngineSpec } from "./validation.js";
-import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
+import { resolveEngineMechanicalLimits, type EngineMechanicalLimits } from "./engineMechanicalLimits.js";
 
 const AIR_GAS_CONSTANT = 287.05;
 const AIR_HEAT_CAPACITY_RATIO = 1.4;
@@ -104,12 +104,12 @@ export function calculateEngineFrictionTorqueNm(engine: EngineSpec, rpm: number)
  */
 function calculateUncalibratedEnginePoint(
   engine: EngineSpec,
+  mechanicalLimits: EngineMechanicalLimits,
   requestedRpm: number,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
   boostOverrideBar?: number,
 ): EngineSimulationPoint {
-  validateEngineSpec(engine);
   if (!Number.isFinite(requestedRpm)) throw new Error("RPM must be finite.");
   if (boostOverrideBar !== undefined && (!Number.isFinite(boostOverrideBar) || boostOverrideBar < 0)) {
     throw new RangeError("Boost override must be a finite non-negative pressure.");
@@ -121,7 +121,6 @@ function calculateUncalibratedEnginePoint(
     throw new Error("Ambient pressure must be greater than zero.");
   }
 
-  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
   const effectiveRevLimit = Math.min(mechanicalLimits.maximumRpm, engine.ecu.revLimiterRpm);
   const rpm = clamp(requestedRpm, engine.geometry.idleRpm, effectiveRevLimit);
   const mechanicallyRpmLimited = requestedRpm > mechanicalLimits.maximumRpm
@@ -274,16 +273,17 @@ export function calibrateEngineOutput(
   }
 
   const referenceRpm = 1_000;
-  const effectiveRevLimit = Math.min(resolveEngineMechanicalLimits(engine).maximumRpm, engine.ecu.revLimiterRpm);
+  const limits = resolveEngineMechanicalLimits(engine);
+  const effectiveRevLimit = Math.min(limits.maximumRpm, engine.ecu.revLimiterRpm);
   const startRpm = Math.ceil(engine.geometry.idleRpm / FACTORY_CALIBRATION_STEP_RPM) * FACTORY_CALIBRATION_STEP_RPM;
   const points: Array<{ rpm: number; torqueNm: number; angularSpeed: number }> = [];
   for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += FACTORY_CALIBRATION_STEP_RPM) {
-    const point = calculateUncalibratedEnginePoint(engine, rpm);
+    const point = calculateUncalibratedEnginePoint(engine, limits, rpm);
     if (point.torqueNm > 0) {
       points.push({ rpm: point.rpm, torqueNm: point.torqueNm, angularSpeed: point.rpm * 2 * Math.PI / 60 });
     }
   }
-  const finalPoint = calculateUncalibratedEnginePoint(engine, effectiveRevLimit);
+  const finalPoint = calculateUncalibratedEnginePoint(engine, limits, effectiveRevLimit);
   if (finalPoint.torqueNm > 0) {
     points.push({ rpm: finalPoint.rpm, torqueNm: finalPoint.torqueNm, angularSpeed: finalPoint.rpm * 2 * Math.PI / 60 });
   }
@@ -353,8 +353,27 @@ export function calculateEnginePoint(
   ambientPressurePa = STANDARD_PRESSURE_PA,
   boostOverrideBar?: number,
 ): EngineSimulationPoint {
+  validateEngineSpec(engine);
+  return calculateValidatedEnginePoint(
+    engine, resolveEngineMechanicalLimits(engine), requestedRpm,
+    ambientTemperatureC, ambientPressurePa, boostOverrideBar,
+  );
+}
+
+/**
+ * calculateEnginePoint for hot loops: the caller has already validated the engine
+ * and resolved its limits, and does not change the engine while reusing them.
+ */
+export function calculateValidatedEnginePoint(
+  engine: EngineSpec,
+  mechanicalLimits: EngineMechanicalLimits,
+  requestedRpm: number,
+  ambientTemperatureC = 25,
+  ambientPressurePa = STANDARD_PRESSURE_PA,
+  boostOverrideBar?: number,
+): EngineSimulationPoint {
   const point = calculateUncalibratedEnginePoint(
-    engine, requestedRpm, ambientTemperatureC, ambientPressurePa, boostOverrideBar,
+    engine, mechanicalLimits, requestedRpm, ambientTemperatureC, ambientPressurePa, boostOverrideBar,
   );
   const calibration = engine.factoryOutputCalibration;
   if (!calibration) return point;
@@ -378,9 +397,6 @@ export function calculateEnginePoint(
   if (calibrationExceededMechanicalLimit) torqueNm = point.mechanicalLimitTorqueNm;
 
   const powerKw = torqueNm * (point.rpm * 2 * Math.PI / 60) / 1_000;
-  const mechanicalLimits = calibrationExceededMechanicalLimit
-    ? resolveEngineMechanicalLimits(engine)
-    : undefined;
   return {
     ...point,
     torqueNm,
@@ -388,7 +404,7 @@ export function calculateEnginePoint(
     powerHp: powerKw / KILOWATTS_PER_MECHANICAL_HP,
     ...(calibrationExceededMechanicalLimit ? {
       limitReason: "mechanical" as const,
-      ...(mechanicalLimits && mechanicalLimits.limitingComponentIds.length > 0
+      ...(mechanicalLimits.limitingComponentIds.length > 0
         ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
         : {}),
     } : {}),
@@ -405,11 +421,12 @@ export function createEngineDynoCurve(
   if (!Number.isFinite(stepRpm) || stepRpm <= 0) throw new Error("Dyno RPM step must be greater than zero.");
 
   const curve: EngineSimulationPoint[] = [];
-  const effectiveRevLimit = Math.min(resolveEngineMechanicalLimits(engine).maximumRpm, engine.ecu.revLimiterRpm);
+  const limits = resolveEngineMechanicalLimits(engine);
+  const effectiveRevLimit = Math.min(limits.maximumRpm, engine.ecu.revLimiterRpm);
   const startRpm = Math.ceil(engine.geometry.idleRpm / stepRpm) * stepRpm;
   for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += stepRpm) {
-    curve.push(calculateEnginePoint(engine, rpm, ambientTemperatureC, ambientPressurePa));
+    curve.push(calculateValidatedEnginePoint(engine, limits, rpm, ambientTemperatureC, ambientPressurePa));
   }
-  curve.push(calculateEnginePoint(engine, effectiveRevLimit, ambientTemperatureC, ambientPressurePa));
+  curve.push(calculateValidatedEnginePoint(engine, limits, effectiveRevLimit, ambientTemperatureC, ambientPressurePa));
   return curve;
 }

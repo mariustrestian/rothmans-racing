@@ -9,13 +9,14 @@
  *   kinetic grip factor, not a tyre slip-ratio curve; brake lock-up is not modelled;
  * - gearbox shaft inertia, differential behaviour and turbo shaft lag are ignored.
  */
-import { calculateEngineFrictionTorqueNm, calculateEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
+import { calculateEngineFrictionTorqueNm, calculateValidatedEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
-import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
+import { validateVehicleSpec } from "./validation.js";
+import { resolveEngineMechanicalLimits, type EngineMechanicalLimits } from "./engineMechanicalLimits.js";
 import type { EngineSpec, VehicleSpec } from "./types.js";
 import {
   advanceTireTemperatures,
-  calculateVehicleDynamics,
+  calculateValidatedVehicleDynamics,
   createVehicleDynamicsRuntimeState,
   type RoadSurface,
   type VehicleDynamicsResult,
@@ -203,23 +204,43 @@ export function stepPowertrain(
 }
 
 const TORQUE_STEP_RPM = 25;
-/** One run uses one engine, so its full-load curve is computed once per RPM step. */
-const torqueTables = new WeakMap<PowertrainState, {
-  engine: EngineSpec;
+/**
+ * A run uses one vehicle that does not change under it, so it is validated once
+ * and its limits, inertia and full-load curve (per RPM step) are reused.
+ */
+const runCaches = new WeakMap<PowertrainState, {
+  vehicle: VehicleSpec;
+  limits: EngineMechanicalLimits;
+  revLimitRpm: number;
+  inertiaKgM2: number;
   points: number[];
   boostedPoints: Map<number, number[]>;
 }>();
 
+function runCache(state: PowertrainState, vehicle: VehicleSpec) {
+  let cache = runCaches.get(state);
+  if (cache?.vehicle !== vehicle) {
+    validateVehicleSpec(vehicle);
+    runCaches.set(state, cache = {
+      vehicle,
+      limits: resolveEngineMechanicalLimits(vehicle.engine),
+      revLimitRpm: getRevLimitRpm(vehicle),
+      inertiaKgM2: getEngineRotationalInertiaKgM2(vehicle.engine),
+      points: [],
+      boostedPoints: new Map(),
+    });
+  }
+  return cache;
+}
+
 function fullLoadTorqueNm(
   state: PowertrainState,
-  engine: EngineSpec,
+  vehicle: VehicleSpec,
   rpm: number,
   boostOverrideBar?: number,
 ): number {
-  let table = torqueTables.get(state);
-  if (table?.engine !== engine) {
-    torqueTables.set(state, table = { engine, points: [], boostedPoints: new Map() });
-  }
+  const table = runCache(state, vehicle);
+  const { engine } = vehicle;
   const position = Math.max(0, rpm) / TORQUE_STEP_RPM;
   const index = Math.floor(position);
   const boostBucket = engine.turbocharger && boostOverrideBar !== undefined
@@ -229,11 +250,11 @@ function fullLoadTorqueNm(
     ? table.points
     : table.boostedPoints.get(boostBucket) ?? (() => {
       const created: number[] = [];
-      table!.boostedPoints.set(boostBucket, created);
+      table.boostedPoints.set(boostBucket, created);
       return created;
     })();
-  const at = (i: number): number => points[i] ??= calculateEnginePoint(
-    engine, i * TORQUE_STEP_RPM, 25, 101_325, boostBucket ?? undefined,
+  const at = (i: number): number => points[i] ??= calculateValidatedEnginePoint(
+    engine, table.limits, i * TORQUE_STEP_RPM, 25, 101_325, boostBucket ?? undefined,
   ).torqueNm;
   const from = at(index);
   return from + (at(index + 1) - from) * (position - index);
@@ -248,7 +269,8 @@ function substep(
 ): void {
   const { engine, transmission } = vehicle;
   const idleRpm = engine.geometry.idleRpm;
-  const revLimit = Math.min(getRevLimitRpm(vehicle), controls.launchRpmLimit ?? Number.POSITIVE_INFINITY);
+  const cache = runCache(state, vehicle);
+  const revLimit = Math.min(cache.revLimitRpm, controls.launchRpmLimit ?? Number.POSITIVE_INFINITY);
   const shifting = state.shiftRemainingS > 0;
 
   const torqueScale = vehicle.torqueScale ?? 1;
@@ -256,7 +278,7 @@ function substep(
   const usesExhaustDrivenTurbo = Boolean(engine.turbocharger)
     && (engine.turbocharger!.compressor ?? "turbo") === "turbo";
   const initialFullTorque = fullLoadTorqueNm(
-    state, engine, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
+    state, vehicle, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
   ) * torqueScale;
   const idleCombustionRange = initialFullTorque + frictionTorque;
   const idleThrottle = idleCombustionRange > 0
@@ -265,7 +287,7 @@ function substep(
   const throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
 
   if (engine.turbocharger) {
-    const steadyStateBoost = calculateEnginePoint(engine, state.engineRpm).boostBar;
+    const steadyStateBoost = calculateValidatedEnginePoint(engine, cache.limits, state.engineRpm).boostBar;
     const targetBoost = steadyStateBoost * throttle;
     if (usesExhaustDrivenTurbo) {
       const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
@@ -284,7 +306,7 @@ function substep(
   }
 
   const fullTorque = fullLoadTorqueNm(
-    state, engine, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
+    state, vehicle, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
   ) * torqueScale;
   const combustionRange = fullTorque + frictionTorque;
 
@@ -297,14 +319,14 @@ function substep(
   const radius = getDrivenTireRadiusM(vehicle);
   const ratio = transmission.gearRatios[state.gearIndex]! * transmission.finalDriveRatio;
   const efficiency = transmission.drivetrainEfficiency * (0.75 + 0.25 * transmission.transmissionHealth);
-  const inertia = getEngineRotationalInertiaKgM2(engine);
+  const inertia = cache.inertiaKgM2;
   const speed = state.dynamics.speedMps;
   const slipSpeed = state.wheelSlipMps;
   const clutchSpeed = (speed + slipSpeed) / radius * ratio;
   const engineSpeed = state.engineRpm * RPM_TO_RAD_S;
   const lockableSpeed = idleRpm * 0.9 * RPM_TO_RAD_S;
 
-  const balance = (wheelForceN: number): VehicleDynamicsResult => calculateVehicleDynamics(vehicle, {
+  const balance = (wheelForceN: number): VehicleDynamicsResult => calculateValidatedVehicleDynamics(vehicle, {
     engineRpm: state.engineRpm,
     engineTorqueNm: 0,
     gearIndex: null,
@@ -447,10 +469,9 @@ function substep(
     ...tyres,
     clutchTemperatureC,
   };
-  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
-  const upperEngineRpm = mechanicalLimits.rpmLimitComponentIds.length > 0
-    ? mechanicalLimits.maximumRpm
-    : getRevLimitRpm(vehicle) * 1.08;
+  const upperEngineRpm = cache.limits.rpmLimitComponentIds.length > 0
+    ? cache.limits.maximumRpm
+    : cache.revLimitRpm * 1.08;
   state.engineRpm = clamp(nextEngineSpeed / RPM_TO_RAD_S, idleRpm * 0.6, upperEngineRpm);
   state.clutchLocked = locked;
   state.shiftRemainingS = Math.max(0, state.shiftRemainingS - dt);

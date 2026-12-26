@@ -153,6 +153,14 @@ export function calculateDrivelineState(
   input: DrivelineInput,
 ): DrivelineState {
   validateVehicleSpec(vehicle);
+  return calculateValidatedDrivelineState(vehicle, input);
+}
+
+/** calculateDrivelineState for hot loops, on a vehicle the caller has already validated. */
+export function calculateValidatedDrivelineState(
+  vehicle: VehicleSpec,
+  input: DrivelineInput,
+): DrivelineState {
   assertFinite(input.engineRpm, "Engine RPM");
   assertFinite(input.engineTorqueNm, "Engine torque");
   assertFinite(input.clutchEngagement, "Clutch engagement");

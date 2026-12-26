@@ -1,5 +1,5 @@
 import type { DrivelineInput, DrivelineState } from "./transmissionSimulation.js";
-import { calculateDrivelineState } from "./transmissionSimulation.js";
+import { calculateValidatedDrivelineState } from "./transmissionSimulation.js";
 import type { TireSpec, VehicleSpec } from "./types.js";
 import { validateVehicleSpec } from "./validation.js";
 
@@ -179,9 +179,17 @@ export function calculateVehicleDynamics(
   input: VehicleDynamicsInput,
 ): VehicleDynamicsResult {
   validateVehicleSpec(vehicle);
+  return calculateValidatedVehicleDynamics(vehicle, input);
+}
+
+/** calculateVehicleDynamics for hot loops, on a vehicle the caller has already validated. */
+export function calculateValidatedVehicleDynamics(
+  vehicle: VehicleSpec,
+  input: VehicleDynamicsInput,
+): VehicleDynamicsResult {
   validateInput(input);
 
-  const driveline = calculateDrivelineState(vehicle, {
+  const driveline = calculateValidatedDrivelineState(vehicle, {
     engineRpm: input.engineRpm,
     engineTorqueNm: input.engineTorqueNm,
     gearIndex: input.gearIndex,
