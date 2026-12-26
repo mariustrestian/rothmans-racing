@@ -28,6 +28,7 @@ function calculateBoostBar(engine: EngineSpec, rpm: number): number {
   if (engine.induction !== "turbocharged" || !turbo) return 0;
 
   const hardwareAndEcuLimit = Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar);
+  if (turbo.compressor === "roots") return hardwareAndEcuLimit;
   if (turbo.compressor === "centrifugal") {
     return hardwareAndEcuLimit * clamp(rpm / engine.geometry.redlineRpm, 0, 1) ** 2;
   }

@@ -68,7 +68,7 @@ export interface PowertrainState {
   accelerationG: number;
   wheelSpinRisk: number;
   /** Actual manifold boost after turbocharger spool/decay lag, in bar gauge. */
-  turboBoostBar: number;
+  inductionBoostBar: number;
   clutchEngagement: number;
   /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
   wheelSlipMps: number;
@@ -91,7 +91,7 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
     wheelForceN: 0,
     accelerationG: 0,
     wheelSpinRisk: 0,
-    turboBoostBar: 0,
+    inductionBoostBar: 0,
     clutchEngagement: 0,
     wheelSlipMps: 0,
     nitrousRemainingS: vehicle.nitrous?.durationS ?? 0,
@@ -207,8 +207,10 @@ function substep(
 
   const torqueScale = vehicle.torqueScale ?? 1;
   const frictionTorque = calculateEngineFrictionTorqueNm(engine, state.engineRpm);
+  const usesExhaustDrivenTurbo = Boolean(engine.turbocharger)
+    && (engine.turbocharger!.compressor ?? "turbo") === "turbo";
   const initialFullTorque = fullLoadTorqueNm(
-    state, engine, state.engineRpm, engine.turbocharger ? state.turboBoostBar : undefined,
+    state, engine, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
   ) * torqueScale;
   const idleCombustionRange = initialFullTorque + frictionTorque;
   const idleThrottle = idleCombustionRange > 0
@@ -219,22 +221,24 @@ function substep(
   if (engine.turbocharger) {
     const steadyStateBoost = calculateEnginePoint(engine, state.engineRpm).boostBar;
     const targetBoost = steadyStateBoost * throttle;
-    const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
-    const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
-    const responseTime = targetBoost >= state.turboBoostBar ? riseTime : decayTime;
-    const response = 1 - Math.exp(-dt / responseTime);
+    if (usesExhaustDrivenTurbo) {
+      const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
+      const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
+      const responseTime = targetBoost >= state.inductionBoostBar ? riseTime : decayTime;
+      const response = 1 - Math.exp(-dt / responseTime);
+      state.inductionBoostBar += (targetBoost - state.inductionBoostBar) * response;
+    } else {
+      // Roots and centrifugal superchargers are mechanically driven, not exhaust-spooled.
+      state.inductionBoostBar = targetBoost;
+    }
     const boostCeiling = Math.min(engine.turbocharger.maxBoostBar, engine.ecu.boostTargetBar);
-    state.turboBoostBar = clamp(
-      state.turboBoostBar + (targetBoost - state.turboBoostBar) * response,
-      0,
-      boostCeiling,
-    );
+    state.inductionBoostBar = clamp(state.inductionBoostBar, 0, boostCeiling);
   } else {
-    state.turboBoostBar = 0;
+    state.inductionBoostBar = 0;
   }
 
   const fullTorque = fullLoadTorqueNm(
-    state, engine, state.engineRpm, engine.turbocharger ? state.turboBoostBar : undefined,
+    state, engine, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
   ) * torqueScale;
   const combustionRange = fullTorque + frictionTorque;
 

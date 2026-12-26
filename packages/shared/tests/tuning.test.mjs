@@ -9,6 +9,9 @@ import {
   removeEnginePart,
   pruneIncompatibleParts,
   summarizeVehicle,
+  createPowertrainState,
+  calculateEnginePoint,
+  stepPowertrain,
 } from "../dist/index.js";
 
 const [duster, mercedes] = VEHICLE_CATALOG;
@@ -36,6 +39,19 @@ test("forced induction and nitrous make a naturally aspirated car quicker", () =
     const { vehicle } = buildVehicleWithParts(mercedes, installed);
     assert.ok(estimateDragRun(vehicle).timeS < stock - 0.3, id);
   }
+});
+
+
+test("a Roots supercharger delivers boost without turbo spool lag", () => {
+  const { vehicle } = buildVehicleWithParts(mercedes, ["supercharger-roots"]);
+  const state = createPowertrainState(vehicle);
+  const expectedBoost = calculateEnginePoint(vehicle.engine, vehicle.engine.geometry.idleRpm).boostBar;
+
+  stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0 },
+    { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 }, 1 / 60);
+
+  assert.ok(expectedBoost > 0);
+  assert.ok(Math.abs(state.inductionBoostBar - expectedBoost) < 0.001);
 });
 
 test("a Roots supercharger pulls lower down than a turbo kit", () => {
