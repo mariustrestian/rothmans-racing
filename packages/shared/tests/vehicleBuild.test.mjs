@@ -163,3 +163,18 @@ test('physical slots allow independent intake duct and airbox upgrades', () => {
     source.installedComponents.map((item) => item.definitionId), 'cold-air-intake');
   assert.deepEqual(replacedIds.sort(), ['cold-air-intake', 'intake-ram-air']);
 });
+
+
+test('intake duct, manifold and airbox occupy independent physical slots', () => {
+  const ids = ['cold-air-intake', 'intake-ram-air', 'intake-manifold-plenum'];
+  const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
+  assert.deepEqual(
+    build.installedComponents.map((item) => item.slotId).sort(),
+    ['intake', 'intake-duct', 'intake-manifold'],
+  );
+  assert.equal(validateVehicleBuild(build, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+  const resolved = resolveVehicleBuild(vehicle, build);
+  assert.ok(resolved.vehicle.engine.airPath.intakeCapacityKgS > 0);
+  const replaced = installEnginePart(vehicle, ids, 'intake-manifold-plenum');
+  assert.deepEqual(replaced.sort(), ids.slice().sort());
+});
