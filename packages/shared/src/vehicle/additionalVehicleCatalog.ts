@@ -151,12 +151,14 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 2. Mercedes-AMG GT 43 4-Door, M256 3.0 I6 turbo + EQ Boost.
+  // DIN mass is 1965 kg; the 2040 kg EC figure includes a 75 kg driver (not stored in curbMassKg).
+  // Source: Mercedes-Benz Media, 26.09.2018: https://media.mercedes-benz.at/news-mercedes-amg-gt-4-tuerer-coup?id=72965
   // The mild-hybrid 16 kW/250 Nm transient assist is NOT represented by the current VehicleSpec schema.
   makeVehicle({
     id: "mercedes-amg-gt43-m256", displayName: "Mercedes-AMG GT 43 4-Door", modelYear: 2021,
     factoryOutput: { peakPowerHp: 362, peakTorqueNm: 500 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 80,
-    chassis: { curbMassKg: 2040, driverMassKg: 75, wheelbaseMm: 2951, centerOfGravityHeightMm: 525,
+    chassis: { curbMassKg: 1965, driverMassKg: 75, wheelbaseMm: 2951, centerOfGravityHeightMm: 525,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.32, frontalAreaM2: 2.35,
       rollingResistanceCoefficient: 0.012 },
     engine: { id: "mercedes-m256-30-i6", name: "3.0 M256 turbocharged inline-six with EQ Boost", architecture: "inline", cylinders: 6,
@@ -169,12 +171,14 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 3. Audi 100 C4 2.3E, AAR inline-five. European 98 kW / 131.2 hp, 186 Nm.
-  // AAR geometry/mass are sourced; 2WD 5MT ratios below are a close family-ratio estimate.
+  // Sedan FWD curb mass is 1370 kg; 1450 kg figures found for other market/trim variants are not used.
+  // Source: 1993 Audi 100 2.3 E sedan: https://www.automobile-catalog.com/car/1993/238280/audi_100_2_3_e.html
+  // AAR geometry is sourced; 2WD 5MT ratios below are a close family-ratio estimate.
   makeVehicle({
     id: "audi-100-c4-23e-aar", displayName: "Audi 100 C4 2.3E", modelYear: 1993,
     factoryOutput: { peakPowerHp: 131.2, peakTorqueNm: 186 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 80,
-    chassis: { curbMassKg: 1450, driverMassKg: 75, wheelbaseMm: 2685, centerOfGravityHeightMm: 545,
+    chassis: { curbMassKg: 1370, driverMassKg: 75, wheelbaseMm: 2685, centerOfGravityHeightMm: 545,
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.30, frontalAreaM2: 2.12,
       rollingResistanceCoefficient: 0.013 },
     engine: { id: "audi-aar-23-i5", name: "2.3E AAR naturally aspirated inline-five", architecture: "inline", cylinders: 5,
@@ -331,12 +335,13 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 12. BMW M5 F90 2018, S63B44T4 4.4 biturbo: 591.8 hp / 750 Nm, M xDrive, 8AT.
-  // Official ratios/final drive, engine geometry and EG kerb weight.
+  // DIN unladen mass is 1855 kg; the 1930 kg EU figure includes a 75 kg driver.
+  // Source: BMW technical data 08/2017: https://www.7-forum.com/news/2017/bmw_m5_f90/technische_daten.pdf
   makeVehicle({
     id: "bmw-m5-f90-s63b44t4", displayName: "BMW M5 F90", modelYear: 2018,
     factoryOutput: { peakPowerHp: 591.8, peakTorqueNm: 750 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 68,
-    chassis: { curbMassKg: 1930, driverMassKg: 75, wheelbaseMm: 2982, centerOfGravityHeightMm: 535,
+    chassis: { curbMassKg: 1855, driverMassKg: 75, wheelbaseMm: 2982, centerOfGravityHeightMm: 535,
       fuelMassKg: 0, frontWeightDistribution: 0.53, dragCoefficient: 0.33, frontalAreaM2: 2.35,
       rollingResistanceCoefficient: 0.012 },
     engine: { id: "bmw-s63b44t4-44-v8", name: "4.4 S63B44T4 twin-turbo V8", architecture: "v", cylinders: 8,
@@ -442,12 +447,14 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 18. Audi RS6 C7 Avant 4.0 TFSI, CRDB/CWUB: 552.3 hp / 700 Nm, quattro 8-speed tiptronic.
-  // Official Audi data provides engine geometry, gearbox ratios, final drive, and EG kerb weight.
+  // Audi's 2014 technical data lists 1935 kg unladen without driver.
+  // Source: Audi RS6 C7 technical data: https://www.audi.de/dam/nemo/customer-area/more-information/predecessor-models/a6/pdf/rs6/Audi-RS6---4%2C0-TFSI-412-kW-AL551-8Q-Avant-2014.pdf
+  // Official Audi data also provides engine geometry, gearbox ratios and final drive.
   makeVehicle({
     id: "audi-rs6-c7-40tfsi-v8", displayName: "Audi RS6 Avant C7", modelYear: 2014,
     factoryOutput: { peakPowerHp: 552.3, peakTorqueNm: 700 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 75,
-    chassis: { curbMassKg: 1950, driverMassKg: 75, wheelbaseMm: 2915, centerOfGravityHeightMm: 555,
+    chassis: { curbMassKg: 1935, driverMassKg: 75, wheelbaseMm: 2915, centerOfGravityHeightMm: 555,
       fuelMassKg: 0, frontWeightDistribution: 0.58, dragCoefficient: 0.35, frontalAreaM2: 2.35,
       rollingResistanceCoefficient: 0.012 },
     engine: { id: "audi-crdb-40tfsi-v8", name: "4.0 TFSI CRDB twin-turbo V8", architecture: "v", cylinders: 8,
