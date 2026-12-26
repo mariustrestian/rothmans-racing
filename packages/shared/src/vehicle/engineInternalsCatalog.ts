@@ -460,9 +460,38 @@ export function attachEngineInternals(engine: EngineSpec): EngineSpec {
     throw new Error(`Estimated internal inertia decomposition is invalid for ${engine.id}.`);
   }
 
+  const valves = Array.from({ length: engine.geometry.cylinders * engine.cylinderHead.valveCountPerCylinder }, (_, index) => {
+    const cylinderIndex = Math.floor(index / engine.cylinderHead.valveCountPerCylinder) + 1;
+    const valveIndex = index % engine.cylinderHead.valveCountPerCylinder + 1;
+    const intakeCount = Math.ceil(engine.cylinderHead.valveCountPerCylinder / 2);
+    const position = valveIndex <= intakeCount ? "intake" as const : "exhaust" as const;
+    return {
+      instanceId: `${engine.id}:valve:${cylinderIndex}:${valveIndex}`,
+      position,
+      cylinderIndex,
+      valveIndex,
+    };
+  });
+  const valveSprings = valves.map((valve) => ({
+    instanceId: `${valve.instanceId}:spring`,
+    valveInstanceId: valve.instanceId,
+  }));
+  const followers = valves.map((valve) => ({
+    instanceId: `${valve.instanceId}:follower`,
+    valveInstanceId: valve.instanceId,
+    type: "unknown" as const,
+  }));
+
   return {
     ...engine,
     internals,
+    valvetrain: {
+      cylinderHead: { instanceId: `${engine.id}:cylinder-head` },
+      valves,
+      valveSprings,
+      followers,
+      camshaftAssembly: { instanceId: `${engine.id}:camshaft-assembly` },
+    },
     flywheelAndAccessoriesInertiaKgM2: field(flywheelInertia, {
       kind: "derived",
       reference: "Rothmans Racing aggregate inertia decomposition v1",
