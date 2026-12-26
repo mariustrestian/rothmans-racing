@@ -12,6 +12,89 @@ export interface EngineGeometry {
   redlineRpm: number;
 }
 
+
+/**
+ * Provenance for a physical datum. Estimates are allowed as explicit model
+ * inputs, but must never be presented as verified OEM or manufacturer data.
+ */
+export type EngineDataProvenanceKind =
+  | "manufacturer-datasheet"
+  | "oem-service-manual"
+  | "measured"
+  | "derived"
+  | "estimated";
+
+export interface EngineDataProvenance {
+  kind: EngineDataProvenanceKind;
+  /** Document, dataset, measurement session or derivation identifier. */
+  reference: string;
+  url?: string;
+  notes?: string;
+}
+
+/** A physical value and the source/confidence that supports that exact value. */
+export interface EngineDataField<T> {
+  value: T;
+  provenance: EngineDataProvenance;
+}
+
+/**
+ * Common metadata for one physical engine component instance.
+ * Unknown values are omitted rather than filled with invented specifications.
+ */
+export interface EngineInternalComponentSpec {
+  instanceId: string;
+  manufacturer?: EngineDataField<string>;
+  material?: EngineDataField<string>;
+  massKg?: EngineDataField<number>;
+  maximumCylinderPressureMpa?: EngineDataField<number>;
+  maximumBMEPBar?: EngineDataField<number>;
+  maximumRpm?: EngineDataField<number>;
+}
+
+export interface EnginePistonSpec extends EngineInternalComponentSpec {
+  /**
+   * Signed volume relative to the stock piston: positive = dome displaces
+   * clearance volume; negative = dish adds clearance volume.
+   */
+  crownVolumeDeltaCc?: EngineDataField<number>;
+  compressionHeightMm?: EngineDataField<number>;
+  wristPinDiameterMm?: EngineDataField<number>;
+}
+
+export interface EngineConnectingRodSpec extends EngineInternalComponentSpec {
+  centerToCenterLengthMm?: EngineDataField<number>;
+  bigEndBoreMm?: EngineDataField<number>;
+  smallEndBoreMm?: EngineDataField<number>;
+}
+
+export interface EngineCrankshaftSpec extends EngineInternalComponentSpec {
+  strokeMm?: EngineDataField<number>;
+  mainJournalDiameterMm?: EngineDataField<number>;
+  rodJournalDiameterMm?: EngineDataField<number>;
+  rotationalInertiaKgM2?: EngineDataField<number>;
+}
+
+export interface EngineBearingSpec extends EngineInternalComponentSpec {
+  journalDiameterMm?: EngineDataField<number>;
+  oilClearanceMm?: EngineDataField<number>;
+  bearingWidthMm?: EngineDataField<number>;
+}
+
+/**
+ * Optional component-level stock/installed hardware description.
+ * Piston and rod arrays contain one entry per cylinder; bearing entries are
+ * explicit instances so engine layouts with different journal counts fit.
+ */
+export interface EngineInternalsSpec {
+  block: EngineInternalComponentSpec;
+  pistons: EnginePistonSpec[];
+  connectingRods: EngineConnectingRodSpec[];
+  crankshaft: EngineCrankshaftSpec;
+  mainBearings: EngineBearingSpec[];
+  rodBearings: EngineBearingSpec[];
+}
+
 export interface CylinderHeadSpec {
   /** Flow-bench result for one intake port at 28 inH2O, in CFM. */
   maxFlowCfmPerCylinder: number;
@@ -99,6 +182,8 @@ export interface EngineSpec {
   id: string;
   name: string;
   geometry: EngineGeometry;
+  /** Optional sourced component detail; aggregate legacy fields remain the fallback until populated. */
+  internals?: EngineInternalsSpec;
   induction: InductionType;
   naturallyAspiratedBMEPBar: number;
   maximumBMEPBar: number;

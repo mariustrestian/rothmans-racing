@@ -336,6 +336,9 @@ Every warning must name the active constraint, measured value, allowed limit and
 - [ ] Add architecture decision records for resolver ownership and network authority.
 - [ ] Implement no broad simulation rewrite in this stage.
 
+### Stage 2 progress
+- [x] Define provenance-aware engine-internal component structures and validation.
+
 **Deliverable:** this document, reviewed and amended before Stage 2 implementation.
 
 ### Stage 2 — engine
@@ -477,3 +480,19 @@ The remaining player-facing readers have been moved to the v1 build:
 Career still owns inventory, credits, unlocks, cosmetics and progression. Its `installed` and `condition` fields are temporarily mirrored for old career/service code; they are no longer the preferred read source for installed hardware or race condition.
 
 - The parts-catalog screen now initializes the canonical build before showing the installed-parts list, so a fresh legacy save is migrated before any part can be fitted or removed from that screen.
+
+### 11.4 Stage 2 engine-internals schema checkpoint
+
+The first Stage 2 implementation adds an optional `EngineInternalsSpec` to `EngineSpec`:
+
+- one block and crankshaft instance;
+- one piston and connecting-rod instance per cylinder;
+- explicit main-bearing and rod-bearing instances;
+- piston crown-volume delta, compression height and wrist-pin diameter;
+- connecting-rod centre distance and end bores;
+- crankshaft stroke, journal diameters and rotational inertia;
+- component mass, material, manufacturer and mechanical-limit fields where known.
+
+Each populated physical field is represented as an `EngineDataField<T>` with its own provenance. Accepted provenance kinds are manufacturer datasheet, OEM service manual, measured, derived and estimated. A field without a reliable value is omitted; the model does not invent stock component materials, masses or dimensions.
+
+Validation enforces instance identity, per-cylinder component counts, bearing presence, physical value ranges and non-empty provenance references. This is a data-contract checkpoint only: existing aggregate engine calculations remain the fallback until component values are researched and connected to specific simulation constraints. No factory power, torque, career balance or cosmetic data is changed by this step.

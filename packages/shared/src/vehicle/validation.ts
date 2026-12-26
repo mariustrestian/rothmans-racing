@@ -1,4 +1,9 @@
-import type { EngineSpec, VehicleSpec } from "./types.js";
+import type {
+  EngineDataField,
+  EngineInternalComponentSpec,
+  EngineSpec,
+  VehicleSpec,
+} from "./types.js";
 
 function requireFinitePositive(value: number, label: string): void {
   if (!Number.isFinite(value) || value <= 0) {
@@ -10,6 +15,141 @@ function requireRange(value: number, min: number, max: number, label: string): v
   if (!Number.isFinite(value) || value < min || value > max) {
     throw new Error(`${label} must be between ${min} and ${max}.`);
   }
+}
+
+
+const ENGINE_DATA_PROVENANCE_KINDS = new Set([
+  "manufacturer-datasheet",
+  "oem-service-manual",
+  "measured",
+  "derived",
+  "estimated",
+]);
+
+function validateEngineDataField<T>(
+  field: EngineDataField<T> | undefined,
+  label: string,
+  validateValue: (value: unknown, fieldLabel: string) => void,
+): void {
+  if (field === undefined) return;
+  if (!field || typeof field !== "object" || !("value" in field) || !("provenance" in field)) {
+    throw new Error(`${label} must include a value and provenance.`);
+  }
+  validateValue(field.value, label);
+  const provenance = field.provenance;
+  if (!provenance || typeof provenance !== "object"
+    || !ENGINE_DATA_PROVENANCE_KINDS.has(provenance.kind)
+    || typeof provenance.reference !== "string" || provenance.reference.trim().length === 0) {
+    throw new Error(`${label} must have a recognised provenance kind and non-empty reference.`);
+  }
+  if (provenance.url !== undefined
+    && (typeof provenance.url !== "string" || !/^https?:\/\//i.test(provenance.url))) {
+    throw new Error(`${label} provenance URL must be an HTTP(S) URL.`);
+  }
+}
+
+function validateOptionalPositiveField(
+  field: EngineDataField<number> | undefined,
+  label: string,
+): void {
+  validateEngineDataField(field, label, (value, fieldLabel) => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      throw new Error(`${fieldLabel} must be a finite number greater than zero.`);
+    }
+  });
+}
+
+function validateEngineInternalComponent(
+  component: EngineInternalComponentSpec,
+  label: string,
+  instanceIds: Set<string>,
+): void {
+  if (!component || typeof component !== "object"
+    || typeof component.instanceId !== "string" || component.instanceId.trim().length === 0) {
+    throw new Error(`${label} must have a non-empty instanceId.`);
+  }
+  if (instanceIds.has(component.instanceId)) {
+    throw new Error(`Duplicate engine component instanceId: ${component.instanceId}.`);
+  }
+  instanceIds.add(component.instanceId);
+
+  for (const [fieldName, field] of [["manufacturer", component.manufacturer], ["material", component.material]] as const) {
+    validateEngineDataField(field, `${label} ${fieldName}`, (value, fieldLabel) => {
+      if (typeof value !== "string" || value.trim().length === 0) {
+        throw new Error(`${fieldLabel} must be a non-empty string.`);
+      }
+    });
+  }
+  validateOptionalPositiveField(component.massKg, `${label} mass`);
+  validateOptionalPositiveField(component.maximumCylinderPressureMpa, `${label} maximum cylinder pressure`);
+  validateOptionalPositiveField(component.maximumBMEPBar, `${label} maximum BMEP`);
+  validateOptionalPositiveField(component.maximumRpm, `${label} maximum RPM`);
+}
+
+function validateEngineInternals(engine: EngineSpec): void {
+  const internals = engine.internals;
+  if (internals === undefined) return;
+
+  if (!internals || typeof internals !== "object"
+    || !Array.isArray(internals.pistons)
+    || !Array.isArray(internals.connectingRods)
+    || !Array.isArray(internals.mainBearings)
+    || !Array.isArray(internals.rodBearings)) {
+    throw new Error("Engine internals must define all component groups as valid objects or arrays.");
+  }
+  const cylinderCount = engine.geometry.cylinders;
+  if (internals.pistons.length !== cylinderCount) {
+    throw new Error("Engine internals must contain exactly one piston per cylinder.");
+  }
+  if (internals.connectingRods.length !== cylinderCount) {
+    throw new Error("Engine internals must contain exactly one connecting rod per cylinder.");
+  }
+  if (internals.rodBearings.length !== cylinderCount) {
+    throw new Error("Engine internals must contain exactly one rod-bearing set per cylinder.");
+  }
+  if (internals.mainBearings.length < 2) {
+    throw new Error("Engine internals must define at least two main-bearing instances.");
+  }
+
+  const instanceIds = new Set<string>();
+  validateEngineInternalComponent(internals.block, "Engine block", instanceIds);
+  validateEngineInternalComponent(internals.crankshaft, "Crankshaft", instanceIds);
+  internals.pistons.forEach((component, index) => {
+    const label = `Piston ${index + 1}`;
+    validateEngineInternalComponent(component, label, instanceIds);
+    validateEngineDataField(component.crownVolumeDeltaCc, `${label} crown volume delta`, (value, fieldLabel) => {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < -50 || value > 50) {
+        throw new Error(`${fieldLabel} must be finite and between -50 and 50 cc.`);
+      }
+    });
+    validateOptionalPositiveField(component.compressionHeightMm, `${label} compression height`);
+    validateOptionalPositiveField(component.wristPinDiameterMm, `${label} wrist-pin diameter`);
+  });
+  internals.connectingRods.forEach((component, index) => {
+    const label = `Connecting rod ${index + 1}`;
+    validateEngineInternalComponent(component, label, instanceIds);
+    validateOptionalPositiveField(component.centerToCenterLengthMm, `${label} centre-to-centre length`);
+    validateOptionalPositiveField(component.bigEndBoreMm, `${label} big-end bore`);
+    validateOptionalPositiveField(component.smallEndBoreMm, `${label} small-end bore`);
+  });
+  internals.mainBearings.forEach((component, index) => {
+    const label = `Main bearing ${index + 1}`;
+    validateEngineInternalComponent(component, label, instanceIds);
+    validateOptionalPositiveField(component.journalDiameterMm, `${label} journal diameter`);
+    validateOptionalPositiveField(component.oilClearanceMm, `${label} oil clearance`);
+    validateOptionalPositiveField(component.bearingWidthMm, `${label} bearing width`);
+  });
+  internals.rodBearings.forEach((component, index) => {
+    const label = `Rod bearing ${index + 1}`;
+    validateEngineInternalComponent(component, label, instanceIds);
+    validateOptionalPositiveField(component.journalDiameterMm, `${label} journal diameter`);
+    validateOptionalPositiveField(component.oilClearanceMm, `${label} oil clearance`);
+    validateOptionalPositiveField(component.bearingWidthMm, `${label} bearing width`);
+  });
+  validateOptionalPositiveField(internals.crankshaft.strokeMm, "Crankshaft stroke");
+  validateOptionalPositiveField(internals.crankshaft.mainJournalDiameterMm, "Crankshaft main-journal diameter");
+  validateOptionalPositiveField(internals.crankshaft.rodJournalDiameterMm, "Crankshaft rod-journal diameter");
+  validateOptionalPositiveField(internals.crankshaft.rotationalInertiaKgM2, "Crankshaft rotational inertia");
 }
 
 export function validateEngineSpec(engine: EngineSpec): void {
@@ -38,6 +178,7 @@ export function validateEngineSpec(engine: EngineSpec): void {
   if (engine.geometry.redlineRpm <= engine.geometry.idleRpm) {
     throw new Error("Redline RPM must be greater than idle RPM.");
   }
+  validateEngineInternals(engine);
   if (engine.induction === "turbocharged" && !engine.turbocharger) {
     throw new Error("A turbocharged engine must define a turbocharger.");
   }
