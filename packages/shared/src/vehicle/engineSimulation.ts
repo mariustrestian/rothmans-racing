@@ -171,7 +171,10 @@ function calculateUncalibratedEnginePoint(
   // Pressure loss grows with the square of flow once a side is past its capacity.
   const airPathFactor = restrictionFactor(unrestrictedAirKgS, engine.airPath?.intakeCapacityKgS, INTAKE_LOSS)
     * restrictionFactor(unrestrictedAirKgS, engine.airPath?.exhaustCapacityKgS, EXHAUST_LOSS);
-  const airMassFlowKgS = unrestrictedAirKgS * airPathFactor;
+  // A choked compressor passes no more air, however much boost is commanded.
+  const choke = turbo?.chokeMassFlowKgS;
+  const chokeFactor = choke === undefined ? 1 : Math.min(1, choke / (unrestrictedAirKgS * airPathFactor));
+  const airMassFlowKgS = unrestrictedAirKgS * airPathFactor * chokeFactor;
 
   // Flow-bench CFM is measured at a fixed pressure differential. The 0.8
   // utilization coefficient is a calibration constant for this first game model.
@@ -205,7 +208,8 @@ function calculateUncalibratedEnginePoint(
     * ((ambientTemperatureC + 273.15) / chargeTemperatureK)
     * healthFactor
     * oilTemperaturePenalty
-    * airPathFactor;
+    * airPathFactor
+    * chokeFactor;
   const mechanicallyLimited = indicatedBMEPBar > mechanicalLimits.maximumBMEPBar;
   const cappedBMEPBar = Math.min(indicatedBMEPBar, mechanicalLimits.maximumBMEPBar);
   const netBMEPBar = Math.max(0, cappedBMEPBar - frictionMepBar);

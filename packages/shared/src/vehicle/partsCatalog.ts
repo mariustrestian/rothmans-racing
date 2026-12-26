@@ -122,7 +122,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
         maxBoostBar: 1.25,
         boostStartRpm: 2_350,
         fullBoostRpm: 4_150,
-        compressorEfficiency: 0.77,
+        compressorEfficiency: 0.77, chokeMassFlowKgS: 0.40,
       },
     },
   },
@@ -232,7 +232,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "Bigger compressor wheel for the factory turbo engine", technicalEffect: "Bigger compressor wheel for the factory turbo engine",
     weightDeltaKg: 1.5, referencePriceCredits: 2200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
     effects: {
-      turbocharger: { maxBoostBar: 1.6, boostStartRpm: 1400, fullBoostRpm: 2100, compressorEfficiency: 0.73 },
+      turbocharger: { maxBoostBar: 1.6, boostStartRpm: 1400, fullBoostRpm: 2100, compressorEfficiency: 0.73, boostRiseTimeS: 0.35 },
       fuelSystem: { injectorFlowCcMin: 360 },
       ecu: { boostTargetBar: 1.6, targetLambda: 1.05 },
       maximumBMEPBar: 27,
@@ -255,7 +255,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     weightDeltaKg: 18, referencePriceCredits: 4200, compatibility: NA_ONLY,
     effects: {
       forcedInduction: { maxBoostBar: 0.55, boostStartRpm: 2200, fullBoostRpm: 3600,
-        compressorEfficiency: 0.72, intercoolerEffectiveness: 0.6 },
+        compressorEfficiency: 0.72, boostRiseTimeS: 0.35, intercoolerEffectiveness: 0.6 },
       fuelSystem: { injectorFlowCcMin: 360 },
       ecu: { boostTargetBar: 0.55, targetLambda: 0.82, highLoadIgnitionAdvanceDeg: 21 },
       maximumBMEPBar: 19,
@@ -267,7 +267,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     weightDeltaKg: 24, referencePriceCredits: 9500, compatibility: NA_ONLY,
     effects: {
       forcedInduction: { maxBoostBar: 1.0, boostStartRpm: 3000, fullBoostRpm: 4600,
-        compressorEfficiency: 0.75, intercoolerEffectiveness: 0.7 },
+        compressorEfficiency: 0.75, boostRiseTimeS: 0.7, intercoolerEffectiveness: 0.7 },
       fuelSystem: { injectorFlowCcMin: 560 },
       ecu: { boostTargetBar: 1.0, targetLambda: 0.8, highLoadIgnitionAdvanceDeg: 18 },
       maximumBMEPBar: 24,

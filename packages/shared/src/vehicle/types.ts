@@ -176,6 +176,8 @@ export interface TurbochargerSpec {
   boostRiseTimeS?: number;
   /** First-order time constant for manifold boost decay after lifting. Defaults to 0.20 s. */
   boostDecayTimeS?: number;
+  /** Air mass the compressor can pass before it chokes; absent means not modelled. */
+  chokeMassFlowKgS?: number;
 }
 
 export interface NitrousSpec {
