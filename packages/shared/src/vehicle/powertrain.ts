@@ -59,6 +59,8 @@ export interface PowertrainControls {
 export interface PowertrainEnvironment {
   roadSurface: RoadSurface;
   ambientTemperatureC: number;
+  /** Local ambient absolute pressure; defaults to standard sea-level pressure. */
+  ambientPressurePa?: number;
 }
 
 export interface PowertrainState {
@@ -334,7 +336,7 @@ function substep(
       if (turbo.shaftInertiaKgM2 !== undefined) {
         const point = calculateValidatedEnginePoint(
           engine, cache.limits, state.engineRpm, environment.ambientTemperatureC,
-          101_325, state.inductionBoostBar,
+          environment.ambientPressurePa ?? 101_325, state.inductionBoostBar,
         );
         const shaftOmega = state.turboShaftSpeedRpm * RPM_TO_RAD_S;
         const minimumOmega = 1_000 * RPM_TO_RAD_S;
