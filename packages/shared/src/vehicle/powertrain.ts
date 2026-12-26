@@ -1,0 +1,465 @@
+/**
+ * Transient powertrain layer: engine rotational inertia, slipping/locked clutch,
+ * torque converter, rev limiter and shift interruption on top of the tyre/chassis
+ * force balance from vehicleDynamics.
+ *
+ * Known limitations (engineering estimates, not measured data):
+ * - engine, wheel and converter parameters are not calibrated against telemetry;
+ * - wheelspin is one lumped slip speed for the driven axle with a constant
+ *   kinetic grip factor, not a tyre slip-ratio curve; brake lock-up is not modelled;
+ * - gearbox shaft inertia, differential behaviour and turbo shaft lag are ignored.
+ */
+import { calculateEngineFrictionTorqueNm, calculateEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
+import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
+import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
+import type { EngineSpec, VehicleSpec } from "./types.js";
+import {
+  advanceTireTemperatures,
+  calculateVehicleDynamics,
+  createVehicleDynamicsRuntimeState,
+  type RoadSurface,
+  type VehicleDynamicsResult,
+  type VehicleDynamicsRuntimeState,
+} from "./vehicleDynamics.js";
+
+const RPM_TO_RAD_S = Math.PI / 30;
+const SUBSTEP_S = 1 / 240;
+const DEFAULT_ENGINE_INERTIA_KG_M2 = 0.16;
+/** Wheel, tyre and brake disc of one corner. */
+const WHEEL_INERTIA_KG_M2 = 0.9;
+/** Flywheel plus pressure plate: roughly 8 kg of steel. */
+const CLUTCH_HEAT_CAPACITY_J_K = 4_000;
+const CLUTCH_COOLING_PER_S = 0.02;
+const CLUTCH_FADE_START_C = 250;
+/** Sliding rubber grips a little less than rubber at the limit. */
+const KINETIC_GRIP_FACTOR = 0.93;
+const MAX_WHEEL_SLIP_MPS = 30;
+const MANUAL_SHIFT_S = 0.15;
+const AUTOMATIC_SHIFT_S = 0.25;
+const CONVERTER_COUPLING_SPEED_RATIO = 0.85;
+const CONVERTER_LOCKUP_SPEED_RATIO = 0.88;
+
+export interface PowertrainControls {
+  /** 0..1 */
+  throttle: number;
+  /** 0..1 */
+  brake: number;
+  /** 0 = pedal fully pressed, 1 = fully released. Ignored by automatics. */
+  clutchEngagement: number;
+  /** Temporary lower rev limit used by launch control. */
+  launchRpmLimit?: number;
+  /** Opens the nitrous bottle, if one is fitted. */
+  nitrous?: boolean;
+}
+
+export interface PowertrainEnvironment {
+  roadSurface: RoadSurface;
+  ambientTemperatureC: number;
+}
+
+export interface PowertrainState {
+  dynamics: VehicleDynamicsRuntimeState;
+  engineRpm: number;
+  gearIndex: number;
+  shiftRemainingS: number;
+  clutchLocked: boolean;
+  /** Net crankshaft torque; negative during engine braking. */
+  engineTorqueNm: number;
+  wheelForceN: number;
+  accelerationG: number;
+  wheelSpinRisk: number;
+  /** Actual manifold boost after the induction system's transient response, in bar gauge. */
+  inductionBoostBar: number;
+  clutchEngagement: number;
+  /** Driven tyre surface speed minus road speed; above zero while the tyres spin. */
+  wheelSlipMps: number;
+  nitrousRemainingS: number;
+  nitrousActive: boolean;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC = 20): PowertrainState {
+  return {
+    dynamics: createVehicleDynamicsRuntimeState(vehicle, ambientTemperatureC),
+    engineRpm: vehicle.engine.geometry.idleRpm,
+    gearIndex: 0,
+    shiftRemainingS: 0,
+    clutchLocked: false,
+    engineTorqueNm: 0,
+    wheelForceN: 0,
+    accelerationG: 0,
+    wheelSpinRisk: 0,
+    inductionBoostBar: 0,
+    clutchEngagement: 0,
+    wheelSlipMps: 0,
+    nitrousRemainingS: vehicle.nitrous?.durationS ?? 0,
+    nitrousActive: false,
+  };
+}
+
+/**
+ * Crankshaft-referred equivalent engine inertia.
+ *
+ * Detailed mode is deliberately all-or-nothing: it replaces the legacy
+ * aggregate rather than adding to it, preventing crankshaft double-counting.
+ * Reciprocating inertia is the cycle-averaged slider-crank kinetic-energy
+ * equivalent; rod big-end mass is treated as rotating at crank radius.
+ */
+export function getEngineRotationalInertiaKgM2(engine: EngineSpec): number {
+  const internals = engine.internals;
+  const complete = internals
+    && internals.crankshaft.rotationalInertiaKgM2
+    && engine.flywheelAndAccessoriesInertiaKgM2
+    && internals.pistons.every((piston) => piston.massKg)
+    && internals.connectingRods.every((rod) =>
+      rod.rotatingMassKg && rod.reciprocatingMassKg && rod.centerToCenterLengthMm);
+  if (!complete) return engine.rotationalInertiaKgM2 ?? DEFAULT_ENGINE_INERTIA_KG_M2;
+
+  const crankRadiusM = (internals.crankshaft.strokeMm?.value
+    ?? engine.geometry.strokeMm) / 2_000;
+  const total = internals.crankshaft.rotationalInertiaKgM2!.value
+    + engine.flywheelAndAccessoriesInertiaKgM2!.value;
+  const sampleCount = 128;
+  let componentInertia = total;
+  for (let index = 0; index < internals.pistons.length; index += 1) {
+    const piston = internals.pistons[index]!;
+    const rod = internals.connectingRods[index]!;
+    const rodLengthM = rod.centerToCenterLengthMm!.value / 1_000;
+    let reciprocatingVelocityFactor = 0;
+    for (let sample = 0; sample < sampleCount; sample += 1) {
+      const theta = 2 * Math.PI * (sample + 0.5) / sampleCount;
+      const sine = Math.sin(theta);
+      const cosine = Math.cos(theta);
+      const root = Math.sqrt(rodLengthM ** 2 - crankRadiusM ** 2 * sine ** 2);
+      const dxDTheta = crankRadiusM * sine
+        + crankRadiusM ** 2 * sine * cosine / root;
+      reciprocatingVelocityFactor += dxDTheta ** 2 / sampleCount;
+    }
+    componentInertia += rod.rotatingMassKg!.value * crankRadiusM ** 2;
+    componentInertia += (piston.massKg!.value + rod.reciprocatingMassKg!.value)
+      * reciprocatingVelocityFactor;
+  }
+  return componentInertia;
+}
+
+export function getRevLimitRpm(vehicle: VehicleSpec): number {
+  return Math.min(resolveEngineMechanicalLimits(vehicle.engine).maximumRpm, vehicle.engine.ecu.revLimiterRpm);
+}
+
+/** Engine speed implied by road speed in a given gear. */
+export function getRoadRpm(vehicle: VehicleSpec, gearIndex: number, speedMps: number): number {
+  const ratio = vehicle.transmission.gearRatios[gearIndex]! * vehicle.transmission.finalDriveRatio;
+  return speedMps / getDrivenTireRadiusM(vehicle) * ratio / RPM_TO_RAD_S;
+}
+
+/** A simple upshift point slightly past peak power, kept below the limiter. */
+export function recommendedUpshiftRpm(vehicle: VehicleSpec): number {
+  const peak = createEngineDynoCurve(vehicle.engine, 100)
+    .reduce((best, point) => (point.powerKw > best.powerKw ? point : best));
+  return Math.min(peak.rpm * 1.12, getRevLimitRpm(vehicle) * 0.96);
+}
+
+/** Returns false when the gear does not exist or a downshift would over-rev. */
+export function requestShift(vehicle: VehicleSpec, state: PowertrainState, direction: 1 | -1): boolean {
+  const next = state.gearIndex + direction;
+  if (next < 0 || next >= vehicle.transmission.gearRatios.length) return false;
+  if (getRoadRpm(vehicle, next, state.dynamics.speedMps) > getRevLimitRpm(vehicle) * 1.02) return false;
+  state.gearIndex = next;
+  state.shiftRemainingS = (vehicle.transmissionType === "automatic" ? AUTOMATIC_SHIFT_S : MANUAL_SHIFT_S)
+    * (vehicle.transmission.shiftTimeMultiplier ?? 1);
+  state.clutchLocked = false;
+  return true;
+}
+
+export function updateAutomaticShifting(vehicle: VehicleSpec, state: PowertrainState, upshiftRpm: number): void {
+  if (state.shiftRemainingS > 0) return;
+  const roadRpm = getRoadRpm(vehicle, state.gearIndex, state.dynamics.speedMps);
+  // The road-speed guard stops a converter flare from causing an early upshift.
+  if (state.engineRpm >= upshiftRpm && roadRpm >= upshiftRpm * 0.85) requestShift(vehicle, state, 1);
+  else if (roadRpm < getRevLimitRpm(vehicle) * 0.28 && state.dynamics.speedMps > 4) requestShift(vehicle, state, -1);
+}
+
+export function stepPowertrain(
+  vehicle: VehicleSpec,
+  state: PowertrainState,
+  controls: PowertrainControls,
+  environment: PowertrainEnvironment,
+  dtSeconds: number,
+): void {
+  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0 || dtSeconds > 0.25) {
+    throw new RangeError("Powertrain timestep must be greater than zero and no more than 0.25 seconds.");
+  }
+  for (const value of [controls.throttle, controls.brake, controls.clutchEngagement]) {
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError("Pedal inputs must be between 0 and 1.");
+    }
+  }
+  const steps = Math.ceil(dtSeconds / SUBSTEP_S - 1e-9);
+  const dt = dtSeconds / steps;
+  for (let i = 0; i < steps; i += 1) substep(vehicle, state, controls, environment, dt);
+}
+
+const TORQUE_STEP_RPM = 25;
+/** One run uses one engine, so its full-load curve is computed once per RPM step. */
+const torqueTables = new WeakMap<PowertrainState, {
+  engine: EngineSpec;
+  points: number[];
+  boostedPoints: Map<number, number[]>;
+}>();
+
+function fullLoadTorqueNm(
+  state: PowertrainState,
+  engine: EngineSpec,
+  rpm: number,
+  boostOverrideBar?: number,
+): number {
+  let table = torqueTables.get(state);
+  if (table?.engine !== engine) {
+    torqueTables.set(state, table = { engine, points: [], boostedPoints: new Map() });
+  }
+  const position = Math.max(0, rpm) / TORQUE_STEP_RPM;
+  const index = Math.floor(position);
+  const boostBucket = engine.turbocharger && boostOverrideBar !== undefined
+    ? Math.round(boostOverrideBar * 20) / 20
+    : null;
+  const points = boostBucket === null
+    ? table.points
+    : table.boostedPoints.get(boostBucket) ?? (() => {
+      const created: number[] = [];
+      table!.boostedPoints.set(boostBucket, created);
+      return created;
+    })();
+  const at = (i: number): number => points[i] ??= calculateEnginePoint(
+    engine, i * TORQUE_STEP_RPM, 25, 101_325, boostBucket ?? undefined,
+  ).torqueNm;
+  const from = at(index);
+  return from + (at(index + 1) - from) * (position - index);
+}
+
+function substep(
+  vehicle: VehicleSpec,
+  state: PowertrainState,
+  controls: PowertrainControls,
+  environment: PowertrainEnvironment,
+  dt: number,
+): void {
+  const { engine, transmission } = vehicle;
+  const idleRpm = engine.geometry.idleRpm;
+  const revLimit = Math.min(getRevLimitRpm(vehicle), controls.launchRpmLimit ?? Number.POSITIVE_INFINITY);
+  const shifting = state.shiftRemainingS > 0;
+
+  const torqueScale = vehicle.torqueScale ?? 1;
+  const frictionTorque = calculateEngineFrictionTorqueNm(engine, state.engineRpm);
+  const usesExhaustDrivenTurbo = Boolean(engine.turbocharger)
+    && (engine.turbocharger!.compressor ?? "turbo") === "turbo";
+  const initialFullTorque = fullLoadTorqueNm(
+    state, engine, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
+  ) * torqueScale;
+  const idleCombustionRange = initialFullTorque + frictionTorque;
+  const idleThrottle = idleCombustionRange > 0
+    ? clamp(frictionTorque / idleCombustionRange + (idleRpm - state.engineRpm) / 300, 0, 1)
+    : 1;
+  const throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
+
+  if (engine.turbocharger) {
+    const steadyStateBoost = calculateEnginePoint(engine, state.engineRpm).boostBar;
+    const targetBoost = steadyStateBoost * throttle;
+    if (usesExhaustDrivenTurbo) {
+      const riseTime = engine.turbocharger.boostRiseTimeS ?? 0.45;
+      const decayTime = engine.turbocharger.boostDecayTimeS ?? 0.20;
+      const responseTime = targetBoost >= state.inductionBoostBar ? riseTime : decayTime;
+      const response = 1 - Math.exp(-dt / responseTime);
+      state.inductionBoostBar += (targetBoost - state.inductionBoostBar) * response;
+    } else {
+      // Roots and centrifugal superchargers are mechanically driven, not exhaust-spooled.
+      state.inductionBoostBar = targetBoost;
+    }
+    const boostCeiling = Math.min(engine.turbocharger.maxBoostBar, engine.ecu.boostTargetBar);
+    state.inductionBoostBar = clamp(state.inductionBoostBar, 0, boostCeiling);
+  } else {
+    state.inductionBoostBar = 0;
+  }
+
+  const fullTorque = fullLoadTorqueNm(
+    state, engine, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
+  ) * torqueScale;
+  const combustionRange = fullTorque + frictionTorque;
+
+  // The bottle only opens at full throttle above 2000 RPM, and never on the limiter.
+  const spraying = Boolean(controls.nitrous) && Boolean(vehicle.nitrous) && state.nitrousRemainingS > 0
+    && !shifting && controls.throttle > 0.9 && state.engineRpm > 2_000 && state.engineRpm < revLimit;
+  const nitrousTorque = spraying ? vehicle.nitrous!.powerKw * torqueScale * 1_000 / (state.engineRpm * RPM_TO_RAD_S) : 0;
+  const engineTorque = throttle * combustionRange - frictionTorque + nitrousTorque;
+
+  const radius = getDrivenTireRadiusM(vehicle);
+  const ratio = transmission.gearRatios[state.gearIndex]! * transmission.finalDriveRatio;
+  const efficiency = transmission.drivetrainEfficiency * (0.75 + 0.25 * transmission.transmissionHealth);
+  const inertia = getEngineRotationalInertiaKgM2(engine);
+  const speed = state.dynamics.speedMps;
+  const slipSpeed = state.wheelSlipMps;
+  const clutchSpeed = (speed + slipSpeed) / radius * ratio;
+  const engineSpeed = state.engineRpm * RPM_TO_RAD_S;
+  const lockableSpeed = idleRpm * 0.9 * RPM_TO_RAD_S;
+
+  const balance = (wheelForceN: number): VehicleDynamicsResult => calculateVehicleDynamics(vehicle, {
+    engineRpm: state.engineRpm,
+    engineTorqueNm: 0,
+    gearIndex: null,
+    clutchEngagement: 0,
+    vehicleSpeedKph: speed * 3.6,
+    throttle: 0,
+    brakePedal: controls.brake,
+    roadSurface: environment.roadSurface,
+    ambientTemperatureC: environment.ambientTemperatureC,
+    frontTireTemperatureC: state.dynamics.frontTireTemperatureC,
+    rearTireTemperatureC: state.dynamics.rearTireTemperatureC,
+    wheelForceN,
+  });
+  const forceFromTorque = (torqueNm: number): number =>
+    torqueNm * ratio * (torqueNm >= 0 ? efficiency : 1 / efficiency) / radius;
+  const translatingMass = (mass: number): number => mass + 4 * WHEEL_INERTIA_KG_M2 / radius ** 2;
+  const accelerationOf = (forces: VehicleDynamicsResult): number =>
+    forces.netLongitudinalForceN / translatingMass(forces.totalOperatingMassKg);
+
+  const automatic = vehicle.transmissionType === "automatic";
+  const converter = automatic ? transmission.torqueConverter : undefined;
+  const speedRatio = engineSpeed > 0 ? clutchSpeed / engineSpeed : 0;
+  const lockup = state.gearIndex >= 1 && speedRatio >= CONVERTER_LOCKUP_SPEED_RATIO;
+
+  let pedal = automatic ? 1 : controls.clutchEngagement;
+  let capacity = transmission.clutchTorqueCapacityNm * Math.max(1, torqueScale) * transmission.clutchHealth
+    * pedal * pedal * (3 - 2 * pedal);
+  // Anti-stall: the clutch gives way as the engine is dragged below idle.
+  capacity *= clamp((state.engineRpm - idleRpm * 0.9) / (idleRpm * 0.4), 0, 1);
+  capacity *= clamp(1 - (state.dynamics.clutchTemperatureC - CLUTCH_FADE_START_C) / 300, 0.5, 1);
+  if (shifting) { capacity = 0; pedal = 0; }
+
+  let nextEngineSpeed = engineSpeed;
+  let forces: VehicleDynamicsResult;
+  let slipPowerW = 0;
+  let locked = false;
+
+  // Brakes hold the driven wheels too while the car is standing on them.
+  const wheelsHeld = controls.brake > 0.5 && speed < 0.5;
+  const drivenWheelMass = (vehicle.drivetrain === "awd" ? 4 : 2) * WHEEL_INERTIA_KG_M2 / radius ** 2;
+  let nextSlip = 0;
+  /**
+   * Applies a requested tyre force. Beyond the grip limit the tyres spin: the car
+   * only receives kinetic grip and the surplus speeds up the wheels.
+   */
+  const drive = (requestedN: number, rotatingMass: number): { forces: VehicleDynamicsResult; spinning: boolean } => {
+    const gripped = balance(requestedN);
+    if (wheelsHeld || (slipSpeed <= 0 && !(requestedN > gripped.drivenAxleGripLimitN + 1))) {
+      return { forces: gripped, spinning: false };
+    }
+    const kineticN = KINETIC_GRIP_FACTOR * gripped.drivenAxleGripLimitN;
+    const sliding = balance(kineticN);
+    const wheelAcceleration = (requestedN - kineticN) / rotatingMass;
+    const slip = slipSpeed + (wheelAcceleration - accelerationOf(sliding)) * dt;
+    if (slip <= 0) return { forces: gripped, spinning: false };
+    nextSlip = Math.min(MAX_WHEEL_SLIP_MPS, slip);
+    return { forces: sliding, spinning: true };
+  };
+
+  if (converter && !shifting && !lockup) {
+    const stallSpeed = 2_000 * RPM_TO_RAD_S;
+    const capacityFactor = converter.pumpTorqueAt2000RpmNm / stallSpeed ** 2;
+    const pumpTorque = speedRatio <= 1
+      ? capacityFactor * clamp(1 - speedRatio ** 4, 0, 1) * engineSpeed ** 2
+      : -capacityFactor * clamp((speedRatio - 1) * 4, 0, 1) * engineSpeed ** 2;
+    const multiplication = pumpTorque > 0 && speedRatio < CONVERTER_COUPLING_SPEED_RATIO
+      ? converter.stallTorqueRatio - (converter.stallTorqueRatio - 1) * speedRatio / CONVERTER_COUPLING_SPEED_RATIO
+      : 1;
+    forces = drive(forceFromTorque(pumpTorque * multiplication), drivenWheelMass).forces;
+    nextEngineSpeed += (engineTorque - pumpTorque) / inertia * dt;
+    // A driving turbine cannot outrun its pump. Without this cap one step of
+    // wheelspin overshoots, the converter torque reverses and the car sticks.
+    if (pumpTorque > 0) {
+      nextSlip = Math.min(nextSlip, Math.max(0, nextEngineSpeed * radius / ratio - speed));
+    }
+  } else {
+    // Solve the rigidly coupled case: the engine inertia is geared up to the road.
+    const solveLocked = (): { clutchTorque: number; forces: VehicleDynamicsResult } => {
+      const probe = balance(forceFromTorque(engineTorque));
+      const resistance = probe.appliedDriveForceN - probe.netLongitudinalForceN;
+      const factor = engineTorque >= 0 ? efficiency : 1 / efficiency;
+      const lockedAcceleration = (forceFromTorque(engineTorque) - resistance)
+        / (translatingMass(probe.totalOperatingMassKg) + inertia * ratio ** 2 * factor / radius ** 2);
+      const clutchTorque = engineTorque - inertia * lockedAcceleration * ratio / radius;
+      return { clutchTorque, forces: balance(forceFromTorque(clutchTorque)) };
+    };
+    const coupled = slipSpeed <= 0 && capacity > 0 && state.clutchLocked && clutchSpeed >= lockableSpeed
+      ? solveLocked()
+      : null;
+
+    // Spinning wheels with the clutch home: engine and wheels turn as one mass.
+    const engineMass = inertia * ratio ** 2 / radius ** 2;
+    const spun = state.clutchLocked && capacity > 0 && (slipSpeed > 0 || coupled?.forces.tractionLimited)
+      && Math.abs(engineTorque) <= capacity && clutchSpeed >= lockableSpeed
+      ? drive(forceFromTorque(engineTorque), drivenWheelMass + engineMass)
+      : null;
+
+    if (spun?.spinning) {
+      locked = true;
+      forces = spun.forces;
+      nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
+    } else if (coupled && Math.abs(coupled.clutchTorque) <= capacity) {
+      locked = true;
+      forces = coupled.forces;
+      nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt) / radius * ratio;
+    } else {
+      const slip = engineSpeed - clutchSpeed;
+      const clutchTorque = capacity * (slip >= 0 ? 1 : -1);
+      forces = drive(forceFromTorque(clutchTorque), drivenWheelMass).forces;
+      nextEngineSpeed += (engineTorque - clutchTorque) / inertia * dt;
+      slipPowerW = Math.abs(clutchTorque * slip);
+      const nextClutchSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
+      if (capacity > 0 && nextClutchSpeed >= lockableSpeed
+        && (nextEngineSpeed - nextClutchSpeed) * slip <= 0) {
+        locked = true;
+        nextEngineSpeed = nextClutchSpeed;
+      }
+    }
+  }
+
+  const acceleration = accelerationOf(forces);
+  const nextSpeed = Math.max(0, speed + acceleration * dt);
+  const clutchTemperatureC = state.dynamics.clutchTemperatureC
+    + (slipPowerW / CLUTCH_HEAT_CAPACITY_J_K
+      - (state.dynamics.clutchTemperatureC - environment.ambientTemperatureC) * CLUTCH_COOLING_PER_S) * dt;
+  const spinRisk = Math.max(forces.wheelSpinRisk, clamp(nextSlip / 6, 0, 1));
+  const tyres = advanceTireTemperatures(
+    vehicle,
+    state.dynamics,
+    Math.max(0, engineTorque) * engineSpeed / 1_000,
+    spinRisk,
+    environment.ambientTemperatureC,
+    dt,
+  );
+
+  state.dynamics = {
+    speedMps: nextSpeed,
+    distanceM: state.dynamics.distanceM + (speed + nextSpeed) / 2 * dt,
+    elapsedTimeS: state.dynamics.elapsedTimeS + dt,
+    ...tyres,
+    clutchTemperatureC,
+  };
+  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
+  const upperEngineRpm = mechanicalLimits.rpmLimitComponentIds.length > 0
+    ? mechanicalLimits.maximumRpm
+    : getRevLimitRpm(vehicle) * 1.08;
+  state.engineRpm = clamp(nextEngineSpeed / RPM_TO_RAD_S, idleRpm * 0.6, upperEngineRpm);
+  state.clutchLocked = locked;
+  state.shiftRemainingS = Math.max(0, state.shiftRemainingS - dt);
+  state.engineTorqueNm = engineTorque;
+  state.wheelForceN = forces.appliedDriveForceN;
+  state.accelerationG = (nextSpeed - speed) / dt / 9.80665;
+  state.wheelSpinRisk = spinRisk;
+  state.wheelSlipMps = nextSlip;
+  state.nitrousActive = spraying;
+  if (spraying) state.nitrousRemainingS = Math.max(0, state.nitrousRemainingS - dt);
+  state.clutchEngagement = pedal;
+}

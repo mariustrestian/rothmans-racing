@@ -21,6 +21,11 @@ export interface VehicleDynamicsInput extends DrivelineInput {
   /** Positive = headwind, negative = tailwind. */
   headwindMps?: number;
   airDensityKgM3?: number;
+  /**
+   * Signed tyre-patch force requested by a transient powertrain (negative =
+   * engine braking). Replaces the static driveline force when provided.
+   */
+  wheelForceN?: number;
   frontTireTemperatureC?: number;
   rearTireTemperatureC?: number;
 }
@@ -204,7 +209,8 @@ export function calculateVehicleDynamics(
   const rollingResistanceN = speedMps > 0
     ? vehicle.chassis.rollingResistanceCoefficient * mass * GRAVITY_M_S2
     : 0;
-  const requestedDriveForceN = driveline.wheelTractiveForceN * input.throttle;
+  const requestedDriveForceN = input.wheelForceN ?? driveline.wheelTractiveForceN * input.throttle;
+  assertFinite(requestedDriveForceN, "Wheel force");
 
   let accelerationMps2 = (requestedDriveForceN - aerodynamicDragN - rollingResistanceN) / mass;
   let longitudinalLoadTransferN = 0;
@@ -229,16 +235,20 @@ export function calculateVehicleDynamics(
     else if (vehicle.drivetrain === "rwd") drivenAxleGripLimitN = rearGripForceN;
     else drivenAxleGripLimitN = frontGripForceN + rearGripForceN;
 
-    appliedDriveForceN = Math.min(requestedDriveForceN, drivenAxleGripLimitN);
+    appliedDriveForceN = clamp(requestedDriveForceN, -drivenAxleGripLimitN, drivenAxleGripLimitN);
     brakingForceN = input.brakePedal * (frontGripForceN + rearGripForceN);
+    // A standing car is only held: brakes cannot push it backwards.
+    if (speedMps <= 0) {
+      brakingForceN = Math.min(brakingForceN, Math.max(0, appliedDriveForceN - aerodynamicDragN - rollingResistanceN));
+    }
     netLongitudinalForceN = appliedDriveForceN - aerodynamicDragN - rollingResistanceN - brakingForceN;
     accelerationMps2 = netLongitudinalForceN / mass;
   }
 
-  const tractionLimited = requestedDriveForceN > drivenAxleGripLimitN + 1;
+  const tractionLimited = Math.abs(requestedDriveForceN) > drivenAxleGripLimitN + 1;
   const tractionDemandRatio = drivenAxleGripLimitN > 0
-    ? requestedDriveForceN / drivenAxleGripLimitN
-    : (requestedDriveForceN > 0 ? Number.POSITIVE_INFINITY : 0);
+    ? Math.abs(requestedDriveForceN) / drivenAxleGripLimitN
+    : (requestedDriveForceN !== 0 ? Number.POSITIVE_INFINITY : 0);
   const wheelSpinRisk = Number.isFinite(tractionDemandRatio)
     ? clamp((tractionDemandRatio - 1) / Math.max(tractionDemandRatio, 1), 0, 1)
     : 1;
@@ -332,21 +342,8 @@ export function stepVehicleDynamics(
   const nextSpeedMps = Math.max(0, state.speedMps + forces.accelerationMps2 * dt);
   const averageSpeedMps = (state.speedMps + nextSpeedMps) / 2;
   const enginePowerKw = input.engineTorqueNm * input.engineRpm * (2 * Math.PI / 60) / 1_000;
-  const tyreHeatC = clamp(enginePowerKw * forces.wheelSpinRisk * 0.002 * dt, 0, 0.8);
-  const coolingFactor = 0.006 * dt;
-  const frontDriven = vehicle.drivetrain === "fwd" || vehicle.drivetrain === "awd";
-  const rearDriven = vehicle.drivetrain === "rwd" || vehicle.drivetrain === "awd";
-  const frontTireTemperatureC = Math.max(
-    input.ambientTemperatureC,
-    state.frontTireTemperatureC
-      + (frontDriven ? tyreHeatC : tyreHeatC * 0.12)
-      - (state.frontTireTemperatureC - input.ambientTemperatureC) * coolingFactor,
-  );
-  const rearTireTemperatureC = Math.max(
-    input.ambientTemperatureC,
-    state.rearTireTemperatureC
-      + (rearDriven ? tyreHeatC : tyreHeatC * 0.12)
-      - (state.rearTireTemperatureC - input.ambientTemperatureC) * coolingFactor,
+  const tyres = advanceTireTemperatures(
+    vehicle, state, enginePowerKw, forces.wheelSpinRisk, input.ambientTemperatureC, dt,
   );
   const clutchTemperatureC = Math.max(
     input.ambientTemperatureC,
@@ -361,9 +358,29 @@ export function stepVehicleDynamics(
       speedMps: nextSpeedMps,
       distanceM: state.distanceM + averageSpeedMps * dt,
       elapsedTimeS: state.elapsedTimeS + dt,
-      frontTireTemperatureC,
-      rearTireTemperatureC,
+      ...tyres,
       clutchTemperatureC,
     },
+  };
+}
+
+/** Tyre heating from wheelspin and first-order cooling towards ambient. */
+export function advanceTireTemperatures(
+  vehicle: VehicleSpec,
+  state: VehicleDynamicsRuntimeState,
+  enginePowerKw: number,
+  wheelSpinRisk: number,
+  ambientTemperatureC: number,
+  dtSeconds: number,
+): Pick<VehicleDynamicsRuntimeState, "frontTireTemperatureC" | "rearTireTemperatureC"> {
+  const heatC = clamp(enginePowerKw * wheelSpinRisk * 0.002 * dtSeconds, 0, 0.8);
+  const coolingFactor = 0.006 * dtSeconds;
+  const next = (temperatureC: number, driven: boolean): number => Math.max(
+    ambientTemperatureC,
+    temperatureC + (driven ? heatC : heatC * 0.12) - (temperatureC - ambientTemperatureC) * coolingFactor,
+  );
+  return {
+    frontTireTemperatureC: next(state.frontTireTemperatureC, vehicle.drivetrain !== "rwd"),
+    rearTireTemperatureC: next(state.rearTireTemperatureC, vehicle.drivetrain !== "fwd"),
   };
 }

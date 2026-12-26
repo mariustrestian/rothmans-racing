@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  ENGINE_PART_CATALOG,
+  VEHICLE_CATALOG,
+  buildVehicleWithParts,
+  estimateDragRun,
+  installEnginePart,
+  removeEnginePart,
+  pruneIncompatibleParts,
+  summarizeVehicle,
+  createPowertrainState,
+  calculateEnginePoint,
+  stepPowertrain,
+} from "../dist/index.js";
+
+const [duster, mercedes] = VEHICLE_CATALOG;
+
+test("every part that fits a car builds a valid, runnable vehicle", () => {
+  for (const car of VEHICLE_CATALOG) {
+    for (const part of ENGINE_PART_CATALOG) {
+      let installed;
+      try {
+        installed = installEnginePart(car, [], part.id);
+      } catch {
+        continue;
+      }
+      const { vehicle } = buildVehicleWithParts(car, installed);
+      assert.ok(estimateDragRun(vehicle, 500).timeS < 60, `${car.id} with ${part.id}`);
+    }
+  }
+});
+
+test("forced induction and nitrous make a naturally aspirated car quicker", () => {
+  const stock = estimateDragRun(mercedes).timeS;
+  for (const id of ["turbo-kit-street", "supercharger-roots", "supercharger-centrifugal", "nitrous-shot-100"]) {
+    let installed = installEnginePart(mercedes, [], "clutch-race");
+    installed = installEnginePart(mercedes, installed, id);
+    const { vehicle } = buildVehicleWithParts(mercedes, installed);
+    assert.ok(estimateDragRun(vehicle).timeS < stock - 0.3, id);
+  }
+});
+
+
+test("a Roots supercharger delivers boost without turbo spool lag", () => {
+  const { vehicle } = buildVehicleWithParts(mercedes, ["supercharger-roots"]);
+  const state = createPowertrainState(vehicle);
+  const expectedBoost = calculateEnginePoint(vehicle.engine, vehicle.engine.geometry.idleRpm).boostBar;
+
+  stepPowertrain(vehicle, state, { throttle: 1, brake: 0, clutchEngagement: 0 },
+    { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 }, 1 / 60);
+
+  assert.ok(expectedBoost > 0);
+  assert.ok(Math.abs(state.inductionBoostBar - expectedBoost) < 0.001);
+});
+
+test("a Roots supercharger pulls lower down than a turbo kit", () => {
+  const torqueAt = (id) => {
+    const { vehicle } = buildVehicleWithParts(mercedes, [id]);
+    return summarizeVehicle(vehicle).curve.find((point) => point.rpm === 2000).torqueNm;
+  };
+  assert.ok(torqueAt("supercharger-roots") > torqueAt("turbo-kit-race"));
+});
+
+test("removing the turbo kit also removes the intercooler that needed it", () => {
+  let installed = installEnginePart(mercedes, [], "turbo-kit-street");
+  installed = installEnginePart(mercedes, installed, "front-mount-intercooler");
+  const without = pruneIncompatibleParts(mercedes, removeEnginePart(installed, "turbo-kit-street"));
+  assert.deepEqual(without, []);
+});
+
+test("factory-turbo stages raise the diesel's power", () => {
+  const power = (ids) => summarizeVehicle(buildVehicleWithParts(duster, ids).vehicle).peakPower.powerHp;
+  assert.ok(power(["turbo-stage-1"]) > power([]) * 1.1);
+  assert.ok(power(["turbo-stage-2"]) > power(["turbo-stage-1"]));
+});

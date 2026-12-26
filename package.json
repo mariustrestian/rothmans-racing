@@ -9,16 +9,23 @@
     "packages/shared"
   ],
   "scripts": {
+    "play": "npm run build && node apps/server/dist/index.js --play",
     "build:shared": "npm run build --workspace=@rothmans/shared",
     "dev": "npm run build:shared && concurrently -k -n CLIENT,SERVER -c blue,green \"npm run dev --workspace=@rothmans/client\" \"npm run dev --workspace=@rothmans/server\"",
     "dev:client": "npm run build:shared && npm run dev --workspace=@rothmans/client",
     "dev:server": "npm run build:shared && npm run dev --workspace=@rothmans/server",
     "build": "npm run build:shared && npm run build --workspace=@rothmans/client && npm run build --workspace=@rothmans/server",
     "typecheck": "npm run build:shared && npm run typecheck --workspace=@rothmans/shared && npm run typecheck --workspace=@rothmans/client && npm run typecheck --workspace=@rothmans/server",
-    "test:shared": "npm run test --workspace=@rothmans/shared"
+    "test:shared": "npm run test --workspace=@rothmans/shared",
+    "audit:vehicle-alpha": "node scripts/audit-vehicle-png-alpha.mjs",
+    "validate:vehicle-appearance": "node scripts/validate-vehicle-appearance.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "semver": "^7.8.6",
+    "uuid": "^11.1.1"
   }
 }

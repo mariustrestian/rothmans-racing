@@ -1,0 +1,297 @@
+import {
+  applyLooks,
+  parseLook,
+  CAR_PRICES,
+  FAULTS,
+  FINAL_BOSS_ID,
+  HERO_CAR_ID,
+  TANK_L,
+  VEHICLE_CATALOG,
+  applyEventResult,
+  claimToken,
+  freshCar,
+  fuelForRun,
+  getBoss,
+  getDriver,
+  getEnginePart,
+  getVehicleById,
+  installEnginePart,
+  newCareer,
+  parseCareer,
+  pruneIncompatibleParts,
+  removeEnginePart,
+  useServiceVoucher,
+  starterVehicles,
+  useUpgradeVoucher,
+  wearAfterRun,
+  updateEngineComponentConditionsFromExposure,
+} from "@rothmans/shared";
+import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
+import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
+import { invalidatePersistedVehicleBuild, readPersistedVehicleBuild, updatePersistedVehicleBuild } from "./vehicleBuildStorage";
+
+export { CAR_PRICES, TANK_L };
+export type { CarState, CareerState };
+
+const STORAGE_KEY = "rothmans-racing:career:v2";
+
+/** Returns false when the browser refused to store the career. */
+function write(state: CareerState): boolean {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    // Career remains the owner of progression/inventory; mirror only the
+    // installed hardware and aggregate condition into any existing v1 build.
+    for (const [vehicleId, car] of Object.entries(state.cars)) {
+      updatePersistedVehicleBuild(vehicleId, (build) => {
+        build.installedComponents = car.installed.flatMap((id) => {
+          const part = getEnginePart(id);
+          return part ? [{ definitionId: id, instanceId: `legacy:${id}`, slotId: part.category }] : [];
+        });
+        build.orphanedLegacyPartIds = [...new Set([
+          ...build.orphanedLegacyPartIds,
+          ...car.installed.filter((id) => !getEnginePart(id)),
+        ])];
+        build.condition = { ...car.condition };
+      });
+    }
+    return true;
+  } catch (error) {
+    console.warn("[Rothmans Racing] Could not save the career:", error);
+    return false;
+  }
+}
+
+/** Returns null until a starter car has been chosen. */
+export function loadCareer(): CareerState | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? parseCareer(JSON.parse(raw)) : null;
+  } catch (error) {
+    console.warn("[Rothmans Racing] Could not load the career:", error);
+    return null;
+  }
+}
+
+/** Loads, changes and saves in one step. Nothing is saved when the change is refused. */
+function change<T>(apply: (state: CareerState) => T): T | null {
+  const state = loadCareer();
+  if (!state) return null;
+  const result = apply(state);
+  return result !== null && result !== false && write(state) ? result : null;
+}
+
+function forgetSetup(vehicleId: string, namespaces: readonly string[] = ["ecu", "transmission", "chassis"]): void {
+  try {
+    for (const namespace of namespaces) window.localStorage.removeItem(getVehicleStorageKey(namespace, vehicleId));
+  } catch { /* storage unavailable: the career write reports it */ }
+  invalidatePersistedVehicleBuild(vehicleId);
+}
+
+/** Begins from scratch: one stock car, no money. */
+export function startCareer(vehicleId: string): void {
+  if (!starterVehicles().some((car) => car.id === vehicleId)) return;
+  for (const car of VEHICLE_CATALOG) forgetSetup(car.id);
+  write(newCareer(vehicleId));
+  saveSelectedVehicleId(vehicleId);
+}
+
+export function buyCar(vehicleId: string): boolean {
+  const state = loadCareer();
+  const price = CAR_PRICES[vehicleId];
+  if (!state || vehicleId === HERO_CAR_ID || price === undefined || state.cars[vehicleId] || state.credits < price) return false;
+  state.credits -= price;
+  state.cars[vehicleId] = freshCar(vehicleId);
+  forgetSetup(vehicleId);
+  write(state);
+  saveSelectedVehicleId(vehicleId);
+  return true;
+}
+
+export function loadInstalledPartIds(vehicleId: string): string[] {
+  const vehicle = getVehicleById(vehicleId);
+  if (vehicle) {
+    try {
+      const persisted = readPersistedVehicleBuild(vehicle);
+      if (persisted) return persisted.installedComponents.map((component) => component.definitionId);
+    } catch (error) {
+      // A broken or newer canonical record is never overwritten by a legacy fallback.
+      console.warn("[Rothmans Racing] Could not read canonical installed parts:", error);
+    }
+  }
+  return loadCareer()?.cars[vehicleId]?.installed ?? [];
+}
+
+/** New engine hardware ships with its own base map. */
+function resetMapFor(vehicleId: string, partId: string): void {
+  const category = getEnginePart(partId)?.category;
+  if (category && ["induction", "fuel-system", "intercooler"].includes(category)) forgetSetup(vehicleId, ["ecu"]);
+}
+
+/**
+ * Buys (if needed) and fits a part, or removes it when already fitted.
+ * Returns false when the car is not owned or the money is short.
+ */
+export function togglePart(vehicleId: string, partId: string): boolean {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  const part = getEnginePart(partId);
+  const vehicle = getVehicleById(vehicleId);
+  if (!state || !car || !part || !vehicle) return false;
+  const before = loadInstalledPartIds(vehicleId);
+  if (before.includes(partId)) {
+    car.installed = pruneIncompatibleParts(vehicle, removeEnginePart(before, partId));
+  } else {
+    if (!car.owned.includes(partId)) {
+      if (state.credits < part.referencePriceCredits) return false;
+      state.credits -= part.referencePriceCredits;
+      car.owned.push(partId);
+      // A newly bought clutch or tyre set arrives unworn.
+      if (part.category === "clutch") car.condition.clutch = 1;
+      if (part.category === "tyres") car.condition.tyres = 1;
+    }
+    car.installed = installEnginePart(vehicle, before, partId);
+  }
+  write(state);
+  resetMapFor(vehicleId, partId);
+  return true;
+}
+
+export function finishEvent(eventId: string, place: number | null): EventOutcome | null {
+  const outcome = change((state) => applyEventResult(state, eventId, place));
+  if (outcome?.newBossId === FINAL_BOSS_ID) restoreBossSetup(HERO_CAR_ID, FINAL_BOSS_ID);
+  return outcome;
+}
+
+/** A boss car arrives exactly as the boss ran it: factory gearbox apart from the final drive. */
+function restoreBossSetup(vehicleId: string, bossId: string): void {
+  forgetSetup(vehicleId);
+  const driver = getDriver(getBoss(bossId)!.driverId);
+  if (!driver.finalDrive) return;
+  try {
+    window.localStorage.setItem(getVehicleStorageKey("transmission", vehicleId), JSON.stringify({
+      gearRatios: getVehicleById(vehicleId)!.transmission.gearRatios, finalDriveRatio: driver.finalDrive,
+    }));
+  } catch { /* the car still works with the factory final drive */ }
+}
+
+export function claimBossToken(bossId: string, index: number): TokenResult | null {
+  const result = change((state) => claimToken(state, bossId, index));
+  if (result?.vehicleId) restoreBossSetup(result.vehicleId, bossId);
+  return result;
+}
+
+export function spendServiceVoucher(vehicleId: string): boolean {
+  return change((state) => useServiceVoucher(state, vehicleId)) === true;
+}
+
+export function spendUpgradeVoucher(vehicleId: string, partId: string): boolean {
+  const done = change((state) => useUpgradeVoucher(state, vehicleId, partId)) === true;
+  if (done) resetMapFor(vehicleId, partId);
+  return done;
+}
+
+/** Takes a money-race stake when the race starts, so quitting cannot save it. */
+export function placeStake(raceKey: string, amount: number): void {
+  const state = loadCareer();
+  if (!state || state.pendingStake === raceKey) return;
+  state.credits = Math.max(0, state.credits - amount);
+  state.pendingStake = raceKey;
+  write(state);
+}
+
+/** Pays out a finished money race, once. */
+export function settleStake(raceKey: string, payout: number): void {
+  const state = loadCareer();
+  if (!state || state.pendingStake !== raceKey) return;
+  state.credits += payout;
+  delete state.pendingStake;
+  write(state);
+}
+
+export type ServiceId = "fuel" | "oil" | "coolant" | "tyres" | "clutch" | "engine" | "fault";
+
+export interface ServiceQuote {
+  cost: number;
+  /** False when there is nothing to do. */
+  needed: boolean;
+}
+
+export function quoteService(vehicleId: string, car: CarState, service: ServiceId): ServiceQuote {
+  const c = car.condition;
+  const has = (category: string): number => {
+    const part = car.installed.map((id) => getEnginePart(id)).find((item) => item?.category === category);
+    return part?.referencePriceCredits ?? 0;
+  };
+  const worn = (value: number): boolean => value < 0.995;
+  switch (service) {
+    case "fuel": {
+      const litres = Math.max(0, (TANK_L[vehicleId] ?? 50) - c.fuelL);
+      return { cost: Math.ceil(litres * 6), needed: litres >= 0.5 };
+    }
+    case "oil": return { cost: 150, needed: worn(c.oil) };
+    case "coolant": return { cost: 90, needed: worn(c.coolant) };
+    // Replacements for upgraded hardware cost a share of the upgrade.
+    case "tyres": return { cost: 400 + Math.round(has("tyres") * 0.4), needed: worn(c.tyres) };
+    case "clutch": return { cost: 500 + Math.round(has("clutch") * 0.4), needed: worn(c.clutch) };
+    case "engine": return { cost: Math.ceil((1 - c.engine) * 4_000), needed: worn(c.engine) };
+    case "fault": return { cost: c.fault ? FAULTS[c.fault].repairCost : 0, needed: c.fault !== null };
+  }
+}
+
+export function performService(vehicleId: string, service: ServiceId): boolean {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car) return false;
+  const quote = quoteService(vehicleId, car, service);
+  if (!quote.needed || state.credits < quote.cost) return false;
+  state.credits -= quote.cost;
+  const c = car.condition;
+  if (service === "fuel") c.fuelL = TANK_L[vehicleId] ?? 50;
+  else if (service === "fault") {
+    if (c.fault === "oil-leak") c.oil = 1;
+    if (c.fault === "radiator") c.coolant = 1;
+    c.fault = null;
+  } else c[service] = 1;
+  write(state);
+  return true;
+}
+
+export function hasFuel(car: CarState, distanceM: number): boolean {
+  return car.condition.fuelL >= fuelForRun(distanceM);
+}
+
+/** A free can of fuel, offered only to a player who cannot afford to refuel. */
+export function emergencyFuel(vehicleId: string): void {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car) return;
+  car.condition.fuelL = Math.max(car.condition.fuelL, fuelForRun(1_000));
+  write(state);
+}
+
+/** Applies one run's wear and returns any new breakdown. */
+export function recordWear(vehicleId: string, vehicle: VehicleSpec, run: RunReport): FaultId | null {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car) return null;
+  const result = wearAfterRun(vehicle, car.condition, run);
+  car.condition = result.condition;
+  const saved = write(state);
+  const exposure = run.engineRpmExposure ?? [];
+  if (saved && exposure.length > 0) {
+    updatePersistedVehicleBuild(vehicleId, (build) => {
+      build.componentConditions = updateEngineComponentConditionsFromExposure(
+        build.componentConditions ?? {},
+        vehicle.engine,
+        exposure,
+      );
+    });
+  }
+  return result.newFault;
+}
+
+export const lookOf = (vehicleId: string): Look => parseLook(loadCareer()?.cars[vehicleId]?.look);
+
+export function buyLooks(vehicleId: string, look: Look): boolean {
+  return change((state) => applyLooks(state, vehicleId, look)) === true;
+}

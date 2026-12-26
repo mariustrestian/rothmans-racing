@@ -1,13 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VEHICLE_CATALOG, validateVehicleSpec } from '../dist/index.js';
+import { ENGINE_PART_CATALOG, VEHICLE_CATALOG, installEnginePart, summarizeVehicle, validateVehicleSpec } from '../dist/index.js';
 
-test('first four production vehicles are present and pass schema validation', () => {
+test('production vehicles are present and pass schema validation', () => {
   assert.deepEqual(VEHICLE_CATALOG.map((vehicle) => vehicle.id), [
     'dacia-duster-i-k9k',
     'mercedes-w202-c180-m111',
     'bmw-e39-520i-m54b22',
     'toyota-corolla-e120-3zzfe',
+    'lada-2114-21114',
+    'lada-priora-21126',
+    'opel-astra-f-c16se',
+    'mercedes-sls-amg-m159',
+    'mercedes-amg-gt43-m256',
+    'audi-100-c4-23e-aar',
+    'bmw-e36-325i-m50b25',
+    'chevrolet-camaro-2ss-lt1',
+    'dacia-1310-14',
+    'mercedes-amg-g63-w463-m177',
+    'volkswagen-golf-3-gti-16v-abf',
+    'honda-civic-ek4-vti-b16a2',
+    'lamborghini-huracan-lp610-4',
+    'mitsubishi-lancer-evo-viii-4g63',
+    'bmw-m5-f90-s63b44t4',
+    'renault-megane-3-16-k4m',
+    'ford-shelby-gt500-2013-trinity',
+    'nissan-skyline-r34-25gt-turbo-rb25det',
+    'skoda-octavia-1u-18t-agu',
+    'volkswagen-passat-b5-18t-aeb',
+    'audi-rs6-c7-40tfsi-v8',
+    'renault-scenic-3-16-k4m',
+    'subaru-impreza-wrx-gd-ej205',
+    'volkswagen-touareg-7l-32-v6',
+    'lada-vaz-2106-16',
+    'mercedes-s500-w140-m119',
   ]);
   for (const vehicle of VEHICLE_CATALOG) assert.doesNotThrow(() => validateVehicleSpec(vehicle));
 });
@@ -22,4 +48,32 @@ test('vehicle catalog preserves requested engine and gearbox configurations', ()
   assert.equal(bmw.transmissionType, 'automatic');
   assert.equal(toyota.engine.id, 'toyota-3zz-fe');
   assert.equal(toyota.transmissionType, 'manual');
+});
+
+test('the new cars accept the same upgrades as the Corolla', () => {
+  const fits = (id) => {
+    const vehicle = VEHICLE_CATALOG.find((car) => car.id === id);
+    return ENGINE_PART_CATALOG.filter((part) => {
+      try { installEnginePart(vehicle, [], part.id); return true; } catch { return false; }
+    }).map((part) => part.id);
+  };
+  const reference = fits('toyota-corolla-e120-3zzfe');
+  assert.ok(reference.length > 0);
+  for (const id of ['lada-2114-21114', 'lada-priora-21126', 'opel-astra-f-c16se']) {
+    assert.deepEqual(fits(id), reference, id);
+  }
+});
+
+
+test('all 23 additional cars reproduce their factory peak power and torque', () => {
+  const additional = VEHICLE_CATALOG.filter((vehicle) => vehicle.engine.factoryOutputCalibration);
+  assert.equal(additional.length, 23);
+  for (const vehicle of additional) {
+    const rating = vehicle.engine.factoryOutputCalibration;
+    const summary = summarizeVehicle(vehicle);
+    const powerError = Math.abs(summary.peakPower.powerHp - rating.ratedPeakPowerHp) / rating.ratedPeakPowerHp;
+    const torqueError = Math.abs(summary.peakTorque.torqueNm - rating.ratedPeakTorqueNm) / rating.ratedPeakTorqueNm;
+    assert.ok(powerError < 0.001, `${vehicle.id}: peak power ${summary.peakPower.powerHp} hp vs ${rating.ratedPeakPowerHp} hp`);
+    assert.ok(torqueError < 0.001, `${vehicle.id}: peak torque ${summary.peakTorque.torqueNm} Nm vs ${rating.ratedPeakTorqueNm} Nm`);
+  }
 });

@@ -1,317 +1,220 @@
-import Phaser from "phaser";
 import {
   ENGINE_PART_CATALOG,
   buildVehicleWithParts,
-  checkEnginePartCompatibility,
+  estimateDragRun,
   installEnginePart,
   removeEnginePart,
+  pruneIncompatibleParts,
   summarizeVehicle,
-  applyEngineECUSettings,
+  voucherPartAllowed,
 } from "@rothmans/shared";
-import type { EnginePartDefinition } from "@rothmans/shared";
-import { loadInstalledPartIds, saveInstalledPartIds } from "../state/vehicleBuildStorage";
+import type { EnginePartCategory, EnginePartDefinition, VehicleSpec } from "@rothmans/shared";
+import { VEHICLE_INFO } from "../assets/vehicleInfo";
+import { carImage } from "../race/paintCar";
+import { loadCareer, loadInstalledPartIds, spendUpgradeVoucher, togglePart, type CareerState, lookOf } from "../state/career";
+import { loadBuiltVehicle } from "../state/currentBuild";
+import { carPicker, voucherBanner } from "../ui/careerWidgets";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadEngineECUSettings } from "../state/ecuStorage";
-import { getButtonHeight } from "../ui/responsive";
-import { createRothmansButton, drawRothmansBackground, drawRothmansHeader, drawRothmansPanel } from "../ui/theme";
+import { formatNumber, h } from "../ui/dom";
+import { DomScene, type NavKey } from "../ui/screen";
+import { button, pageTitle } from "../ui/widgets";
 
-const COLORS = {
-  background: 0x090909,
-  panel: 0x1b1b1b,
-  panelAlt: 0x242424,
-  border: 0x414141,
-  red: 0xe32636,
-  redBright: 0xff3344,
-  gold: 0xb8b8b8,
-  text: 0xf3f0e7,
-  muted: 0xb6b6b6,
-  disabled: 0x70838d,
+const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
+  { label: "Наддув", categories: ["induction", "intercooler"] },
+  { label: "Закись азота", categories: ["nitrous"] },
+  { label: "Двигатель", categories: ["intake", "exhaust", "camshaft", "cylinder-head", "fuel-system", "bottom-end", "flywheel"] },
+  { label: "Трансмиссия", categories: ["clutch", "gearbox"] },
+  { label: "Шины и вес", categories: ["tyres", "weight"] },
+];
+
+const SLOT: Record<EnginePartCategory, string> = {
+  induction: "Наддув", intercooler: "Интеркулер", nitrous: "Закись азота", intake: "Впуск", exhaust: "Выпуск",
+  camshaft: "Распредвалы", "cylinder-head": "Головка блока", "fuel-system": "Форсунки", "bottom-end": "Поршни и шатуны",
+  flywheel: "Маховик", clutch: "Сцепление", gearbox: "Коробка передач", tyres: "Шины", weight: "Облегчение",
 };
 
-const CATEGORY_LABELS: Record<EnginePartDefinition["category"], string> = {
-  turbocharger: "НАДДУВ",
-  "fuel-system": "ТОПЛИВНАЯ СИСТЕМА",
-  intercooler: "ОХЛАЖДЕНИЕ НАДДУВА",
-  camshaft: "ГАЗОРАСПРЕДЕЛЕНИЕ",
-  "cylinder-head": "ГОЛОВКА БЛОКА",
-  "bottom-end": "НИЖНЯЯ ЧАСТЬ ДВИГАТЕЛЯ",
+/** Display name and a plain description for every catalogue part. */
+const TEXT: Record<string, [string, string]> = {
+  "turbo-kit-street": ["Уличный турбокит", "Наддув 0,55 бар с ранним выходом. Ставится на атмосферный мотор."],
+  "turbo-kit-race": ["Гоночный турбокит", "Наддув 1,0 бар: сильный, но приходит поздно."],
+  "supercharger-roots": ["Компрессор Roots", "Тяга с самых низов. Часть мощности уходит на привод."],
+  "supercharger-centrifugal": ["Центробежный нагнетатель", "Наддув растёт вместе с оборотами, лучше всего на верхах."],
+  "turbo-stage-1": ["Турбина Stage 1", "Увеличенное колесо компрессора, наддув 1,6 бар."],
+  "turbo-stage-2": ["Турбина Stage 2", "Гибридная турбина, наддув 2,1 бар."],
+  "turbo-gtx2867r": ["Турбокомпрессор GTX2867R", "Много воздуха на верхах ценой отклика."],
+  "front-mount-intercooler": ["Фронтальный интеркулер", "Охлаждает воздух после наддува."],
+  "nitrous-shot-50": ["Закись азота, 35 кВт", "Баллон на 5 секунд. Включается при полном газе."],
+  "nitrous-shot-100": ["Закись азота, 60 кВт", "Баллон на 7 секунд. Нужно крепкое сцепление."],
+  "nitrous-shot-150": ["Закись азота, 90 кВт", "Баллон на 9 секунд. Нужно очень крепкое сцепление."],
+  "cold-air-intake": ["Холодный впуск", "Свободнее дышит холодным воздухом."],
+  "sport-exhaust": ["Спортивный выхлоп", "Меньше противодавление и вес."],
+  "stage-2-camshafts": ["Распредвалы Stage 2", "Сдвигают тягу к высоким оборотам."],
+  "ported-cylinder-head": ["Доработанная ГБЦ", "Увеличенные каналы впуска и выпуска."],
+  "injectors-750cc": ["Форсунки 750 см³/мин", "Запас топлива для сильного наддува."],
+  "forged-bottom-end": ["Кованые поршни и шатуны", "Позволяют поднять давление в цилиндрах."],
+  "forged-race-internals": ["Гоночный нижний конец", "Выдерживает экстремальный наддув."],
+  "light-flywheel": ["Облегчённый маховик", "Мотор быстрее набирает и сбрасывает обороты."],
+  "clutch-sport": ["Спортивное сцепление", "Держит в полтора раза больший момент."],
+  "clutch-race": ["Двухдисковое сцепление", "Держит в 2,4 раза больший момент."],
+  "short-shifter": ["Спортивная коробка", "Передачи переключаются быстрее."],
+  "sequential-gearbox": ["Секвентальная коробка", "Переключения почти мгновенные."],
+  "tyres-sport": ["Полуслики", "Больше сцепления с дорогой."],
+  "tyres-drag": ["Драговые шины", "Максимальный зацеп на старте."],
+  "weight-stage-1": ["Облегчение Stage 1", "Убраны лишние детали салона, −55 кг."],
+  "weight-stage-2": ["Облегчение Stage 2", "Композитные панели и ковши, −130 кг."],
 };
 
-const PART_PRESENTATION: Record<string, { name: string; description: string; effect: string }> = {
-  "turbo-gtx2867r": {
-    name: "Турбокомпрессор GTX2867R",
-    description: "Крупный турбокомпрессор на шарикоподшипниках. Обеспечивает больший расход воздуха на средних и высоких оборотах, но выходит на наддув позднее.",
-    effect: "1,25 бар наддува · КПД компрессора 0,77 · более поздний выход на буст",
-  },
-  "injectors-750cc": {
-    name: "Комплект форсунок 750 см³/мин",
-    description: "Подобранный комплект форсунок с увеличенным запасом производительности для высокого наддува и обогащённой смеси под нагрузкой.",
-    effect: "750 см³/мин на форсунку · штатный предел скважности сохранён",
-  },
-  "front-mount-intercooler": {
-    name: "Фронтальный интеркулер увеличенной производительности",
-    description: "Увеличенная площадь теплообмена эффективнее охлаждает наддувочный воздух при длительной нагрузке. Сам по себе интеркулер не создаёт наддув.",
-    effect: "Эффективность охлаждения: 0,72 → 0,86",
-  },
-  "stage-2-camshafts": {
-    name: "Распределительные валы, этап 2",
-    description: "Увеличенные фазы и подъём клапанов смещают эффективный диапазон наполнения двигателя к более высоким оборотам. Работа на низких оборотах может стать менее ровной.",
-    effect: "Фазы 248° / 244° · подъём 10,8 / 10,3 мм · LSA 110°",
-  },
-  "ported-cylinder-head": {
-    name: "Доработанная 16-клапанная ГБЦ",
-    description: "Обработка впускных каналов и камер сгорания увеличивает пропускную способность головки блока. Результат зависит от фаз распредвалов и оборотов двигателя.",
-    effect: "Контрольный расход: 160 → 185 куб. фут/мин на цилиндр",
-  },
-  "forged-bottom-end": {
-    name: "Кованые поршни и шатуны",
-    description: "Кованая поршневая группа и усиленные шатуны повышают расчётный предел механической нагрузки двигателя. Зазоры и калибровка всё равно требуют внимания.",
-    effect: "Среднее эффективное давление: 20 → 24 бар",
-  },
-};
+interface Measure { hp: number; nm: number; kg: number; time: number }
 
-function manufacturerLabel(value: string): string {
-  return value.includes("Garrett") ? "Высокопроизводительный узел Garrett" : "Лаборатория деталей Rothmans";
-}
+export class PartsCatalogScene extends DomScene {
+  protected readonly navKey: NavKey = "parts";
+  private group = 0;
+  /** Part awaiting a second click to confirm the purchase. */
+  private confirmingId: string | null = null;
+  /** The next part is taken with a voucher instead of money. */
+  private useVoucher = false;
+  private readonly measures = new Map<string, Measure>();
 
-export class PartsCatalogScene extends Phaser.Scene {
-  private installedPartIds: string[] = [];
-  private currentPage = 0;
+  constructor() { super("PartsCatalogScene"); }
 
-  constructor() {
-    super("PartsCatalogScene");
+  override create(): void {
+    this.confirmingId = null;
+    this.useVoucher = false;
+    this.measures.clear();
+    super.create();
   }
 
-  create(): void {
-    this.installedPartIds = loadInstalledPartIds();
-    this.renderLayout();
-    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
-    });
-  }
-
-  private handleResize(): void {
-    this.children.removeAll(true);
-    this.renderLayout();
-  }
-
-  private renderLayout(): void {
-    const { width, height } = this.scale;
-    const build = buildVehicleWithParts(getSelectedVehicle(), this.installedPartIds);
-    build.vehicle.engine = applyEngineECUSettings(build.vehicle.engine, loadEngineECUSettings(build.vehicle.engine));
-    const summary = summarizeVehicle(build.vehicle);
-    const isMobileWidth = width < 760;
-    const perPage = isMobileWidth ? (height < 540 ? 2 : 3) : ENGINE_PART_CATALOG.length;
-    const pageCount = Math.ceil(ENGINE_PART_CATALOG.length / perPage);
-    this.currentPage = Phaser.Math.Clamp(this.currentPage, 0, pageCount - 1);
-
-    this.cameras.main.setBackgroundColor(COLORS.background);
-    this.drawBackground();
-    this.addHeader(width);
-    this.addBuildSummary(width, summary.peakPower.powerHp, summary.peakTorque.torqueNm, build.addedMassKg, build.installedParts.length);
-
-    const visibleParts = ENGINE_PART_CATALOG.slice(this.currentPage * perPage, (this.currentPage + 1) * perPage);
-    const columns = isMobileWidth ? 1 : 2;
-    const margin = isMobileWidth ? 18 : 32;
-    const gapX = 14;
-    const gapY = 10;
-    const cardWidth = (width - margin * 2 - gapX * (columns - 1)) / columns;
-    const availableCardHeight = height - (isMobileWidth ? 260 : 250);
-    const rows = Math.ceil(visibleParts.length / columns);
-    const cardHeight = Phaser.Math.Clamp((availableCardHeight - gapY * (rows - 1)) / rows, isMobileWidth ? 108 : 124, isMobileWidth ? 142 : 158);
-    const startY = 136;
-
-    visibleParts.forEach((part, index) => {
-      const column = index % columns;
-      const row = Math.floor(index / columns);
-      this.drawPartCard(
-        margin + column * (cardWidth + gapX),
-        startY + row * (cardHeight + gapY),
-        cardWidth,
-        cardHeight,
-        part,
-        build.installedParts,
-      );
-    });
-
-    if (pageCount > 1) this.addPagination(width, height, pageCount);
-    this.addFooter(width, height);
-  }
-
-  private drawBackground(): void {
-    drawRothmansBackground(this);
-  }
-
-  private addHeader(width: number): void {
-    const compact = width < 760;
-    drawRothmansHeader(this, "КАТАЛОГ ДЕТАЛЕЙ ДВИГАТЕЛЯ", width, this.scale.height);
-    const backWidth = compact ? 126 : 176;
-    this.makeButton(
-      width - backWidth - 18,
-      compact ? 30 : 18,
-      backWidth,
-      getButtonHeight(width, this.scale.height, compact),
-      compact ? "← В ГАРАЖ" : "← НАЗАД В ГАРАЖ",
-      false,
-      () => this.scene.start("VehicleLabScene"),
-    );
-  }
-
-  private addBuildSummary(
-    width: number,
-    peakPowerHp: number,
-    peakTorqueNm: number,
-    addedMassKg: number,
-    installedCount: number,
-  ): void {
-    const compact = width < 760;
-    const y = 95;
-    const summary = compact
-      ? `ТЕКУЩАЯ СБОРКА   ${installedCount} ДЕТ.   /   +${addedMassKg.toFixed(1)} кг\n${Math.round(peakPowerHp)} л.с.   ·   ${Math.round(peakTorqueNm)} Н·м`
-      : `ТЕКУЩАЯ СБОРКА   ${installedCount} / 6 ДЕТ.     •     ${Math.round(peakPowerHp)} л.с.     •     ${Math.round(peakTorqueNm)} Н·м     •     +${addedMassKg.toFixed(1)} кг`;
-    this.add.text(compact ? 20 : 34, y, summary, {
-      fontFamily: "monospace",
-      fontSize: compact ? "9px" : "10px",
-      color: "#c8c6bc",
-      lineSpacing: 5,
-      letterSpacing: 0.5,
-      wordWrap: { width: width - (compact ? 40 : 68) },
-    });
-  }
-
-  private drawPartCard(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    part: EnginePartDefinition,
-    installedParts: readonly EnginePartDefinition[],
-  ): void {
-    const installed = installedParts.find((item) => item.id === part.id);
-    const categoryInstalled = installedParts.find((item) => item.category === part.category);
-    const localized = PART_PRESENTATION[part.id] ?? { name: part.name, description: part.description, effect: part.technicalEffect };
-    const compatibility = checkEnginePartCompatibility(getSelectedVehicle(), part);
-    drawRothmansPanel(this, x, y, width, height, installed ? COLORS.gold : COLORS.red);
-
-    const compact = width < 430;
-    const titleWidth = width - (compact ? 34 : 46);
-    this.add.text(x + 16, y + 10, localized.name, {
-      fontFamily: "Arial, Helvetica, sans-serif",
-      fontSize: compact ? "14px" : "16px",
-      fontStyle: "bold",
-      color: "#f3f0e7",
-      wordWrap: { width: titleWidth },
-    });
-    this.add.text(x + 16, y + 34, `${CATEGORY_LABELS[part.category]}   /   ${manufacturerLabel(part.manufacturer).toUpperCase()}`, {
-      fontFamily: "monospace",
-      fontSize: "8px",
-      color: "#d6b879",
-      wordWrap: { width: titleWidth },
-    });
-
-    this.add.text(x + 16, y + 52, localized.description, {
-      fontFamily: "Arial, Helvetica, sans-serif",
-      fontSize: compact ? "10px" : "11px",
-      color: "#aeb8b8",
-      wordWrap: { width: width - 32, useAdvancedWrap: true },
-      lineSpacing: 2,
-    });
-
-    const bottomTextY = y + height - 29;
-    this.add.text(x + 16, bottomTextY, `${localized.effect}   /   МАССА +${part.weightDeltaKg.toFixed(1)} кг`, {
-      fontFamily: "monospace",
-      fontSize: compact ? "8px" : "9px",
-      color: "#a3b3bd",
-      wordWrap: { width: Math.max(100, width - 175) },
-    });
-    this.add.text(x + 16, y + height - 12, `СПРАВОЧНАЯ ЦЕНА  ${part.referencePriceCredits.toLocaleString("ru-RU")} КРЕД.`, {
-      fontFamily: "monospace",
-      fontSize: "8px",
-      color: "#738895",
-    }).setOrigin(0, 1);
-
-    const buttonWidth = compact ? 116 : 132;
-    const buttonHeight = compact ? 40 : 38;
-    const buttonLabel = installed ? "СНЯТЬ" : categoryInstalled ? "ЗАМЕНИТЬ" : "УСТАНОВИТЬ";
-    const canUseButton = compatibility.compatible;
-    const button = this.makeButton(
-      x + width - buttonWidth - 12,
-      y + height - buttonHeight - 6,
-      buttonWidth,
-      buttonHeight,
-      installed ? "СНЯТЬ" : buttonLabel,
-      installed ? false : canUseButton,
-      () => {
-        if (installed) {
-          this.installedPartIds = removeEnginePart(this.installedPartIds, part.id);
-        } else {
-          this.installedPartIds = installEnginePart(getSelectedVehicle(), this.installedPartIds, part.id);
-        }
-        saveInstalledPartIds(this.installedPartIds);
-        this.renderLayout();
-      },
-      installed !== undefined || canUseButton,
-    );
-    if (!canUseButton) {
-      button.setAlpha(0.45);
-      this.add.text(x + width - 14, y + 12, "НЕСОВМЕСТИМО", {
-        fontFamily: "monospace",
-        fontSize: "8px",
-        color: "#d17a76",
-      }).setOrigin(1, 0);
-    } else if (installed) {
-      this.add.text(x + width - 14, y + 12, "УСТАНОВЛЕНО", {
-        fontFamily: "monospace",
-        fontSize: "8px",
-        color: "#c7b77e",
-      }).setOrigin(1, 0);
+  /** Factory gearing and ECU base map, so parts are compared like for like. */
+  private measure(base: VehicleSpec, partIds: string[]): Measure {
+    const key = `${base.id}|${[...partIds].sort().join()}`;
+    let result = this.measures.get(key);
+    if (!result) {
+      const vehicle = buildVehicleWithParts(base, partIds).vehicle;
+      const summary = summarizeVehicle(vehicle);
+      result = {
+        hp: summary.peakPower.powerHp, nm: summary.peakTorque.torqueNm, kg: summary.totalMassKg,
+        time: estimateDragRun(vehicle, 500).timeS,
+      };
+      this.measures.set(key, result);
     }
+    return result;
   }
 
-  private makeButton(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    label: string,
-    primary: boolean,
-    onClick: () => void,
-    enabled = true,
-  ): Phaser.GameObjects.Container {
-    return createRothmansButton(this, {
-      x, y, width, height, label, primary, enabled, onClick,
-      family: "sans", baseFontSize: 17,
+  protected build(): HTMLElement[] {
+    const base = getSelectedVehicle();
+    // Migrate a legacy split save before the parts list reads installed hardware.
+    loadBuiltVehicle();
+    const career = loadCareer()!;
+    const savedCar = career.cars[base.id]!;
+    const car = { ...savedCar, installed: loadInstalledPartIds(base.id) };
+    const stock = this.measure(base, []);
+    const now = this.measure(base, car.installed);
+    const meter = (label: string, value: string, fill: number, baseFill: number): HTMLElement =>
+      h("div", { class: "meter" },
+        h("span", {}, label),
+        h("i", { style: `--fill:${Math.min(1, fill)};--base:${Math.min(1, baseFill)}` }),
+        h("b", {}, value));
+    const available = (part: EnginePartDefinition): boolean => {
+      if (car.installed.includes(part.id)) return true;
+      try {
+        installEnginePart(base, car.installed, part.id);
+        return true;
+      } catch { return false; }
+    };
+    const group = GROUPS[this.group]!;
+    const sections = group.categories.map((category) => {
+      const parts = ENGINE_PART_CATALOG.filter((part) => part.category === category && available(part))
+        .sort((a, b) => a.referencePriceCredits - b.referencePriceCredits);
+      return h("section", { class: "slot" },
+        h("h2", {}, SLOT[category]),
+        parts.length > 0
+          ? h("div", { class: "grid cards" }, parts.map((part) => this.card(base, part, car, career, now)))
+          : h("p", { class: "hint" }, this.emptySlot(base, category)));
     });
+
+    return [
+      pageTitle("Тюнинг", base.displayName),
+      ...(career.vouchers.upgrade > 0 ? [
+        carPicker(career, base.id, () => { this.confirmingId = null; this.refresh(); }),
+        voucherBanner("upgrade", career.vouchers.upgrade,
+          this.useVoucher ? "Выберите любую подходящую деталь ниже. Она встанет на эту машину бесплатно."
+            : "Одна деталь бесплатно на любую вашу машину.",
+          button(this.useVoucher ? "Отменить" : "Выбрать деталь по талону",
+            () => { this.useVoucher = !this.useVoucher; this.confirmingId = null; this.refresh(); },
+            this.useVoucher ? "ghost" : "primary", { "data-focus": "voucher" })),
+      ] : []),
+      h("section", { class: "panel build" },
+        h("div", { class: "stage" },
+          carImage(base.id, lookOf(base.id), { style: `--car:${VEHICLE_INFO[base.id]!.lengthM}` })),
+        h("div", { class: "meters" },
+          meter("Мощность", `${formatNumber(now.hp)} л.с.`, now.hp / 450, stock.hp / 450),
+          meter("Момент", `${formatNumber(now.nm)} Н·м`, now.nm / 600, stock.nm / 600),
+          meter("Лёгкость", `${formatNumber(now.kg)} кг`, (1800 - now.kg) / 700, (1800 - stock.kg) / 700),
+          meter("500 метров", `${formatNumber(now.time, 2)} с`, (26 - now.time) / 12, (26 - stock.time) / 12))),
+      h("div", { class: "tabs", role: "group", "aria-label": "Разделы тюнинга" }, GROUPS.map((item, index) =>
+        h("button", {
+          type: "button", "aria-pressed": String(index === this.group), "data-focus": `group-${index}`,
+          onclick: () => { this.group = index; this.confirmingId = null; this.refresh(); },
+        }, item.label))),
+      ...sections,
+    ];
   }
 
-  private addPagination(width: number, height: number, pageCount: number): void {
-    const buttonHeight = getButtonHeight(width, height, width < 760);
-    const y = height - buttonHeight - 24;
-    const buttonWidth = 112;
-    this.makeButton(20, y, buttonWidth, buttonHeight, "НАЗАД", false, () => {
-      this.currentPage = Math.max(0, this.currentPage - 1);
-      this.children.removeAll(true);
-      this.renderLayout();
-    }, this.currentPage > 0);
-    this.add.text(width / 2, y, `СТРАНИЦА ${this.currentPage + 1} / ${pageCount}`, {
-      fontFamily: "monospace",
-      fontSize: "8px",
-      color: "#a3b3bd",
-    }).setOrigin(0.5);
-    this.makeButton(width - buttonWidth - 20, y, buttonWidth, buttonHeight, "ДАЛЕЕ", true, () => {
-      this.currentPage = Math.min(pageCount - 1, this.currentPage + 1);
-      this.children.removeAll(true);
-      this.renderLayout();
-    }, this.currentPage < pageCount - 1);
+  private emptySlot(base: VehicleSpec, category: EnginePartCategory): string {
+    if (category === "intercooler" && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
+    return "Для этого двигателя деталей нет.";
   }
 
-  private addFooter(width: number, height: number): void {
-    this.add.text(width / 2, height - 18, "ПОДБОР КОМПОНЕНТОВ  /  ЦЕНЫ СПРАВОЧНЫЕ — КРЕДИТЫ ПОКА НЕ СПИСЫВАЮТСЯ", {
-      fontFamily: "monospace",
-      fontSize: width < 760 ? "6px" : "8px",
-      color: "#738895",
-      letterSpacing: 0.4,
-    }).setOrigin(0.5, 0.5);
+  private card(base: VehicleSpec, part: EnginePartDefinition, car: { owned: string[]; installed: string[] },
+    career: CareerState, now: Measure): HTMLElement {
+    const { credits } = career;
+    const free = this.useVoucher && voucherPartAllowed(career, base.id, part.id);
+    const fitted = car.installed.includes(part.id);
+    const owned = car.owned.includes(part.id);
+    const price = part.referencePriceCredits;
+    const [name, description] = TEXT[part.id] ?? [part.name, part.description];
+    const next = this.measure(base, fitted
+      ? pruneIncompatibleParts(base, removeEnginePart(car.installed, part.id))
+      : installEnginePart(base, car.installed, part.id));
+
+    const delta = (diff: number, unit: string, digits: number, lowerIsBetter = false): HTMLElement | false => {
+      if (Math.abs(diff) < (digits ? 0.03 : 0.5)) return false;
+      const good = lowerIsBetter ? diff < 0 : diff > 0;
+      return h("span", { class: `delta ${good ? "up" : "down"}` },
+        `${diff > 0 ? "+" : "−"}${formatNumber(Math.abs(diff), digits)} ${unit}`);
+    };
+    const deltas = [
+      delta(next.hp - now.hp, "л.с.", 0), delta(next.nm - now.nm, "Н·м", 0),
+      delta(next.kg - now.kg, "кг", 0, true), delta(next.time - now.time, "с на 500 м", 2, true),
+    ].filter((node): node is HTMLElement => node !== false);
+
+    const affordable = owned || free || credits >= price;
+    const label = fitted ? "Снять"
+      : owned ? "Установить"
+        : free ? (this.confirmingId === part.id ? "Подтвердить: потратить талон" : "Взять по талону")
+          : this.confirmingId === part.id ? "Подтвердить покупку" : `Купить за ${formatNumber(price)} RC`;
+    const apply = (): void => {
+      if (!fitted && !owned && this.confirmingId !== part.id) {
+        this.confirmingId = part.id;
+      } else {
+        if (!fitted && free) {
+          if (spendUpgradeVoucher(base.id, part.id)) this.useVoucher = false;
+        } else togglePart(base.id, part.id);
+        this.confirmingId = null;
+      }
+      this.refresh();
+    };
+
+    return h("article", { class: `panel part${fitted ? " fitted" : ""}` },
+      h("div", { class: "part-head" },
+        h("h3", {}, name),
+        fitted ? h("span", { class: "tag on" }, "Стоит") : owned && h("span", { class: "tag" }, "В наличии")),
+      h("p", {}, description),
+      h("p", { class: "effect" }, fitted ? "Если снять:" : "Даст:",
+        deltas.length > 0 ? deltas : h("span", { class: "delta same" }, "без изменений")),
+      !fitted && !affordable && h("p", { class: "hint" }, `Не хватает ${formatNumber(price - credits)} RC`),
+      button(label, apply, fitted ? "ghost" : "primary",
+        { disabled: !fitted && !affordable, "data-focus": part.id }));
   }
 }
+

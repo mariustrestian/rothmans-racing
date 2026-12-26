@@ -3,6 +3,7 @@ import type {
   EngineSpec,
 } from "./types.js";
 import { validateEngineSpec } from "./validation.js";
+import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
 
 const AIR_GAS_CONSTANT = 287.05;
 const AIR_HEAT_CAPACITY_RATIO = 1.4;
@@ -10,6 +11,8 @@ const STANDARD_AIR_DENSITY_KG_M3 = 1.184;
 const STANDARD_PRESSURE_PA = 101_325;
 const FUEL_LOWER_HEATING_VALUE_J_KG = 43_000_000;
 const KILOWATTS_PER_MECHANICAL_HP = 0.745699872;
+const WATTS_PER_MECHANICAL_HP = 745.699872;
+const FACTORY_CALIBRATION_STEP_RPM = 25;
 const CFM_TO_M3_S = 0.00047194745;
 
 function clamp(value: number, min: number, max: number): number {
@@ -25,8 +28,12 @@ function calculateBoostBar(engine: EngineSpec, rpm: number): number {
   const turbo = engine.turbocharger;
   if (engine.induction !== "turbocharged" || !turbo) return 0;
 
-  const spoolProgress = (rpm - turbo.boostStartRpm) / (turbo.fullBoostRpm - turbo.boostStartRpm);
   const hardwareAndEcuLimit = Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar);
+  if (turbo.compressor === "roots") return hardwareAndEcuLimit;
+  if (turbo.compressor === "centrifugal") {
+    return hardwareAndEcuLimit * clamp(rpm / engine.geometry.redlineRpm, 0, 1) ** 2;
+  }
+  const spoolProgress = (rpm - turbo.boostStartRpm) / (turbo.fullBoostRpm - turbo.boostStartRpm);
   return hardwareAndEcuLimit * smoothStep(spoolProgress);
 }
 
@@ -55,8 +62,20 @@ function calculateVolumetricEfficiency(engine: EngineSpec, rpm: number): number 
   const normalizedRpm = Math.log(safeRpm / Math.max(1, peakRpm)) / curveWidth;
   const camShape = Math.exp(-0.5 * normalizedRpm * normalizedRpm);
   const headFlowFactor = clamp(engine.cylinderHead.maxFlowCfmPerCylinder / 140, 0.72, 1.18);
+  // The cam-shaped curve alone understates usable low-speed torque on
+  // production engines. Add a modest rising floor through the launch range,
+  // then fade it out so the measured-shape approximation controls the midrange.
+  const lowSpeedProgress = clamp(
+    (rpm - engine.geometry.idleRpm) / Math.max(1, peakRpm * 0.7 - engine.geometry.idleRpm),
+    0,
+    1,
+  );
+  const lowRpmBreathingFloor = 0.58 + 0.42 * smoothStep(lowSpeedProgress);
+  const correctionFade = 1 - smoothStep((rpm / peakRpm - 0.45) / 0.35);
+  const lowRpmBreathing = camShape
+    + Math.max(0, lowRpmBreathingFloor - camShape) * correctionFade;
 
-  return clamp(engine.peakVolumetricEfficiency * camShape * headFlowFactor, 0.15, 1.35);
+  return clamp(engine.peakVolumetricEfficiency * lowRpmBreathing * headFlowFactor, 0.15, 1.35);
 }
 
 function calculateMaximumFuelMassFlowKgS(engine: EngineSpec): number {
@@ -65,20 +84,36 @@ function calculateMaximumFuelMassFlowKgS(engine: EngineSpec): number {
   return totalLitresPerMinute * fuel.fuelDensityKgL / 60 * fuel.maxDutyCycle;
 }
 
+function calculateFrictionMepBar(engine: EngineSpec, rpm: number): number {
+  const rpmFraction = rpm / engine.geometry.redlineRpm;
+  return engine.baseFrictionMepBar + 0.55 * rpmFraction * rpmFraction;
+}
+
+/** Crankshaft drag torque with the throttle closed (engine braking). */
+export function calculateEngineFrictionTorqueNm(engine: EngineSpec, rpm: number): number {
+  if (!Number.isFinite(rpm) || rpm < 0) throw new Error("RPM must be a non-negative number.");
+  return calculateFrictionMepBar(engine, rpm) * 100_000
+    * (engine.geometry.displacementCc / 1_000_000) / (4 * Math.PI);
+}
+
 /**
  * Returns an engineering approximation for one steady-state dyno point.
  * It uses four-stroke BMEP torque, a turbo pressure/temperature model,
  * approximate cylinder-head flow capacity and injector flow limits.
  * It is a game simulation model, not a CFD or combustion-kernel solver.
  */
-export function calculateEnginePoint(
+function calculateUncalibratedEnginePoint(
   engine: EngineSpec,
   requestedRpm: number,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
+  boostOverrideBar?: number,
 ): EngineSimulationPoint {
   validateEngineSpec(engine);
   if (!Number.isFinite(requestedRpm)) throw new Error("RPM must be finite.");
+  if (boostOverrideBar !== undefined && (!Number.isFinite(boostOverrideBar) || boostOverrideBar < 0)) {
+    throw new RangeError("Boost override must be a finite non-negative pressure.");
+  }
   if (!Number.isFinite(ambientTemperatureC) || ambientTemperatureC <= -273.15) {
     throw new Error("Ambient temperature must be above absolute zero.");
   }
@@ -86,12 +121,19 @@ export function calculateEnginePoint(
     throw new Error("Ambient pressure must be greater than zero.");
   }
 
-  const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
+  const mechanicalLimits = resolveEngineMechanicalLimits(engine);
+  const effectiveRevLimit = Math.min(mechanicalLimits.maximumRpm, engine.ecu.revLimiterRpm);
   const rpm = clamp(requestedRpm, engine.geometry.idleRpm, effectiveRevLimit);
-  const boostBar = calculateBoostBar(engine, rpm);
+  const mechanicallyRpmLimited = requestedRpm > mechanicalLimits.maximumRpm
+    && mechanicalLimits.maximumRpm <= engine.ecu.revLimiterRpm;
+  const turbo = engine.turbocharger;
+  const boostBar = turbo
+    ? boostOverrideBar === undefined
+      ? calculateBoostBar(engine, rpm)
+      : clamp(boostOverrideBar, 0, Math.min(turbo.maxBoostBar, engine.ecu.boostTargetBar))
+    : 0;
   const manifoldPressurePa = ambientPressurePa + boostBar * 100_000;
   const pressureRatio = manifoldPressurePa / ambientPressurePa;
-  const turbo = engine.turbocharger;
   const chargeTemperatureK = turbo
     ? calculateChargeTemperatureK(
       ambientTemperatureC,
@@ -125,9 +167,10 @@ export function calculateEnginePoint(
     ? clamp(maximumFuelMassFlowKgS / requiredFuelMassFlowKgS, 0, 1)
     : 1;
 
-  const rpmLimit = engine.geometry.redlineRpm;
-  const rpmFraction = rpm / rpmLimit;
-  const frictionMepBar = engine.baseFrictionMepBar + 0.55 * rpmFraction * rpmFraction;
+  // Superchargers take their drive power from the crankshaft.
+  const driveLossBar = turbo?.compressor === "roots" ? 0.9 * boostBar
+    : turbo?.compressor === "centrifugal" ? 0.6 * boostBar : 0;
+  const frictionMepBar = calculateFrictionMepBar(engine, rpm) + driveLossBar;
   const oilTemperaturePenalty = engine.condition.oilTemperatureC > 125
     ? clamp(1 - (engine.condition.oilTemperatureC - 125) * 0.0015, 0.8, 1)
     : 1;
@@ -138,8 +181,8 @@ export function calculateEnginePoint(
     * ((ambientTemperatureC + 273.15) / chargeTemperatureK)
     * healthFactor
     * oilTemperaturePenalty;
-  const mechanicallyLimited = indicatedBMEPBar > engine.maximumBMEPBar;
-  const cappedBMEPBar = Math.min(indicatedBMEPBar, engine.maximumBMEPBar);
+  const mechanicallyLimited = indicatedBMEPBar > mechanicalLimits.maximumBMEPBar;
+  const cappedBMEPBar = Math.min(indicatedBMEPBar, mechanicalLimits.maximumBMEPBar);
   const netBMEPBar = Math.max(0, cappedBMEPBar - frictionMepBar);
   const displacementM3ForTorque = displacementM3;
   const grossTorqueNm = netBMEPBar * 100_000 * displacementM3ForTorque / (4 * Math.PI);
@@ -172,10 +215,18 @@ export function calculateEnginePoint(
   const knockDerate = 1 - knockRisk * 0.20;
   const leanMixtureDerate = 1 - Math.max(0, engine.ecu.targetLambda - 0.90) * 0.20;
   const torqueNm = grossTorqueNm * limitingFactor * ignitionEfficiency * knockDerate * leanMixtureDerate;
+  // Convert the component BMEP ceiling to an output-torque ceiling using the
+  // same modeled friction and derates. This remains active after factory curve
+  // calibration, which is an empirical correction rather than extra hardware.
+  const mechanicalLimitTorqueNm = Math.max(
+    0,
+    mechanicalLimits.maximumBMEPBar - frictionMepBar,
+  ) * 100_000 * displacementM3ForTorque / (4 * Math.PI)
+    * limitingFactor * ignitionEfficiency * knockDerate * leanMixtureDerate;
   const powerKw = torqueNm * (rpm * 2 * Math.PI / 60) / 1_000;
 
   let limitReason: EngineSimulationPoint["limitReason"] = null;
-  if (mechanicallyLimited) limitReason = "mechanical";
+  if (mechanicallyLimited || mechanicallyRpmLimited) limitReason = "mechanical";
   else if (fuelSystemFactor < 0.999) limitReason = "fuel-system";
   else if (headFlowFactor < 0.999) limitReason = "cylinder-head";
   else if (knockRisk >= 0.4) limitReason = "knock";
@@ -195,12 +246,158 @@ export function calculateEnginePoint(
     knockRisk,
     targetLambda: engine.ecu.targetLambda,
     limitReason,
+    mechanicalLimitTorqueNm,
+    ...(mechanicallyLimited && mechanicalLimits.limitingComponentIds.length > 0
+      ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
+      : {}),
+    ...(mechanicallyRpmLimited && mechanicalLimits.rpmLimitComponentIds.length > 0
+      ? { mechanicalRpmLimitComponentIds: mechanicalLimits.rpmLimitComponentIds }
+      : {}),
+  };
+}
+
+
+/**
+ * Fits a fixed, smooth RPM-dependent correction to the first-principles estimate.
+ * Only the supplied factory peak power and torque are authoritative; intermediate
+ * points remain a modelled curve, not claimed OEM dyno data. The coefficients are
+ * stored on the stock engine, so parts and ECU changes still affect output.
+ */
+export function calibrateEngineOutput(
+  engine: EngineSpec,
+  rating: { peakPowerHp: number; peakTorqueNm: number },
+): EngineSpec {
+  validateEngineSpec(engine);
+  if (!Number.isFinite(rating.peakPowerHp) || rating.peakPowerHp <= 0
+    || !Number.isFinite(rating.peakTorqueNm) || rating.peakTorqueNm <= 0) {
+    throw new RangeError("Factory peak power and torque must be finite positive values.");
+  }
+
+  const referenceRpm = 1_000;
+  const effectiveRevLimit = Math.min(resolveEngineMechanicalLimits(engine).maximumRpm, engine.ecu.revLimiterRpm);
+  const startRpm = Math.ceil(engine.geometry.idleRpm / FACTORY_CALIBRATION_STEP_RPM) * FACTORY_CALIBRATION_STEP_RPM;
+  const points: Array<{ rpm: number; torqueNm: number; angularSpeed: number }> = [];
+  for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += FACTORY_CALIBRATION_STEP_RPM) {
+    const point = calculateUncalibratedEnginePoint(engine, rpm);
+    if (point.torqueNm > 0) {
+      points.push({ rpm: point.rpm, torqueNm: point.torqueNm, angularSpeed: point.rpm * 2 * Math.PI / 60 });
+    }
+  }
+  const finalPoint = calculateUncalibratedEnginePoint(engine, effectiveRevLimit);
+  if (finalPoint.torqueNm > 0) {
+    points.push({ rpm: finalPoint.rpm, torqueNm: finalPoint.torqueNm, angularSpeed: finalPoint.rpm * 2 * Math.PI / 60 });
+  }
+  if (points.length < 2) throw new Error(`Cannot calibrate engine ${engine.id}: insufficient positive dyno points.`);
+
+  // P/T = angular speed at the two curve maxima. Fit the exponent so this ratio
+  // matches the supplied rating, then fit one scale factor to the torque maximum.
+  const targetAngularSpeed = rating.peakPowerHp * WATTS_PER_MECHANICAL_HP / rating.peakTorqueNm;
+  const ratioForExponent = (exponent: number): number => {
+    let peakTorque = 0;
+    let peakPower = 0;
+    for (const point of points) {
+      const weight = Math.exp(exponent * Math.log(point.rpm / referenceRpm));
+      const weightedTorque = point.torqueNm * weight;
+      peakTorque = Math.max(peakTorque, weightedTorque);
+      peakPower = Math.max(peakPower, weightedTorque * point.angularSpeed);
+    }
+    return peakPower / peakTorque;
+  };
+
+  let lower = -32;
+  let upper = 32;
+  const lowerRatio = ratioForExponent(lower);
+  const upperRatio = ratioForExponent(upper);
+  if (targetAngularSpeed < lowerRatio - 1e-6 || targetAngularSpeed > upperRatio + 1e-6) {
+    throw new RangeError(
+      `Factory rating for ${engine.id} implies an impossible peak-power/torque RPM ratio for its rev range.`,
+    );
+  }
+  for (let iteration = 0; iteration < 72; iteration += 1) {
+    const middle = (lower + upper) / 2;
+    if (ratioForExponent(middle) < targetAngularSpeed) lower = middle;
+    else upper = middle;
+  }
+  const rpmExponent = (lower + upper) / 2;
+  let peakWeightedTorque = 0;
+  let peakTorqueRpm = startRpm;
+  for (const point of points) {
+    const weight = Math.exp(rpmExponent * Math.log(point.rpm / referenceRpm));
+    if (point.torqueNm * weight > peakWeightedTorque) {
+      peakWeightedTorque = point.torqueNm * weight;
+      peakTorqueRpm = point.rpm;
+    }
+  }
+  const uncalibratedPeakTorqueNm = Math.max(...points.map((point) => point.torqueNm));
+  const torqueScale = rating.peakTorqueNm / peakWeightedTorque;
+
+  return {
+    ...engine,
+    factoryOutputCalibration: {
+      ratedPeakPowerHp: rating.peakPowerHp,
+      ratedPeakTorqueNm: rating.peakTorqueNm,
+      torqueScale,
+      rpmExponent,
+      referenceRpm,
+      peakTorqueRpm,
+      uncalibratedPeakTorqueNm,
+    },
+  };
+}
+
+/** Returns one dyno point with the engine's fixed factory-output curve calibration applied. */
+export function calculateEnginePoint(
+  engine: EngineSpec,
+  requestedRpm: number,
+  ambientTemperatureC = 25,
+  ambientPressurePa = STANDARD_PRESSURE_PA,
+  boostOverrideBar?: number,
+): EngineSimulationPoint {
+  const point = calculateUncalibratedEnginePoint(
+    engine, requestedRpm, ambientTemperatureC, ambientPressurePa, boostOverrideBar,
+  );
+  const calibration = engine.factoryOutputCalibration;
+  if (!calibration) return point;
+
+  const multiplier = calibration.torqueScale
+    * Math.exp(calibration.rpmExponent * Math.log(point.rpm / calibration.referenceRpm));
+  let torqueNm = point.torqueNm * multiplier;
+  // The exponent alone would leave almost no torque at low rpm. Below the torque
+  // peak, hold a floor that follows the engine's own curve. It stays under the
+  // rated peak, so neither factory rating changes.
+  if (point.rpm < calibration.peakTorqueRpm) {
+    const floorShare = clamp(0.45 + (point.rpm - 1_000) * 0.0002, 0.45, 0.85);
+    torqueNm = Math.max(torqueNm, calibration.ratedPeakTorqueNm * floorShare
+      * Math.min(1, point.torqueNm / calibration.uncalibratedPeakTorqueNm));
+  }
+
+  // Factory curve calibration must not manufacture mechanical capacity.
+  // Clamp its corrected result to the torque ceiling derived from component
+  // BMEP ratings and preserve the hardware IDs in the diagnostic point.
+  const calibrationExceededMechanicalLimit = torqueNm > point.mechanicalLimitTorqueNm + 1e-9;
+  if (calibrationExceededMechanicalLimit) torqueNm = point.mechanicalLimitTorqueNm;
+
+  const powerKw = torqueNm * (point.rpm * 2 * Math.PI / 60) / 1_000;
+  const mechanicalLimits = calibrationExceededMechanicalLimit
+    ? resolveEngineMechanicalLimits(engine)
+    : undefined;
+  return {
+    ...point,
+    torqueNm,
+    powerKw,
+    powerHp: powerKw / KILOWATTS_PER_MECHANICAL_HP,
+    ...(calibrationExceededMechanicalLimit ? {
+      limitReason: "mechanical" as const,
+      ...(mechanicalLimits && mechanicalLimits.limitingComponentIds.length > 0
+        ? { mechanicalLimitComponentIds: mechanicalLimits.limitingComponentIds }
+        : {}),
+    } : {}),
   };
 }
 
 export function createEngineDynoCurve(
   engine: EngineSpec,
-  stepRpm = 250,
+  stepRpm = 25,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
 ): EngineSimulationPoint[] {
@@ -208,7 +405,7 @@ export function createEngineDynoCurve(
   if (!Number.isFinite(stepRpm) || stepRpm <= 0) throw new Error("Dyno RPM step must be greater than zero.");
 
   const curve: EngineSimulationPoint[] = [];
-  const effectiveRevLimit = Math.min(engine.geometry.redlineRpm, engine.ecu.revLimiterRpm);
+  const effectiveRevLimit = Math.min(resolveEngineMechanicalLimits(engine).maximumRpm, engine.ecu.revLimiterRpm);
   const startRpm = Math.ceil(engine.geometry.idleRpm / stepRpm) * stepRpm;
   for (let rpm = startRpm; rpm < effectiveRevLimit; rpm += stepRpm) {
     curve.push(calculateEnginePoint(engine, rpm, ambientTemperatureC, ambientPressurePa));

@@ -1,5 +1,6 @@
 import type { EngineECUSettings, EngineSpec } from "./types.js";
 import { validateEngineSpec } from "./validation.js";
+import { resolveEngineMechanicalLimits } from "./engineMechanicalLimits.js";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -18,7 +19,7 @@ export function normalizeEngineECUSettings(
   candidate: Partial<EngineECUSettings>,
 ): EngineECUSettings {
   const defaults = engine.ecu;
-  const mechanicalRedline = engine.geometry.redlineRpm;
+  const mechanicalRedline = resolveEngineMechanicalLimits(engine).maximumRpm;
   const minimumLimiter = engine.geometry.idleRpm + 500;
   const revLimiterRpm = Math.round(clamp(
     finiteOr(candidate.revLimiterRpm, defaults.revLimiterRpm),

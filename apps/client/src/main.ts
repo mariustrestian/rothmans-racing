@@ -4,10 +4,22 @@ import { VehicleLabScene } from "./scenes/VehicleLabScene";
 import { GarageScene } from "./scenes/GarageScene";
 import { PartsCatalogScene } from "./scenes/PartsCatalogScene";
 import { EngineTuningScene } from "./scenes/EngineTuningScene";
+import { ChassisTuningScene } from "./scenes/ChassisTuningScene";
 import { TransmissionTuningScene } from "./scenes/TransmissionTuningScene";
 import { VehicleDynamicsScene } from "./scenes/VehicleDynamicsScene";
-import { VehicleSpritePreviewScene } from "./scenes/VehicleSpritePreviewScene";
+import { ControlsScene } from "./scenes/ControlsScene";
+import { AppearanceScene } from "./scenes/AppearanceScene";
+import { RacingScene } from "./scenes/RacingScene";
+import { StarterScene } from "./scenes/StarterScene";
+import { ServiceScene } from "./scenes/ServiceScene";
+import { OnlineScene } from "./scenes/OnlineScene";
+import { BossScene } from "./scenes/BossScene";
+import { RewardScene } from "./scenes/RewardScene";
 import "./style.css";
+import "./career.css";
+import { installAudioUnlock } from "./audio/engineAudio";
+
+installAudioUnlock();
 
 const loadingElement = document.querySelector<HTMLDivElement>("#loading");
 let startupWatchdog: number | undefined;
@@ -38,7 +50,8 @@ try {
   new Phaser.Game({
     type: Phaser.AUTO,
     parent: "game-root",
-    backgroundColor: "#07131e",
+    backgroundColor: "#14161a",
+    input: { windowEvents: false },
     scale: { mode: Phaser.Scale.RESIZE, width: 1280, height: 720 },
     render: { antialias: true, roundPixels: false },
     scene: [
@@ -51,8 +64,16 @@ try {
       PartsCatalogScene,
       EngineTuningScene,
       TransmissionTuningScene,
+      ChassisTuningScene,
       VehicleDynamicsScene,
-      VehicleSpritePreviewScene,
+      ControlsScene,
+      RacingScene,
+      AppearanceScene,
+      StarterScene,
+      ServiceScene,
+      OnlineScene,
+      BossScene,
+      RewardScene,
     ],
   });
 } catch (error) {

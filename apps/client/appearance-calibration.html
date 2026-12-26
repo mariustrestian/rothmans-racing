@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rothmans Racing — Appearance Calibration</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, Segoe UI, sans-serif; background:#101012; color:#eee; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px; }
+    header { display:flex; justify-content:space-between; align-items:end; gap:18px; flex-wrap:wrap; margin:0 auto 18px; max-width:1440px; }
+    h1 { margin:0 0 6px; font-size:23px; letter-spacing:.02em; }
+    p { margin:0; color:#9b9ba2; font-size:13px; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; max-width:1440px; margin:0 auto 16px; }
+    select,button { background:#1b1b20; border:1px solid #393941; border-radius:7px; color:#eee; padding:9px 12px; font:inherit; }
+    select { min-width:280px; }
+    button { cursor:pointer; }
+    button:hover { border-color:#d33; }
+    .layers { display:flex; gap:10px; flex-wrap:wrap; margin-left:auto; }
+    label { display:flex; gap:6px; align-items:center; font-size:12px; color:#c7c7cc; }
+    input { accent-color:#df3434; }
+    main { display:grid; grid-template-columns:minmax(0,1fr) 270px; gap:16px; max-width:1440px; margin:auto; }
+    .stage,.sidebar { background:#17171b; border:1px solid #303037; border-radius:10px; }
+    .stage { padding:16px; min-height:350px; display:flex; align-items:center; justify-content:center; overflow:auto; }
+    .checker { background-color:#202024; background-image:linear-gradient(45deg,#29292f 25%,transparent 25%),linear-gradient(-45deg,#29292f 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#29292f 75%),linear-gradient(-45deg,transparent 75%,#29292f 75%); background-size:24px 24px; background-position:0 0,0 12px,12px -12px,-12px 0; }
+    canvas { display:block; max-width:100%; height:auto; image-rendering:auto; }
+    .sidebar { padding:15px; }
+    .sidebar h2 { margin:0 0 12px; font-size:14px; }
+    .stat { display:flex; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid #29292f; font-size:12px; }
+    .stat span:first-child { color:#96969e; }
+    .stat b { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+    .legend { display:grid; gap:8px; margin-top:18px; font-size:12px; color:#bbb; }
+    .swatch { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:7px; vertical-align:-1px; }
+    .note { margin-top:18px; padding:10px; border-left:2px solid #d34; background:#211719; color:#e1b7b7; font-size:12px; line-height:1.45; }
+    #status { max-width:1440px; margin:12px auto 0; font-size:12px; color:#92929a; }
+    @media(max-width:900px) { body { padding:12px; } main { grid-template-columns:1fr; } .layers { margin-left:0; } .stage { min-height:240px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Rothmans Racing / Appearance Calibration</h1>
+      <p>Диагностика геометрии стайлинга · 30 моделей · координаты в исходном PNG</p>
+    </div>
+    <p>DEV TOOL — не часть игрового интерфейса</p>
+  </header>
+  <div class="toolbar">
+    <select id="vehicle" aria-label="Выбрать автомобиль"></select>
+    <button id="prev" type="button">← Предыдущая</button>
+    <button id="next" type="button">Следующая →</button>
+    <button id="reset" type="button">Сбросить слои</button>
+    <div class="layers">
+      <label><input type="checkbox" data-layer="paint" checked> Кузов</label>
+      <label><input type="checkbox" data-layer="windows" checked> Стёкла</label>
+      <label><input type="checkbox" data-layer="keep" checked> Keep</label>
+      <label><input type="checkbox" data-layer="wheels" checked> Колёса</label>
+      <label><input type="checkbox" data-layer="anchors" checked> Якоря</label>
+      <label>Alpha cutoff <input id="alpha-cutoff" type="range" min="200" max="254" value="248" step="1"><b id="alpha-value">248</b></label>
+    </div>
+  </div>
+  <main>
+    <section class="stage checker"><canvas id="preview"></canvas></section>
+    <aside class="sidebar">
+      <h2 id="vehicleName">—</h2>
+      <div class="stat"><span>Размер PNG</span><b id="dimensions">—</b></div>
+      <div class="stat"><span>Центр заднего колеса</span><b id="rear">—</b></div>
+      <div class="stat"><span>Центр переднего колеса</span><b id="front">—</b></div>
+      <div class="stat"><span>Радиус шины / диска</span><b id="radii">—</b></div>
+      <div class="stat"><span>Полигоны стекла</span><b id="windowCount">—</b></div>
+      <div class="stat"><span>Keep regions</span><b id="keepCount">—</b></div>
+      <div class="legend">
+        <div><i class="swatch" style="background:#f04444"></i>Окрашиваемая зона</div>
+        <div><i class="swatch" style="background:#40c8ff"></i>Стёкла / тонировка</div>
+        <div><i class="swatch" style="background:#ffc04c"></i>Сохраняемые детали</div>
+        <div><i class="swatch" style="background:#8be36b"></i>Колёсные окружности</div>
+        <div><i class="swatch" style="background:#db9aff"></i>Спойлер / воздухозаборник</div>
+      </div>
+      <div class="note">Контуры — первый проход калибровки. Проверяй, не заходит ли красная зона на фон, стёкла, фары, молдинги и мягкие тени; не вырезает ли она окрашиваемые панели.</div>
+    </aside>
+  </main>
+  <div id="status">Загрузка списка автомобилей…</div>
+  <script type="module">
+    import { VEHICLE_SPRITE_ASSETS } from "/src/assets/vehicleSprites.ts";
+    import { getCarMask, MASK_AT } from "/src/assets/appearanceMasks.ts";
+    import { buildPaintMask } from "/src/race/paintCar.ts";
+    import { getWheelGeometry } from "/src/assets/wheelGeometry.ts";
+
+    const select = document.querySelector("#vehicle");
+    const canvas = document.querySelector("#preview");
+    const ctx = canvas.getContext("2d");
+    const status = document.querySelector("#status");
+    const alphaCutoff = document.querySelector("#alpha-cutoff");
+    const alphaValue = document.querySelector("#alpha-value");
+    const layers = Object.fromEntries([...document.querySelectorAll("[data-layer]")].map((input) => [input.dataset.layer, input]));
+    const ids = Object.keys(VEHICLE_SPRITE_ASSETS);
+    const imageCache = new Map();
+    let currentImage = null;
+
+    for (const id of ids) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = VEHICLE_SPRITE_ASSETS[id].label + " · " + id;
+      select.append(option);
+    }
+
+    function text(id, value) { document.getElementById(id).textContent = value; }
+    function point(p) { return [p[0] * MASK_AT, p[1] * MASK_AT]; }
+    function loadImage(id) {
+      if (imageCache.has(id)) return imageCache.get(id);
+      const asset = VEHICLE_SPRITE_ASSETS[id];
+      const image = new Image();
+      const promise = new Promise((resolve, reject) => {
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Не удалось загрузить " + asset.file));
+      });
+      image.src = "/assets/vehicles/racing/" + asset.file;
+      imageCache.set(id, promise);
+      return promise;
+    }
+    function drawPolygons(polygons, fill, stroke) {
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      for (const polygon of polygons ?? []) {
+        if (polygon.length < 3) continue;
+        ctx.beginPath();
+        polygon.forEach((raw, index) => {
+          const [x, y] = point(raw);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    function drawPaintMask(source, mask, wheels) {
+      const paintMask = buildPaintMask(source, mask, wheels, Number(alphaCutoff.value));
+      const overlay = document.createElement("canvas");
+      overlay.width = paintMask.width;
+      overlay.height = paintMask.height;
+      const overlayContext = overlay.getContext("2d");
+      overlayContext.drawImage(paintMask, 0, 0);
+      overlayContext.globalCompositeOperation = "source-in";
+      overlayContext.fillStyle = "#f04444";
+      overlayContext.fillRect(0, 0, overlay.width, overlay.height);
+      ctx.save();
+      ctx.globalAlpha = 0.48;
+      ctx.drawImage(overlay, 0, 0);
+      ctx.restore();
+    }
+    function drawAnchor(anchor, label) {
+      const [x, y] = point(anchor);
+      ctx.strokeStyle = "#db9aff";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 12, y); ctx.lineTo(x + 12, y); ctx.moveTo(x, y - 12); ctx.lineTo(x, y + 12); ctx.stroke();
+      ctx.fillStyle = "#f3d8ff";
+      ctx.font = "bold 12px Segoe UI";
+      ctx.fillText(label, x + 11, y - 8);
+    }
+    async function render() {
+      const id = select.value;
+      const asset = VEHICLE_SPRITE_ASSETS[id];
+      try {
+        currentImage = await loadImage(id);
+        const width = currentImage.naturalWidth;
+        const height = currentImage.naturalHeight;
+        canvas.width = width;
+        canvas.height = height;
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(currentImage, 0, 0);
+        const mask = getCarMask(id);
+        const wheels = getWheelGeometry(id, width, height);
+        if (mask && wheels && layers.paint.checked) drawPaintMask(currentImage, mask, wheels);
+        if (mask && layers.windows.checked) drawPolygons(mask.windows, "rgba(64,200,255,.36)", "#40c8ff");
+        if (mask && layers.keep.checked) drawPolygons(mask.keep, "rgba(255,192,76,.36)", "#ffc04c");
+        if (wheels && layers.wheels.checked) {
+          ctx.lineWidth = 3;
+          for (const [name, wheel] of [["rear", wheels.rear], ["front", wheels.front]]) {
+            ctx.beginPath(); ctx.arc(wheel.x, wheel.y, wheels.tyreRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = "#8be36b"; ctx.stroke();
+            ctx.beginPath(); ctx.arc(wheel.x, wheel.y, 3, 0, Math.PI * 2);
+            ctx.fillStyle = "#8be36b"; ctx.fill();
+            ctx.fillStyle = "#e2ffd7"; ctx.font = "bold 12px Segoe UI";
+            ctx.fillText(name, wheel.x + 7, wheel.y - 7);
+          }
+        }
+        if (mask && layers.anchors.checked) {
+          drawAnchor(mask.spoiler, "S");
+          drawAnchor(mask.hood, "H");
+        }
+        text("vehicleName", asset.label);
+        text("dimensions", width + " × " + height);
+        text("rear", Math.round(wheels.rear.x) + ", " + Math.round(wheels.rear.y));
+        text("front", Math.round(wheels.front.x) + ", " + Math.round(wheels.front.y));
+        text("radii", Math.round(wheels.tyreRadius) + " / " + Math.round(wheels.rimRadius));
+        text("windowCount", mask.windows.length);
+        text("keepCount", mask.keep.length);
+        status.textContent = "Показана " + (ids.indexOf(id) + 1) + " из " + ids.length + " · " + id + " · alpha cutoff " + alphaCutoff.value;
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    }
+    alphaCutoff.addEventListener("input", () => { alphaValue.textContent = alphaCutoff.value; render(); });
+    select.addEventListener("change", render);
+    document.querySelector("#prev").addEventListener("click", () => { select.selectedIndex = (select.selectedIndex + ids.length - 1) % ids.length; render(); });
+    document.querySelector("#next").addEventListener("click", () => { select.selectedIndex = (select.selectedIndex + 1) % ids.length; render(); });
+    document.querySelector("#reset").addEventListener("click", () => { Object.values(layers).forEach((input) => { input.checked = true; }); render(); });
+    Object.values(layers).forEach((input) => input.addEventListener("change", render));
+    render();
+  </script>
+</body>
+</html>
