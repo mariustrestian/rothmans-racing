@@ -25,7 +25,7 @@ export const VEHICLE_BUILD_SCHEMA_VERSION = 1 as const;
  * component systems can add slots without changing the meaning of existing
  * saves; a platform profile controls which slots actually exist on a car.
  */
-export type VehicleBuildSlotId = EnginePartCategory;
+export type VehicleBuildSlotId = EnginePartCategory | "intake-duct";
 
 export interface VehicleBuildSlotDefinition {
   id: VehicleBuildSlotId;
@@ -169,16 +169,37 @@ const CATEGORY_ORDER: readonly EnginePartCategory[] = [
 const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));
 
 export function getVehicleBuildSlotProfile(vehicle: VehicleSpec): VehicleBuildSlotProfile {
-  return {
-    profileId: `vehicle:${vehicle.id}:legacy-catalog`,
-    vehicleId: vehicle.id,
-    slots: CATEGORY_ORDER.map((category) => ({
+  const slots = new Map<string, VehicleBuildSlotDefinition>();
+  for (const category of CATEGORY_ORDER) {
+    slots.set(category, {
       id: category,
       label: CATEGORY_LABELS[category],
-      cardinality: "single" as const,
+      cardinality: "single",
       maxItems: 1,
       allowedCategories: [category],
-    })),
+    });
+  }
+  for (const part of ENGINE_PART_CATALOG) {
+    const slotId = part.slotId ?? part.category;
+    const existing = slots.get(slotId);
+    if (existing) {
+      if (!existing.allowedCategories.includes(part.category)) {
+        slots.set(slotId, { ...existing, allowedCategories: [...existing.allowedCategories, part.category] });
+      }
+    } else {
+      slots.set(slotId, {
+        id: slotId as VehicleBuildSlotId,
+        label: slotId === "intake-duct" ? "Intake duct" : slotId,
+        cardinality: "single",
+        maxItems: 1,
+        allowedCategories: [part.category],
+      });
+    }
+  }
+  return {
+    profileId: `vehicle:${vehicle.id}:physical-slots-v1`,
+    vehicleId: vehicle.id,
+    slots: [...slots.values()],
   };
 }
 
@@ -229,7 +250,7 @@ export function createVehicleBuildFromLegacy(
   const installedComponents: InstalledComponentRef[] = assembled.installedParts.map((part) => ({
     definitionId: part.id,
     instanceId: `legacy:${part.id}`,
-    slotId: part.category,
+    slotId: (part.slotId ?? part.category) as VehicleBuildSlotId,
   }));
 
   return {
@@ -465,7 +486,7 @@ export function validateVehicleBuild(
       continue;
     }
 
-    if (part.category !== installed.slotId || !slot.allowedCategories.includes(part.category)) {
+    if ((part.slotId ?? part.category) !== installed.slotId || !slot.allowedCategories.includes(part.category)) {
       issues.push({
         code: "slot-category-mismatch",
         message: `${part.name} cannot be installed in slot "${installed.slotId}".`,
