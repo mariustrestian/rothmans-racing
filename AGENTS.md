@@ -308,3 +308,10 @@ The steady-state engine model supports an optional estimated turbine exhaust-mas
 ## Transient turbine-driven spool response (26.12.2026)
 
 For turbochargers with an explicit turbine exhaust-flow capacity, transient boost rise now scales with estimated exhaust mass flow relative to that capacity. Low exhaust flow therefore produces a slower boost rise; increasing flow approaches the configured nominal response time. Boost decay retains its existing coast-down time constant. Superchargers and legacy turbo definitions without turbine capacity retain the previous response. This remains a first-order response-rate approximation: it does not integrate turbo shaft inertia, turbine enthalpy, compressor maps, wastegate control or exhaust pulse energy. A powertrain regression test compares early boost build with and without a turbine-flow capacity. Tests are authored but not executed locally.
+
+
+## Flow-constrained transient turbo spool (26.12.2026)
+
+The transient turbine-drive estimate now reuses the engine model's constrained full-load mass-flow result instead of estimating exhaust flow from displacement, requested boost and target AFR alone. Compressor choke, intake/exhaust path restrictions, cylinder-head flow and injector/pump delivery therefore also constrain the exhaust mass used by the spool response. Pedal position scales that full-load flow as a first-order approximation. The powertrain passes its already-resolved mechanical limits to avoid resolving them again in the hot simulation loop.
+
+This improves consistency between the steady-state airflow/fuelling model and transient spool, but it is still not a compressor/turbine map or shaft-energy balance: turbine inlet temperature/pressure, efficiency maps, shaft inertia and wastegate control remain unmodelled. Regression coverage checks that a deliberately choked compressor also reduces transient spool. Tests have been authored but not executed locally.
