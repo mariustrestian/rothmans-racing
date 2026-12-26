@@ -25,7 +25,7 @@ export const VEHICLE_BUILD_SCHEMA_VERSION = 1 as const;
  * component systems can add slots without changing the meaning of existing
  * saves; a platform profile controls which slots actually exist on a car.
  */
-export type VehicleBuildSlotId = EnginePartCategory | "intake-duct";
+export type VehicleBuildSlotId = string;
 
 export interface VehicleBuildSlotDefinition {
   id: VehicleBuildSlotId;
