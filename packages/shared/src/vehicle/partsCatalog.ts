@@ -135,7 +135,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     },
   },
   {
-    id: "injectors-750cc",
+    id: "injectors-750cc", slotId: "injectors",
     name: "750 cc/min Injector Set",
     manufacturer: "Rothmans Parts Lab",
     category: "fuel-system",
@@ -419,18 +419,32 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
       intercoolerEffectiveness: 0.72, boostRiseTimeS: 0.38, chokeMassFlowKgS: 0.38 } },
   },
   {
-    id: "injectors-1000cc", name: "1000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    id: "injectors-1000cc", slotId: "injectors", name: "1000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "High-flow injectors for builds whose airflow demand exceeds the 750 cc/min set.",
     technicalEffect: "1000 cc/min per injector",
     weightDeltaKg: 0.5, referencePriceCredits: 950, compatibility: INLINE_FOUR_OR_SIX,
     effects: { fuelSystem: { injectorFlowCcMin: 1_000 } },
   },
   {
-    id: "injectors-1300cc", name: "1300 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    id: "injectors-1300cc", slotId: "injectors", name: "1300 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "Very high-flow injectors intended for high-output forced-induction configurations.",
     technicalEffect: "1300 cc/min per injector",
     weightDeltaKg: 0.6, referencePriceCredits: 1_450, compatibility: INLINE_FOUR_OR_SIX,
     effects: { fuelSystem: { injectorFlowCcMin: 1_300 } },
+  },
+  {
+    id: "injectors-1600cc", slotId: "injectors", name: "1600 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    description: "Large-frame motorsport injectors for high-output builds; the factory injector count and duty-cycle ceiling remain in force.",
+    technicalEffect: "1600 cc/min per injector",
+    weightDeltaKg: 0.8, referencePriceCredits: 1_950, compatibility: INLINE_FOUR_OR_SIX,
+    effects: { fuelSystem: { injectorFlowCcMin: 1_600 } },
+  },
+  {
+    id: "injectors-2000cc", slotId: "injectors", name: "2000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    description: "Very high-capacity motorsport injectors for extreme forced-induction builds; injector latency remains modelled from the engine specification.",
+    technicalEffect: "2000 cc/min per injector",
+    weightDeltaKg: 1.0, referencePriceCredits: 2_650, compatibility: INLINE_FOUR_OR_SIX,
+    effects: { fuelSystem: { injectorFlowCcMin: 2_000 } },
   },
   {
     id: "fuel-pump-450", name: "450 L/h Brushless Fuel Pump", manufacturer: "Rothmans Parts Lab", category: "fuel-pump",
