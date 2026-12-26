@@ -77,3 +77,16 @@ test('all 23 additional cars reproduce their factory peak power and torque', () 
     assert.ok(torqueError < 0.001, `${vehicle.id}: peak torque ${summary.peakTorque.torqueNm} Nm vs ${rating.ratedPeakTorqueNm} Nm`);
   }
 });
+
+test('the selected Skyline R34 coupe and W140 engine variants match their OEM references', () => {
+  const skyline = VEHICLE_CATALOG.find((vehicle) => vehicle.id === 'nissan-skyline-r34-25gt-turbo-rb25det');
+  assert.equal(skyline.chassis.curbMassKg, 1410);
+  assert.equal(skyline.engine.factoryOutputCalibration.ratedPeakTorqueNm, 363);
+  assert.equal(skyline.engine.geometry.displacementCc, 2498);
+  assert.equal(skyline.transmission.finalDriveRatio, 4.111);
+
+  const w140 = VEHICLE_CATALOG.find((vehicle) => vehicle.id === 'mercedes-s500-w140-m119');
+  assert.equal(w140.engine.geometry.displacementCc, 4973);
+  assert.equal(w140.engine.geometry.compressionRatio, 10.0);
+  assert.equal(w140.engine.factoryOutputCalibration.ratedPeakTorqueNm, 470);
+});
