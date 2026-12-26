@@ -318,6 +318,7 @@ export interface ChassisSpec {
   wheelbaseMm?: number;
   /** Approximate CG height above the road, used by the launch/traction model. */
   centerOfGravityHeightMm?: number;
+  /** Reference fuel load in kg; included separately in operating mass. */
   fuelMassKg: number;
   frontWeightDistribution: number;
   dragCoefficient: number;
