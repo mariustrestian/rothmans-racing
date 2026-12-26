@@ -306,11 +306,16 @@ function calculateUncalibratedEnginePoint(
   const turbineInletTemperatureK = ambientTemperatureC + 273.15
     + (fuelMassFlowKgS * FUEL_LOWER_HEATING_VALUE_J_KG * exhaustEnergyFraction)
       / Math.max(1e-6, exhaustMassFlowKgS * exhaustHeatCapacityJKgK);
+  const hasExhaustDrivenTurbo = turbo !== undefined && (turbo.compressor ?? "turbo") === "turbo";
   const turbineExpansionRatio = turbo?.turbineExpansionRatio ?? 2;
   const turbineEfficiency = turbo?.turbineEfficiency ?? 0.65;
   const turbineSpecificWorkJKg = exhaustHeatCapacityJKgK * turbineInletTemperatureK
     * (1 - Math.pow(1 / turbineExpansionRatio, 0.248)) * turbineEfficiency;
-  const turbinePowerKw = exhaustMassFlowKgS * turbineSpecificWorkJKg / 1_000;
+  // A Roots/centrifugal supercharger has no exhaust turbine. Keep its exhaust
+  // temperature diagnostic separate, but never expose fictitious turbine power.
+  const turbinePowerKw = hasExhaustDrivenTurbo
+    ? exhaustMassFlowKgS * turbineSpecificWorkJKg / 1_000
+    : 0;
 
   // Superchargers take their drive power from the crankshaft.
   const driveLossBar = turbo?.compressor === "roots" ? 0.9 * boostBar
