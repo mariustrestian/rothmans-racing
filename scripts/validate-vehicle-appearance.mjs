@@ -162,6 +162,9 @@ for (const [id, file] of sprites) {
   if (!Array.isArray(car.tilt) || car.tilt.length !== 2 || !car.tilt.every(Number.isFinite)) {
     errors.push(id + ": invalid body tilt calibration");
   }
+  if (car.factoryWing !== undefined && typeof car.factoryWing !== "boolean") {
+    errors.push(id + ": invalid factory-wing metadata");
+  }
   if (car.arch !== undefined && !(Number.isFinite(car.arch) && car.arch > 0)) {
     errors.push(id + ": invalid wheel-arch calibration");
   }
