@@ -15,7 +15,7 @@ export const VEHICLE_INFO: Record<string, { short: string; engine: string; facto
   "dacia-1310-14": { short: "Dacia 1310", engine: "1.4 OHV, атмосферный", factory: "62.1 hp, 100 Н·м", color: "Жёлтый", lengthM: 4.39 },
   "mercedes-amg-g63-w463-m177": { short: "Mercedes-AMG G 63", engine: "4.0 M177 V8 Biturbo", factory: "577.0 hp, 850 Н·м", color: "Серый", lengthM: 4.87 },
   "volkswagen-golf-3-gti-16v-abf": { short: "Volkswagen Golf III GTI 16V", engine: "2.0 ABF 16V, атмосферный", factory: "147.9 hp, 180 Н·м", color: "Тёмно-зелёный", lengthM: 4.02 },
-  "honda-civic-ek4-vti-b16a2": { short: "Honda Civic EK4 VTi", engine: "1.6 B16A2 VTEC, атмосферный", factory: "157.8 hp, 150 Н·м", color: "Красный", lengthM: 4.18 },
+  "honda-civic-ek4-vti-b16a2": { short: "Honda Civic EK4 VTi", engine: "1.6 B16A2 VTEC, атмосферный", factory: "157.8 hp, 153 Н·м", color: "Красный", lengthM: 4.18 },
   "lamborghini-huracan-lp610-4": { short: "Lamborghini Huracán", engine: "5.2 V10, атмосферный", factory: "601.7 hp, 560 Н·м", color: "Оранжевый", lengthM: 4.46 },
   "mitsubishi-lancer-evo-viii-4g63": { short: "Mitsubishi Lancer Evolution VIII", engine: "2.0 4G63 Turbo", factory: "276.2 hp, 392 Н·м", color: "Синий", lengthM: 4.49 },
   "bmw-m5-f90-s63b44t4": { short: "BMW M5 F90", engine: "4.4 S63 V8 Biturbo", factory: "591.8 hp, 750 Н·м", color: "Синий", lengthM: 4.96 },
