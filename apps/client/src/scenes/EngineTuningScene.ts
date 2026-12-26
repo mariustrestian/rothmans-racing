@@ -1,8 +1,7 @@
-import { buildVehicleWithParts, normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
+import { normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
 import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { loadEngineECUSettings, saveEngineECUSettings } from "../state/ecuStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadInstalledPartIds } from "../state/career";
 import { loadBuiltVehicle } from "../state/currentBuild";
 import { formatNumber, h } from "../ui/dom";
 import { dynoChart } from "../ui/dynoChart";
@@ -27,8 +26,15 @@ export class EngineTuningScene extends DomScene {
     const results = h("div", { class: "results" });
     const showResults = (): void => {
       const base = getSelectedVehicle();
-      const tuned = buildVehicleWithParts(base, loadInstalledPartIds(base.id)).vehicle;
-      const factory = summarizeVehicle(tuned);
+      const tuned = loadBuiltVehicle();
+      const factoryVehicle = {
+        ...tuned,
+        engine: {
+          ...tuned.engine,
+          ecu: normalizeEngineECUSettings(tuned.engine, base.engine.ecu),
+        },
+      };
+      const factory = summarizeVehicle(factoryVehicle);
       tuned.engine = { ...tuned.engine, ecu: settings };
       const summary = summarizeVehicle(tuned);
       const risk = summary.peakPower.knockRisk;
@@ -57,7 +63,10 @@ export class EngineTuningScene extends DomScene {
     showResults();
     return [
       pageTitle("Блок управления двигателем", "Изменения сохраняются сразу.",
-        button("Вернуть заводские", () => { saveEngineECUSettings({ ...engine.ecu }); this.refresh(); }, "ghost")),
+        button("Вернуть заводские", () => {
+          saveEngineECUSettings(normalizeEngineECUSettings(engine, getSelectedVehicle().engine.ecu));
+          this.refresh();
+        }, "ghost")),
       h("div", { class: "grid split" },
         panel("Калибровка",
           field("boostTargetBar", "Наддув", 0, boostMax, 0.05, (v) => `${formatNumber(v, 2)} бар`,
