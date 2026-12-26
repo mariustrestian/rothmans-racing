@@ -157,7 +157,7 @@ export const ADDITIONAL_VEHICLES = [
   makeVehicle({
     id: "mercedes-amg-gt43-m256", displayName: "Mercedes-AMG GT 43 4-Door", modelYear: 2021,
     factoryOutput: { peakPowerHp: 362, peakTorqueNm: 500 },
-    drivetrain: "awd", transmissionType: "automatic", tankL: 80,
+    drivetrain: "awd", transmissionType: "automatic", tankL: 66,
     chassis: { curbMassKg: 1965, driverMassKg: 75, wheelbaseMm: 2951, centerOfGravityHeightMm: 525,
       fuelMassKg: 0, frontWeightDistribution: 0.54, dragCoefficient: 0.32, frontalAreaM2: 2.35,
       rollingResistanceCoefficient: 0.012 },
