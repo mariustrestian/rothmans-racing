@@ -142,3 +142,15 @@
 Добавлены regression tests для корректированных данных, нормализации DIN/EU mass, и количества передач всех 23 дополнительных автомобилей. Camaro 2SS mass 1705 kg теперь явно помечена как оценка тестовой массы, а не заводская manual figure.
 
 Обязательные проверки всё ещё не запускались в этой среде. Перед завершением этапа выполнить typecheck, build, shared tests, appearance validator и PNG alpha audit. Не считать добавленные тесты пройденными до реального запуска.
+
+## Исправления спецификаций после сверки первоисточников
+
+Дополнительно уточнены данные отдельных конфигураций:
+
+- Honda Civic EK4 VTi B16A2: S4C 5-я передача 0.875 и final drive 4.266 вместо значений B16A4/другой версии; wheelbase 2620 mm. Заводской размер 195/55R15 подтверждён и оставлен.
+- Renault Mégane III 1.6 VVT 110: TL4 030 6MT; gear ratios и final drive 16/71 переведены из tooth counts.
+- Škoda Octavia I 1.8T AGU: final drive скорректирован на 3.684 для 1.8 110 kW 02J application.
+- Nissan Skyline R34 25GT Turbo 2000: использован Nissan 2000 brochure для coupe 5MT; 280 PS / 363 Nm / 1410 kg.
+- Audi 100 C4 2.3E: FWD sedan wheelbase 2687 mm, curb mass 1370 kg.
+
+Regression coverage теперь включает эти параметры, gearbox ratios для выбранных Golf/Evo/Shelby, и число передач у всех 23 дополнительных автомобилей. Изменения ещё не прогонялись локально; тесты пока только добавлены.
