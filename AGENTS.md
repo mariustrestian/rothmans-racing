@@ -209,3 +209,5 @@ GT 43 4MATIC+ 2021 tank capacity corrected from 80 L to 66 L per the Mercedes-Be
 Added regression coverage that the 66 L GT 43, 48 L Dacia 1310 and 45 L Civic EK4 tank capacities propagate through the current petrol-density calculation into `chassis.fuelMassKg`.
 
 Russian UI consistency: all 23 additional vehicle factory-output labels in `vehicleInfo.ts` now use `л.с.` and Russian decimal commas instead of the English `hp` notation, matching the original seven vehicle entries.
+
+Vehicle-info localization pass: all 23 additional factory power labels now use Russian `л.с.` notation/decimal commas, and generic engine descriptors (turbo, biturbo, supercharged, boxer) are localized while retaining OEM engine codes and proper names.
