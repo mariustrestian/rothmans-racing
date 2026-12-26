@@ -3,7 +3,7 @@
  *
  * Factory figures (power/torque/engine geometry/kerb mass/selected gearbox data) are
  * taken from the cited manufacturer brochures, workshop data or model-specific
- * technical references listed in the accompanying research notes.
+ * technical references listed in docs/VEHICLE_CATALOG_RESEARCH_NOTES.md.
  *
  * The stock dyno curves are calibrated to the supplied factory peak hp/Nm figures.
  * The exact peak figures are targets; intermediate RPM points remain modelled, not
