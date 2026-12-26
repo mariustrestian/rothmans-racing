@@ -328,6 +328,23 @@ export function validateEngineSpec(engine: EngineSpec): void {
   if (engine.turbocharger?.turbineFlowCapacityKgS !== undefined) {
     requireFinitePositive(engine.turbocharger.turbineFlowCapacityKgS, "Turbine exhaust-flow capacity");
   }
+  if (engine.turbocharger?.turbineEfficiency !== undefined) {
+    requireRange(engine.turbocharger.turbineEfficiency, 0.2, 0.9, "Turbine efficiency");
+  }
+  if (engine.turbocharger?.turbineExpansionRatio !== undefined) {
+    requireRange(engine.turbocharger.turbineExpansionRatio, 1.05, 5, "Turbine expansion ratio");
+  }
+  if (engine.turbocharger?.shaftInertiaKgM2 !== undefined) {
+    requireRange(engine.turbocharger.shaftInertiaKgM2, 1e-7, 0.01, "Turbo shaft inertia");
+  }
+  if (engine.turbocharger?.maximumShaftSpeedRpm !== undefined) {
+    requireRange(engine.turbocharger.maximumShaftSpeedRpm, 20_000, 300_000, "Maximum turbo shaft speed");
+  }
+  if (engine.turbocharger?.shaftInertiaKgM2 !== undefined
+    && (engine.turbocharger.turbineEfficiency === undefined
+      || engine.turbocharger.turbineExpansionRatio === undefined)) {
+    throw new Error("Energy-based turbo spool requires turbine efficiency and expansion ratio.");
+  }
   for (const [key, value] of Object.entries(engine.airPath ?? {})) requireFinitePositive(value, `Air path ${key}`);
   for (const [key, value] of Object.entries(engine.cooling ?? {})) requireFinitePositive(value, `Cooling ${key}`);
   if (engine.fuelSystem.injectorDeadTimeMs !== undefined) {
