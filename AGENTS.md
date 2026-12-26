@@ -344,3 +344,8 @@ Turbocharger specs may provide an optional compressor map sampled at increasing 
 ## Turbo model consistency follow-up (26.12.2026)
 
 The compressor map is already implemented as a sparse one-dimensional pressure-ratio envelope; this follow-up does not duplicate it or assign speculative maps to stock cars. Exhaust turbine power is now reported only for exhaust-driven turbochargers. Roots and centrifugal superchargers retain compressor shaft demand and crankshaft drive loss, but no longer appear to produce turbine shaft power. The transient turbo path now passes ambient absolute pressure through both its steady boost estimate and flow-based turbine spool estimate. Regression tests cover zero turbine power for naturally aspirated/mechanically supercharged engines, map efficiency effects, and lower corrected airflow at reduced ambient pressure. Tests are authored but not run locally.
+
+
+## Turbo abuse exposure feeds existing wear/fault system (26.12.2026)
+
+The race report now records time spent in the latched turbo overspeed state and time materially above the ECU boost target. The existing career wear model consumes these values: overspeed/overboost add a small additional engine-condition penalty, and turbo overspeed increases the weight of the existing boost-leak fault. Exposure is counted only during the green-light race phase and only for the player's turbocharged car. No parallel persistent turbo-health store was introduced; this deliberately reuses the existing aggregate condition and fault persistence until per-component condition is wired end-to-end. Regression tests cover additional wear and deterministic boost-leak selection under severe abuse. Tests are authored but not run locally.
