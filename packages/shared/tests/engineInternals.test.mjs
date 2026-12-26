@@ -4,7 +4,9 @@ import {
   applyEngineECUSettings,
   calculateEnginePoint,
   createEngineDynoCurve,
+  createPowertrainState,
   getRevLimitRpm,
+  stepPowertrain,
   normalizeEngineECUSettings,
   prototypeTurboCoupe,
   resolveEngineMechanicalLimits,
@@ -206,4 +208,22 @@ test("engine validation rejects an internal RPM limit too close to idle", () => 
     () => validateVehicleSpec(vehicle),
     /at least 500 RPM above idle/,
   );
+});
+
+test("the transient engine integrator never exceeds a fitted component RPM ceiling", () => {
+  const vehicle = withInternals();
+  vehicle.engine.internals.connectingRods[0].maximumRpm = { value: 3_000, provenance };
+  vehicle.engine = applyEngineECUSettings(vehicle.engine, {
+    ...vehicle.engine.ecu,
+    revLimiterRpm: 9_000,
+  });
+
+  const state = createPowertrainState(vehicle);
+  const controls = { throttle: 1, brake: 0, clutchEngagement: 0 };
+  const environment = { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 };
+  for (let frame = 0; frame < 360; frame += 1) {
+    stepPowertrain(vehicle, state, controls, environment, 1 / 60);
+  }
+
+  assert.ok(state.engineRpm <= 3_000 + 1e-9, `engine oversped to ${state.engineRpm} RPM`);
 });
