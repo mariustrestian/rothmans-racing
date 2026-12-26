@@ -133,8 +133,8 @@ export const CAR_MASKS: Record<string, CarMask> = {
 
 type MaskProfile = "sedan" | "coupe" | "hatch" | "suv" | "wagon" | "mpv";
 
-/** Body/window proportions for new sprites. These are individually classified starter masks,
- * not reused polygons: all coordinates are derived from each original PNG's own dimensions. */
+/** Vehicle classes are retained only for an unregistered future-sprite fallback.
+ * Every currently registered vehicle has explicit per-asset glass/keep geometry below. */
 const ADDITIONAL_MASK_PROFILES: Record<string, MaskProfile> = {
   "mercedes-sls-amg-m159": "coupe",
   "mercedes-amg-gt43-m256": "sedan",

@@ -22,11 +22,24 @@ The current appearance pipeline is split across:
 ### Confirmed implementation findings
 
 1. Seven vehicles have hand-authored masks in `CAR_MASKS`.
-2. The other 23 now have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in `ADDITIONAL_MASK_GEOMETRY`. All 30 vehicles now derive the repaint silhouette from the PNG alpha channel, suppressing soft-shadow pixels below a configurable near-opaque threshold. The temporary 23 guessed outer paint polygons have been removed from the renderer. The threshold can be previewed per vehicle in the calibration page; glass/keep regions and wheel geometry still require individual visual rework. The default cutoff is 248/255, and the page allows 200–254 to be previewed before changing the production default.
+2. The other 23 have individually keyed glass polygons, keep-colour regions and spoiler/hood anchors in `ADDITIONAL_MASK_GEOMETRY`. All 30 derive the repaint silhouette from PNG alpha. The temporary guessed outer paint polygons are not used. A screenshot-guided first contour pass has now refined the keep-colour polygons across all 30 vehicles; the E39 side glass was split at its B-pillar, the GT 43 panes were separated, and the G63 spare tyre was explicitly excluded from repainting. This remains a first pass pending live renderer QA. The default alpha cutoff is 248/255; the calibration page allows 200–254 to be previewed.
 3. Seven vehicles have fixed pixel wheel measurements. The other 23 have per-ID normalized measurements. Their first-pass centres and radii have now been re-aligned against the source sprite previews; these remain pending in-browser verification for tyre edge fit, wheel-arch occlusion and ride-height combinations.
 4. Existing visual options are shared across vehicles: paint, finish, wheels, rim colour, tint, ride-height drop, decals, decal colour, neon, spoiler and intake.
 5. The renderer uses a shared procedural drawing recipe for wheel styles, spoilers, intakes and decals. Their pixel dimensions and ride-height drop are now normalized against each vehicle’s measured tyre/rim radius, rather than being identical raw pixel values across sprites of very different resolutions. Garage neon is anchored to the measured tyre contact line instead of the bottom edge of the PNG canvas.
 6. The previous wheel lookup silently substituted generic coordinates for unknown IDs. That could make an uncalibrated vehicle appear to work while rendering wheels in the wrong place. The current alpha-mask change also invalidates the previous first-pass paint-hull polygons; those guessed contours are no longer used.
+
+## Screenshot-guided geometry pass — commit `4592a0ea`
+
+All 30 diagnostic captures in `calibration-screenshots` were reviewed. They were captured at commit `69999b`, before the switch to source-alpha repainting. The glass, keep-colour, wheel and anchor geometry in those captures matched the then-current feature branch; the red paint hull overlay is stale and must not be used to judge the current repaint boundary.
+
+The first per-vehicle keep-colour refinement is now authored in `appearanceMasks.ts`:
+
+- Lamp, mirror, handle and visible trim exclusion regions are individual polygons instead of broad rectangular boxes.
+- The E39's side-glass region is split so the B-pillar is not tinted; the GT 43's rear and front side panes are separated.
+- The G63's rear-mounted spare tyre is protected from body repainting.
+- Existing wheel centres and radii were left unchanged.
+
+This is a geometry authoring pass, not a completed in-game sign-off. The current masks still need inspection with the live source-alpha renderer and the actual tint/paint combinations. In particular, confirm that narrow pillars, lamp housings, black trim and transparent shadow fringes remain untouched.
 
 ## Change already made
 
@@ -79,42 +92,42 @@ All 30 registered IDs must be accounted for. The list below is the expected rost
 
 | Vehicle ID | Mask | Wheel geometry | Visual QA |
 |---|---|---|---|
-| dacia-duster-i-k9k | pending | pending | pending |
-| mercedes-w202-c180-m111 | pending | pending | pending |
-| bmw-e39-520i-m54b22 | pending | pending | pending |
-| toyota-corolla-e120-3zzfe | pending | pending | pending |
-| lada-2114-21114 | pending | pending | pending |
-| lada-priora-21126 | pending | pending | pending |
-| opel-astra-f-c16se | pending | pending | pending |
-| mercedes-sls-amg-m159 | pending | pending | pending |
-| mercedes-amg-gt43-m256 | pending | pending | pending |
-| audi-100-c4-23e-aar | pending | pending | pending |
-| bmw-e36-325i-m50b25 | pending | pending | pending |
-| chevrolet-camaro-2ss-lt1 | pending | pending | pending |
-| dacia-1310-14 | pending | pending | pending |
-| mercedes-amg-g63-w463-m177 | pending | pending | pending |
-| volkswagen-golf-3-gti-16v-abf | pending | pending | pending |
-| honda-civic-ek4-vti-b16a2 | pending | pending | pending |
-| lamborghini-huracan-lp610-4 | pending | pending | pending |
-| mitsubishi-lancer-evo-viii-4g63 | pending | pending | pending |
-| bmw-m5-f90-s63b44t4 | pending | pending | pending |
-| renault-megane-3-16-k4m | pending | pending | pending |
-| ford-shelby-gt500-2013-trinity | pending | pending | pending |
-| nissan-skyline-r34-25gt-turbo-rb25det | pending | pending | pending |
-| skoda-octavia-1u-18t-agu | pending | pending | pending |
-| volkswagen-passat-b5-18t-aeb | pending | pending | pending |
-| audi-rs6-c7-40tfsi-v8 | pending | pending | pending |
-| renault-scenic-3-16-k4m | pending | pending | pending |
-| subaru-impreza-wrx-gd-ej205 | pending | pending | pending |
-| volkswagen-touareg-7l-32-v6 | pending | pending | pending |
-| lada-vaz-2106-16 | pending | pending | pending |
-| mercedes-s500-w140-m119 | pending | pending | pending |
+| dacia-duster-i-k9k | first pass | structural pass | pending |
+| mercedes-w202-c180-m111 | first pass | structural pass | pending |
+| bmw-e39-520i-m54b22 | first pass | structural pass | pending |
+| toyota-corolla-e120-3zzfe | first pass | structural pass | pending |
+| lada-2114-21114 | first pass | structural pass | pending |
+| lada-priora-21126 | first pass | structural pass | pending |
+| opel-astra-f-c16se | first pass | structural pass | pending |
+| mercedes-sls-amg-m159 | first pass | structural pass | pending |
+| mercedes-amg-gt43-m256 | first pass | structural pass | pending |
+| audi-100-c4-23e-aar | first pass | structural pass | pending |
+| bmw-e36-325i-m50b25 | first pass | structural pass | pending |
+| chevrolet-camaro-2ss-lt1 | first pass | structural pass | pending |
+| dacia-1310-14 | first pass | structural pass | pending |
+| mercedes-amg-g63-w463-m177 | first pass | structural pass | pending |
+| volkswagen-golf-3-gti-16v-abf | first pass | structural pass | pending |
+| honda-civic-ek4-vti-b16a2 | first pass | structural pass | pending |
+| lamborghini-huracan-lp610-4 | first pass | structural pass | pending |
+| mitsubishi-lancer-evo-viii-4g63 | first pass | structural pass | pending |
+| bmw-m5-f90-s63b44t4 | first pass | structural pass | pending |
+| renault-megane-3-16-k4m | first pass | structural pass | pending |
+| ford-shelby-gt500-2013-trinity | first pass | structural pass | pending |
+| nissan-skyline-r34-25gt-turbo-rb25det | first pass | structural pass | pending |
+| skoda-octavia-1u-18t-agu | first pass | structural pass | pending |
+| volkswagen-passat-b5-18t-aeb | first pass | structural pass | pending |
+| audi-rs6-c7-40tfsi-v8 | first pass | structural pass | pending |
+| renault-scenic-3-16-k4m | first pass | structural pass | pending |
+| subaru-impreza-wrx-gd-ej205 | first pass | structural pass | pending |
+| volkswagen-touareg-7l-32-v6 | first pass | structural pass | pending |
+| lada-vaz-2106-16 | first pass | structural pass | pending |
+| mercedes-s500-w140-m119 | first pass | structural pass | pending |
 
 ## Work sequence
 
 1. Pixel-audit all 30 source PNGs. Complete: all are 8-bit RGBA, all contain transparent pixels, and the audit records alpha coverage and bounds. The extended audit also separates soft, medium and near-opaque alpha bands to distinguish soft shadows from the solid vehicle silhouette. All 30 registered PNGs were decoded and sampled at the pixel level. Every sprite contains fully transparent pixels (29.51%–48.82% of the full frame) and partially transparent pixels (0.12%–8.45%). The gray surround visible in previews is therefore not a fully opaque rectangular background. This audit confirms alpha presence and coverage, but does not by itself certify that every semi-transparent edge or shadow is visually clean.
 2. Re-align all 23 normalized wheel layouts against their source previews. Complete as a first pass; strict source-bound checks now reject tyre circles that would be clipped by the PNG. In-browser arch fit and suspension QA remain pending.
-3. Verify source-alpha paint isolation and all vehicle-specific glass/keep-out traces in-game. Tune a per-asset alpha threshold if needed; refine any window polygon that spills onto painted panels.
+3. Screenshot-guided first-pass glass/keep-out and keep-colour refinement is complete for all 30 profiles. Verify source-alpha paint isolation and every vehicle-specific trace in-game; tune a per-asset alpha threshold if needed and correct any polygon that spills onto painted panels.
 4. Verify wheel geometry and wheel-arch occlusion for each sprite.
 5. Calibrate decal/aero anchors and per-vehicle scale where required.
 6. Add automated structural checks for complete IDs, finite coordinates, positive radii and geometry within each source image. `npm run validate:vehicle-appearance` checks ID coverage, per-vehicle glass/anchor coverage, source-alpha paint mode and tyre-circle bounds against the source PNG dimensions.
