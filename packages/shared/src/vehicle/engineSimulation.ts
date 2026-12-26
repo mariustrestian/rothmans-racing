@@ -228,6 +228,14 @@ function calculateUncalibratedEnginePoint(
   const chokeFactor = choke === undefined ? 1 : Math.min(1, choke / (unrestrictedAirKgS * airPathFactor));
   const airMassFlowKgS = unrestrictedAirKgS * airPathFactor * chokeFactor;
 
+  // Isentropic ideal-gas compressor work, corrected by the configured compressor
+  // efficiency. This is a diagnostic shaft-power demand, not yet balanced against
+  // turbine output; the latter needs exhaust-side temperature/pressure data.
+  const compressorSpecificWorkJkg = AIR_GAS_CONSTANT * (ambientTemperatureC + 273.15)
+    * (Math.pow(pressureRatio, (AIR_HEAT_CAPACITY_RATIO - 1) / AIR_HEAT_CAPACITY_RATIO) - 1)
+    / (turbo?.compressorEfficiency ?? 1);
+  const compressorPowerKw = airMassFlowKgS * compressorSpecificWorkJkg / 1_000;
+
   // Flow-bench CFM is measured at a fixed pressure differential. The 0.8
   // utilization coefficient is a calibration constant for this first game model.
   const headFlowCapacityKgS = engine.cylinderHead.maxFlowCfmPerCylinder
@@ -321,6 +329,7 @@ function calculateUncalibratedEnginePoint(
     intakeAirTemperatureC: chargeTemperatureC,
     volumetricEfficiency,
     airMassFlowKgS,
+    compressorPowerKw,
     fuelMassFlowKgS: Math.min(requiredFuelMassFlowKgS, maximumFuelMassFlowKgS),
     ignitionAdvanceDeg,
     ignitionEfficiency,
