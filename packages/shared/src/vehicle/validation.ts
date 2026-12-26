@@ -383,6 +383,12 @@ export function validateEngineSpec(engine: EngineSpec): void {
     if (engine.turbocharger.boostDecayTimeS !== undefined) {
       requireRange(engine.turbocharger.boostDecayTimeS, 0.03, 2, "Turbo boost decay time");
     }
+    if (engine.turbocharger.wastegateResponseTimeS !== undefined) {
+      requireRange(engine.turbocharger.wastegateResponseTimeS, 0.02, 1, "Wastegate response time");
+    }
+    if (engine.turbocharger.wastegateControlBandBar !== undefined) {
+      requireRange(engine.turbocharger.wastegateControlBandBar, 0.02, 0.5, "Wastegate control band");
+    }
     if (engine.turbocharger.fullBoostRpm <= engine.turbocharger.boostStartRpm) {
       throw new Error("Full-boost RPM must be greater than boost-start RPM.");
     }
