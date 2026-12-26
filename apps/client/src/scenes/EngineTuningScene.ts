@@ -1,4 +1,4 @@
-import { buildVehicleWithParts, normalizeEngineECUSettings, summarizeVehicle } from "@rothmans/shared";
+import { buildVehicleWithParts, normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
 import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { loadEngineECUSettings, saveEngineECUSettings } from "../state/ecuStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
@@ -50,7 +50,8 @@ export class EngineTuningScene extends DomScene {
       format: (value: number) => string, hint?: string): HTMLElement =>
       slider({ id: key, label, min, max, step, value: settings[key], format, hint, onInput: (value) => update(key, value) });
 
-    const { redlineRpm, idleRpm } = engine.geometry;
+    const { idleRpm } = engine.geometry;
+    const redlineRpm = resolveEngineMechanicalLimits(engine).maximumRpm;
     const boostMax = engine.turbocharger?.maxBoostBar ?? 0;
     const launchMin = Math.min(redlineRpm - 300, Math.max(idleRpm + 300, 1500));
     showResults();
