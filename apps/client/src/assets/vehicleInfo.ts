@@ -21,7 +21,7 @@ export const VEHICLE_INFO: Record<string, { short: string; engine: string; facto
   "bmw-m5-f90-s63b44t4": { short: "BMW M5 F90", engine: "4.4 S63 V8 Biturbo", factory: "591.8 hp, 750 Н·м", color: "Синий", lengthM: 4.96 },
   "renault-megane-3-16-k4m": { short: "Renault Mégane III", engine: "1.6 K4M 16V, атмосферный", factory: "108.5 hp, 151 Н·м", color: "Оранжевый", lengthM: 4.3 },
   "ford-shelby-gt500-2013-trinity": { short: "Shelby GT500", engine: "5.8 Trinity V8 Supercharged", factory: "662 hp, 856 Н·м", color: "Серый", lengthM: 4.78 },
-  "nissan-skyline-r34-25gt-turbo-rb25det": { short: "Nissan Skyline R34 25GT Turbo", engine: "2.5 RB25DET NEO Turbo", factory: "276.2 hp, 343 Н·м", color: "Синий", lengthM: 4.6 },
+  "nissan-skyline-r34-25gt-turbo-rb25det": { short: "Nissan Skyline R34 25GT Turbo", engine: "2.5 RB25DET NEO Turbo", factory: "276.2 hp, 363 Н·м", color: "Синий", lengthM: 4.6 },
   "skoda-octavia-1u-18t-agu": { short: "Škoda Octavia I 1.8T", engine: "1.8 AGU Turbo", factory: "147.9 hp, 210 Н·м", color: "Серебристый", lengthM: 4.51 },
   "volkswagen-passat-b5-18t-aeb": { short: "Volkswagen Passat B5 1.8T", engine: "1.8 AEB Turbo", factory: "147.9 hp, 210 Н·м", color: "Тёмно-синий", lengthM: 4.67 },
   "audi-rs6-c7-40tfsi-v8": { short: "Audi RS6 Avant C7", engine: "4.0 TFSI V8 Biturbo", factory: "552.3 hp, 700 Н·м", color: "Красный", lengthM: 4.98 },
