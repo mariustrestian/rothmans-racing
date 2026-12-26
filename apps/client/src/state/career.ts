@@ -45,7 +45,7 @@ function write(state: CareerState): boolean {
       updatePersistedVehicleBuild(vehicleId, (build) => {
         build.installedComponents = car.installed.flatMap((id) => {
           const part = getEnginePart(id);
-          return part ? [{ definitionId: id, instanceId: `legacy:${id}`, slotId: part.category }] : [];
+          return part ? [{ definitionId: id, instanceId: `legacy:${id}`, slotId: part.slotId ?? part.category }] : [];
         });
         build.orphanedLegacyPartIds = [...new Set([
           ...build.orphanedLegacyPartIds,
