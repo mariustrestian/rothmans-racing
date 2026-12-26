@@ -187,3 +187,5 @@ The appearance validator now accepts and validates these three shape types, chec
 - checks factory-wing metadata and cosmetic option implementation coverage.
 
 Fixed one genuine self-intersection in the Renault Scénic III keep mask by reordering the traced points. A direct static audit fetched all 30 PNG headers and checked all 30 masks, wheel circles, anchors, and polygon topology: no remaining geometry errors found. The same checks are still to be run via `npm run validate:vehicle-appearance` in the full project environment.
+
+Mask-line rendering detail width now scales with source PNG resolution (`max(1.5, width / 256)`) rather than being capped at a fixed pixel size, so high-resolution sprites retain proportionate trim/glass edges. The validator also fails if the polygon/line/point rendering helper is removed. `docs/VISUAL_APPEARANCE_CALIBRATION.md` records the manual 30-asset static audit; full npm checks and the visual option matrix remain pending.
