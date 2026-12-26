@@ -214,3 +214,13 @@ Vehicle-info localization pass: all 23 additional factory power labels now use R
 
 The appearance validator now also enforces Russian factory power/torque units (`л.с.` and `Н·м`) in every `vehicleInfo.ts` entry; a static audit found all 30/30 labels compliant.
 The Subaru EJ205 display description was refined to the natural Russian term `оппозитный турбомотор`.
+
+## Vehicle mass convention (approved 2026-12-26)
+
+The user approved the second mass model for all 30 vehicles:
+- `chassis.curbMassKg` is vehicle mass excluding fuel, with operating fluids/equipment; it excludes the driver too.
+- `chassis.fuelMassKg` is a separate reference fuel load.
+- `chassis.driverMassKg` remains separate.
+- For the 23 additional vehicles, the factory DIN/kerb reference mass includes a 90% tank load. The catalogue now computes that load from `tankL * 0.9 * engine.fuelSystem.fuelDensityKgL`, subtracts it from `curbMassKg`, and stores it in `fuelMassKg`.
+- The seven original vehicles retain their existing modelled reference fuel loads; those masses are subtracted from their former chassis mass fields so the combined vehicle + fuel reference mass remains unchanged.
+- This is a static reference fuel load at present. Runtime fuel depletion and a variable tank quantity are not yet implemented; do not describe `fuelMassKg` as dynamically updated until that system exists.
