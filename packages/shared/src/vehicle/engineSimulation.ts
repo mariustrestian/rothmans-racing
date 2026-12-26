@@ -123,22 +123,25 @@ export function calculateTurbineSpoolFactor(
   throttle: number,
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
+  mechanicalLimits?: EngineMechanicalLimits,
 ): number {
   const turbo = engine.turbocharger;
   if (!turbo || (turbo.compressor ?? "turbo") !== "turbo"
     || turbo.turbineFlowCapacityKgS === undefined) return 1;
   const safeThrottle = clamp(throttle, 0, 1);
   if (safeThrottle <= 0) return 0;
-  const safeRpm = clamp(rpm, engine.geometry.idleRpm, engine.geometry.redlineRpm);
-  const requestedBoost = calculateBoostBar(engine, safeRpm);
-  const pressureRatio = (ambientPressurePa + requestedBoost * 100_000) / ambientPressurePa;
-  const density = ambientPressurePa / (AIR_GAS_CONSTANT * (ambientTemperatureC + 273.15));
-  const airFlow = engine.geometry.displacementCc / 1_000_000
-    * safeRpm / 120 * calculateVolumetricEfficiency(engine, safeRpm)
-    * density * pressureRatio * safeThrottle;
-  const afr = engine.fuelSystem.stoichiometricAfr * engine.ecu.targetLambda;
-  const exhaustFlow = airFlow * (1 + 1 / afr);
-  return clamp(exhaustFlow / turbo.turbineFlowCapacityKgS, 0, 1);
+
+  // Use the same constrained airflow/fuelling result as the dyno model. This
+  // makes compressor choke, intake/exhaust restrictions, head flow and fuel
+  // delivery limits reduce the exhaust flow available to accelerate the turbo.
+  // The full-load point is scaled by pedal position as a first-order estimate;
+  // it is not a turbine enthalpy or shaft-power calculation.
+  const limits = mechanicalLimits ?? resolveEngineMechanicalLimits(engine);
+  const point = calculateValidatedEnginePoint(
+    engine, limits, rpm, ambientTemperatureC, ambientPressurePa,
+  );
+  const estimatedExhaustFlowKgS = (point.airMassFlowKgS + point.fuelMassFlowKgS) * safeThrottle;
+  return clamp(estimatedExhaustFlowKgS / turbo.turbineFlowCapacityKgS, 0, 1);
 }
 
 function calculateFrictionMepBar(engine: EngineSpec, rpm: number): number {
