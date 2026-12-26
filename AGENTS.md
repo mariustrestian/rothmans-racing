@@ -242,3 +242,22 @@ Change: `2c49243`. This is a defensive runtime guard; it does not establish that
 Appearance validation now also checks that both the garage and appearance preview call `carImage()`, and that live race visuals retain the shared `dressCar()` path plus explicit sprite, wheel and mask calibration guards. This is static integration coverage only; it does not replace browser screenshots or the full visual combination matrix.
 
 Change: `88c48be`. No local test command has been executed yet.
+
+## Tuning catalogue expansion (26.12.2026)
+
+Expanded the existing parts catalogue with 20 additional selectable hardware variants, bringing the current catalogue to 51 definitions. New entries cover:
+- Small-frame ball-bearing and twin-scroll turbocharger options, with explicit boost response, efficiency and compressor choke-flow limits.
+- 1000/1300 cc/min injector sets and a 450 L/h fuel pump.
+- Compact and competition intercoolers, competition radiator and thermostatic oil-cooler package.
+- Stage 1 and Stage 3 camshaft profiles, big-valve cylinder head, sealed cold-air intake and 76 mm exhaust.
+- Higher-capacity forged piston/rod package, ultralight flywheel, triple-plate clutch, close-ratio gearbox, drag slicks and Stage 3 weight reduction.
+
+Every new part has a unique stable ID and Russian UI name/description. A static ID audit found no duplicate catalogue IDs and no missing Russian UI entries.
+
+Important model limitations are stated in descriptions where relevant: twin-scroll flange fitment, intake temperature reduction, oil thermostat behaviour, gearbox gearset ratios and detailed component stress are not yet independently simulated. New definitions still use the current broad-category replacement slots; they are alternative choices within a category, not yet independently stackable physical components. The next catalogue/architecture task is to move those definitions onto physical slot IDs and dependency/fitment rules, while retaining legacy IDs and save migration.
+
+Commits:
+- `446b981` — expand the shared performance-parts catalogue.
+- `27fddbf` — add Russian names and descriptions for the new parts.
+
+Local typecheck, build and shared tests have not been run because the user currently has no terminal access. Do not mark the new catalogue as runtime-verified until those checks are executed.
