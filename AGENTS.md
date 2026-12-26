@@ -290,3 +290,8 @@ Added two adjustable manifold-referenced fuel-pressure regulator options in thei
 ## Expanded fuel hardware (26.12.2026)
 
 Added 2500 and 3000 cc/min injector sets plus 525 and 650 L/h brushless pump options. Injector sets share the existing injector physical slot; pump upgrades share the independent fuel-pump slot, so replacing either cannot displace the pressure regulator or the other fuel component. Pump ratings are deliberately treated as nominal fixed-flow ceilings: pressure/voltage delivery curves, current draw and wiring voltage drop are not represented. Regression coverage checks slot-local replacement and resolved hardware ratings. Tests have been authored but not executed locally.
+
+
+## Intake and exhaust flow hardware (26.12.2026)
+
+Added four independently selectable physical components: 70 mm throttle body, tubular exhaust manifold, 3-inch downpipe and high-flow sports catalyst. They share the existing modelled intake/exhaust capacity factors but occupy separate slots, so a complete airflow path can be upgraded without replacing the airbox, front duct, intake manifold or 76 mm cat-back exhaust. Effects are deliberately modest and multiplicative. The current model does not simulate throttle response, exhaust pulse tuning, catalyst conversion/temperature, sound or emissions. Regression coverage checks slot coexistence and that resolved intake/exhaust capacities rise. Tests have been authored but not executed locally.
