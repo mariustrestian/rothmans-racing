@@ -79,6 +79,29 @@ test("the rev limiter caps speed when the driver never shifts", () => {
 });
 
 
+test("turbine flow capacity also governs transient spool rate", () => {
+  const stock = getVehicleById("dacia-duster-i-k9k");
+  const restricted = {
+    ...stock,
+    engine: {
+      ...stock.engine,
+      turbocharger: { ...stock.engine.turbocharger, turbineFlowCapacityKgS: 0.2 },
+    },
+  };
+  const stockState = createPowertrainState(stock);
+  const restrictedState = createPowertrainState(restricted);
+  const heldRpm = stock.engine.turbocharger.fullBoostRpm + 200;
+  for (let i = 0; i < 15; i += 1) {
+    stockState.engineRpm = heldRpm;
+    restrictedState.engineRpm = heldRpm;
+    const controls = { throttle: 1, brake: 0, clutchEngagement: 0 };
+    stepPowertrain(stock, stockState, controls, ENV, 1 / 60);
+    stepPowertrain(restricted, restrictedState, controls, ENV, 1 / 60);
+  }
+  assert.ok(stockState.inductionBoostBar > restrictedState.inductionBoostBar,
+    "lower exhaust-flow-to-turbine-capacity ratio should slow boost build");
+});
+
 test("turbo boost builds with spool lag and decays after throttle lift", () => {
   const vehicle = getVehicleById("dacia-duster-i-k9k");
   const state = createPowertrainState(vehicle);
