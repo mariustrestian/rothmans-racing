@@ -216,6 +216,29 @@ test('fuel pressure regulators have one independent slot and scale injector flow
     'higher injector differential pressure must increase available injector flow when the pump is not limiting');
 });
 
+
+test('throttle body, exhaust manifold, downpipe and catalyst stack in independent flow slots', () => {
+  const ids = [
+    'cold-air-intake', 'intake-throttle-body-70mm', 'intake-ram-air', 'intake-manifold-plenum',
+    'exhaust-manifold-tubular', 'exhaust-downpipe-3in', 'exhaust-high-flow-cat', 'exhaust-76mm',
+  ];
+  const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
+  const slots = build.installedComponents.map((item) => item.slotId).sort();
+  assert.deepEqual(slots, [
+    'exhaust', 'exhaust-catalyst', 'exhaust-downpipe', 'exhaust-manifold',
+    'intake', 'intake-duct', 'intake-manifold', 'throttle-body',
+  ]);
+  assert.equal(validateVehicleBuild(build, vehicle).filter((issue) => issue.severity === 'error').length, 0);
+
+  const stock = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle)).vehicle.engine.airPath;
+  const upgraded = resolveVehicleBuild(vehicle, build).vehicle.engine.airPath;
+  assert.ok(upgraded.intakeCapacityKgS > stock.intakeCapacityKgS);
+  assert.ok(upgraded.exhaustCapacityKgS > stock.exhaustCapacityKgS);
+
+  const replaced = installEnginePart(vehicle, ids, 'exhaust-downpipe-3in');
+  assert.deepEqual(replaced.sort(), ids.slice().sort());
+});
+
 test('intake duct, manifold and airbox occupy independent physical slots', () => {
   const ids = ['cold-air-intake', 'intake-ram-air', 'intake-manifold-plenum'];
   const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
