@@ -202,3 +202,10 @@ test('Civic EK4 B16A2 uses its factory S4C ratios, final drive and wheelbase', (
   assert.equal(civic.engine.factoryOutputCalibration.ratedPeakTorqueNm, 153);
   assert.deepEqual([civic.frontTires.widthMm, civic.frontTires.aspectRatio, civic.frontTires.rimDiameterIn], [195, 55, 15]);
 });
+
+test('selected fuel tank capacities propagate into fuel mass', () => {
+  const byId = (id) => VEHICLE_CATALOG.find((vehicle) => vehicle.id === id);
+  assert.equal(byId('mercedes-amg-gt43-m256').chassis.fuelMassKg, 66 * 0.745);
+  assert.equal(byId('dacia-1310-14').chassis.fuelMassKg, 48 * 0.745);
+  assert.equal(byId('honda-civic-ek4-vti-b16a2').chassis.fuelMassKg, 45 * 0.745);
+});
