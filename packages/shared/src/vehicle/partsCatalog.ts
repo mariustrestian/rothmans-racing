@@ -447,6 +447,20 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: { fuelSystem: { injectorFlowCcMin: 2_000 } },
   },
   {
+    id: "fuel-pressure-regulator-350", slotId: "fuel-pressure-regulator", name: "Adjustable Fuel Pressure Regulator 3.5 bar", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    description: "A manifold-referenced regulator set to 350 kPa injector differential pressure. Injector flow rises with the square root of pressure; pump delivery remains capped by its rated flow.",
+    technicalEffect: "350 kPa differential pressure · injector flow ×1.080",
+    weightDeltaKg: 0.35, referencePriceCredits: 320, compatibility: ANY,
+    effects: { fuelSystem: { injectorDifferentialPressureKpa: 350 } },
+  },
+  {
+    id: "fuel-pressure-regulator-400", slotId: "fuel-pressure-regulator", name: "Adjustable Fuel Pressure Regulator 4.0 bar", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    description: "A manifold-referenced regulator set to 400 kPa injector differential pressure. Higher pressure increases injector flow but does not increase the pump's independently modelled delivery ceiling.",
+    technicalEffect: "400 kPa differential pressure · injector flow ×1.155",
+    weightDeltaKg: 0.4, referencePriceCredits: 420, compatibility: ANY,
+    effects: { fuelSystem: { injectorDifferentialPressureKpa: 400 } },
+  },
+  {
     id: "fuel-pump-450", name: "450 L/h Brushless Fuel Pump", manufacturer: "Rothmans Parts Lab", category: "fuel-pump",
     description: "A brushless high-flow pump with more delivery headroom than the in-tank 340 L/h unit.",
     technicalEffect: "450 L/h nominal delivery",
