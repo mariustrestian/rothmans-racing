@@ -119,3 +119,35 @@ test('2010 Mégane III 1.6 VVT 110 uses the six-speed TL4 030 gearbox', () => {
   assert.deepEqual(megane.transmission.gearRatios, [3.727, 2.105, 1.452, 1.114, 0.914, 0.732]);
   assert.equal(megane.transmission.finalDriveRatio, 4.4375);
 });
+
+test('all additional vehicle transmissions have the selected forward gear count', () => {
+  const expectedGears = {
+    'mercedes-sls-amg-m159': 7,
+    'mercedes-amg-gt43-m256': 9,
+    'audi-100-c4-23e-aar': 5,
+    'bmw-e36-325i-m50b25': 5,
+    'chevrolet-camaro-2ss-lt1': 6,
+    'dacia-1310-14': 5,
+    'mercedes-amg-g63-w463-m177': 9,
+    'volkswagen-golf-3-gti-16v-abf': 5,
+    'honda-civic-ek4-vti-b16a2': 5,
+    'lamborghini-huracan-lp610-4': 7,
+    'mitsubishi-lancer-evo-viii-4g63': 6,
+    'bmw-m5-f90-s63b44t4': 8,
+    'renault-megane-3-16-k4m': 6,
+    'ford-shelby-gt500-2013-trinity': 6,
+    'nissan-skyline-r34-25gt-turbo-rb25det': 5,
+    'skoda-octavia-1u-18t-agu': 5,
+    'volkswagen-passat-b5-18t-aeb': 5,
+    'audi-rs6-c7-40tfsi-v8': 8,
+    'renault-scenic-3-16-k4m': 6,
+    'subaru-impreza-wrx-gd-ej205': 5,
+    'volkswagen-touareg-7l-32-v6': 6,
+    'lada-vaz-2106-16': 5,
+    'mercedes-s500-w140-m119': 5,
+  };
+  for (const [id, count] of Object.entries(expectedGears)) {
+    const vehicle = VEHICLE_CATALOG.find((item) => item.id === id);
+    assert.equal(vehicle.transmission.gearRatios.length, count, id + ' forward gears');
+  }
+});
