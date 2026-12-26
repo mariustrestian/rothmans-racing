@@ -377,6 +377,24 @@ export function validateEngineSpec(engine: EngineSpec): void {
     requireRange(engine.turbocharger.maxBoostBar, 0, 4, "Maximum boost");
     requireRange(engine.turbocharger.compressorEfficiency, 0.4, 0.9, "Compressor efficiency");
     requireRange(engine.turbocharger.intercoolerEffectiveness, 0, 1, "Intercooler effectiveness");
+    const compressorMap = engine.turbocharger.compressorMap;
+    if (compressorMap !== undefined) {
+      if (compressorMap.points.length < 2) {
+        throw new Error("Compressor map requires at least two pressure-ratio samples.");
+      }
+      let previousPressureRatio = 0;
+      for (const [index, point] of compressorMap.points.entries()) {
+        requireRange(point.pressureRatio, 1, 6, `Compressor map pressure ratio ${index}`);
+        requireRange(point.surgeCorrectedMassFlowKgS, 0.001, 2, `Compressor map surge flow ${index}`);
+        requireRange(point.chokeCorrectedMassFlowKgS, 0.002, 3, `Compressor map choke flow ${index}`);
+        requireRange(point.peakEfficiency, 0.35, 0.9, `Compressor map efficiency ${index}`);
+        if (point.pressureRatio <= previousPressureRatio
+          || point.chokeCorrectedMassFlowKgS <= point.surgeCorrectedMassFlowKgS) {
+          throw new Error("Compressor map samples must have increasing pressure ratios and choke flow above surge flow.");
+        }
+        previousPressureRatio = point.pressureRatio;
+      }
+    }
     if (engine.turbocharger.boostRiseTimeS !== undefined) {
       requireRange(engine.turbocharger.boostRiseTimeS, 0.05, 3, "Turbo boost rise time");
     }
