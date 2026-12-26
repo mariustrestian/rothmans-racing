@@ -151,3 +151,23 @@ test('all additional vehicle transmissions have the selected forward gear count'
     assert.equal(vehicle.transmission.gearRatios.length, count, id + ' forward gears');
   }
 });
+
+test('corrected source-backed engine and transmission data remains stable', () => {
+  const byId = (id) => VEHICLE_CATALOG.find((vehicle) => vehicle.id === id);
+  const dacia = byId('dacia-1310-14');
+  assert.equal(dacia.engine.geometry.displacementCc, 1397);
+  assert.equal(dacia.engine.geometry.boreMm, 76);
+  assert.equal(dacia.engine.geometry.strokeMm, 77);
+  assert.equal(dacia.engine.geometry.compressionRatio, 9.0);
+  assert.equal(dacia.chassis.curbMassKg, 940);
+
+  const megane = byId('renault-megane-3-16-k4m');
+  assert.equal(megane.engine.geometry.displacementCc, 1598);
+  assert.equal(megane.engine.geometry.compressionRatio, 9.7);
+  assert.equal(megane.transmission.gearRatios.length, 6);
+
+  const audi = byId('audi-100-c4-23e-aar');
+  assert.equal(audi.engine.geometry.displacementCc, 2309);
+  assert.equal(audi.engine.factoryOutputCalibration.ratedPeakTorqueNm, 186);
+  assert.equal(audi.chassis.curbMassKg, 1370);
+});
