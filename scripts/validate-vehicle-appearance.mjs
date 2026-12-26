@@ -7,6 +7,10 @@ const assets = resolve(root, "apps/client/src/assets");
 const source = readFileSync(resolve(assets, "appearanceCalibration.ts"), "utf8");
 const { code } = transformSync(source, { loader: "ts", format: "esm" });
 const { CALIBRATION } = await import("data:text/javascript," + encodeURIComponent(code));
+const appearanceSource = readFileSync(resolve(root, "packages/shared/src/career/appearance.ts"), "utf8");
+const { code: appearanceCode } = transformSync(appearanceSource, { loader: "ts", format: "esm" });
+const { LOOK_SLOTS } = await import("data:text/javascript," + encodeURIComponent(appearanceCode));
+const paintCarSource = readFileSync(resolve(root, "apps/client/src/race/paintCar.ts"), "utf8");
 
 const spriteSource = readFileSync(resolve(assets, "vehicleSprites.ts"), "utf8");
 const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \{[\s\S]*?key: "([^"]+)", file: "([^"]+\.png)"/gm)];
@@ -32,6 +36,14 @@ function dimensions(file) {
 }
 
 const errors = [];
+for (const { slot, options } of LOOK_SLOTS) {
+  for (const option of options) {
+    if (option.id === "stock" || option.color) continue;
+    if (!paintCarSource.includes('"'+option.id+'"') && !paintCarSource.includes("'"+option.id+"'")) {
+      errors.push("look option has no renderer implementation: " + slot + ":" + option.id);
+    }
+  }
+}
 const calibrationIds = new Set(Object.keys(CALIBRATION));
 const spriteFiles = new Map();
 const spriteKeys = new Map();
