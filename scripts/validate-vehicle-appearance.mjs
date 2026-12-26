@@ -13,7 +13,7 @@ const { LOOK_SLOTS } = await import("data:text/javascript," + encodeURIComponent
 const paintCarSource = readFileSync(resolve(root, "apps/client/src/race/paintCar.ts"), "utf8");
 
 const spriteSource = readFileSync(resolve(assets, "vehicleSprites.ts"), "utf8");
-const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \{[\s\S]*?key: "([^"]+)", file: "([^"]+\.png)"/gm)];
+const spriteEntries = [...spriteSource.matchAll(/^  "([^"]+)": \{[\s\S]*?key: "([^"]+)",\s*file: "([^"]+\.png)"/gm)];
 const sprites = new Map(spriteEntries.map((match) => [match[1], match[3]]));
 const spriteTextureKeys = new Map(spriteEntries.map((match) => [match[1], match[2]]));
 const vehicleInfoSource = readFileSync(resolve(assets, "vehicleInfo.ts"), "utf8");
