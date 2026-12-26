@@ -70,6 +70,18 @@ test("removing the turbo kit also removes the intercooler that needed it", () =>
   assert.deepEqual(without, []);
 });
 
+test("compressor shaft-power demand rises with pressure ratio and is zero without boost", () => {
+  const naturallyAspirated = calculateEnginePoint(mercedes.engine, 4_000);
+  const turboStock = calculateEnginePoint(duster.engine, 2_500);
+  const turboStage1 = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle;
+  const turboUpgraded = calculateEnginePoint(turboStage1.engine, 2_500);
+
+  assert.equal(naturallyAspirated.compressorPowerKw, 0);
+  assert.ok(turboStock.compressorPowerKw > 0);
+  assert.ok(turboUpgraded.compressorPowerKw > turboStock.compressorPowerKw);
+  assert.ok(Number.isFinite(turboUpgraded.compressorPowerKw));
+});
+
 test("turbine exhaust-flow capacity limits steady boost independently of compressor choke", () => {
   const base = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle;
   const unrestricted = {
