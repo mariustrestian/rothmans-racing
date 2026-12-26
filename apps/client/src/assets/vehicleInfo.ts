@@ -26,7 +26,7 @@ export const VEHICLE_INFO: Record<string, { short: string; engine: string; facto
   "volkswagen-passat-b5-18t-aeb": { short: "Volkswagen Passat B5 1.8T", engine: "1.8 AEB, турбо", factory: "147,9 л.с., 210 Н·м", color: "Тёмно-синий", lengthM: 4.67 },
   "audi-rs6-c7-40tfsi-v8": { short: "Audi RS6 Avant C7", engine: "4.0 TFSI V8, битурбо", factory: "552,3 л.с., 700 Н·м", color: "Красный", lengthM: 4.98 },
   "renault-scenic-3-16-k4m": { short: "Renault Scénic III", engine: "1.6 K4M 16V, атмосферный", factory: "108,5 л.с., 151 Н·м", color: "Белый", lengthM: 4.34 },
-  "subaru-impreza-wrx-gd-ej205": { short: "Subaru Impreza WRX GD", engine: "2.0 EJ205, оппозитный турбо", factory: "215 л.с., 292 Н·м", color: "Серебристый", lengthM: 4.41 },
+  "subaru-impreza-wrx-gd-ej205": { short: "Subaru Impreza WRX GD", engine: "2.0 EJ205, оппозитный турбомотор", factory: "215 л.с., 292 Н·м", color: "Серебристый", lengthM: 4.41 },
   "volkswagen-touareg-7l-32-v6": { short: "Volkswagen Touareg I", engine: "3.2 VR6, атмосферный", factory: "217 л.с., 305 Н·м", color: "Серый", lengthM: 4.75 },
   "lada-vaz-2106-16": { short: "VAZ-2106", engine: "1.6 ВАЗ-2106, атмосферный", factory: "74,5 л.с., 116 Н·м", color: "Красный", lengthM: 4.16 },
   "mercedes-s500-w140-m119": { short: "Mercedes-Benz S 500 W140", engine: "5.0 M119 V8, атмосферный", factory: "315,6 л.с., 470 Н·м", color: "Синий", lengthM: 5.11 },
