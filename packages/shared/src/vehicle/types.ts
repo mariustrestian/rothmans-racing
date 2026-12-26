@@ -85,6 +85,10 @@ export interface EngineFactoryOutputCalibration {
   torqueScale: number;
   rpmExponent: number;
   referenceRpm: number;
+  /** RPM of the calibrated torque peak; the low-rpm floor applies below it. */
+  peakTorqueRpm: number;
+  /** Highest uncalibrated torque of the stock engine, so upgrades also raise the floor. */
+  uncalibratedPeakTorqueNm: number;
 }
 
 export interface EngineSpec {

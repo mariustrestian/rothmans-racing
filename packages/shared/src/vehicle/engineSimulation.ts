@@ -292,10 +292,15 @@ export function calibrateEngineOutput(
   }
   const rpmExponent = (lower + upper) / 2;
   let peakWeightedTorque = 0;
+  let peakTorqueRpm = startRpm;
   for (const point of points) {
     const weight = Math.exp(rpmExponent * Math.log(point.rpm / referenceRpm));
-    peakWeightedTorque = Math.max(peakWeightedTorque, point.torqueNm * weight);
+    if (point.torqueNm * weight > peakWeightedTorque) {
+      peakWeightedTorque = point.torqueNm * weight;
+      peakTorqueRpm = point.rpm;
+    }
   }
+  const uncalibratedPeakTorqueNm = Math.max(...points.map((point) => point.torqueNm));
   const torqueScale = rating.peakTorqueNm / peakWeightedTorque;
 
   return {
@@ -306,6 +311,8 @@ export function calibrateEngineOutput(
       torqueScale,
       rpmExponent,
       referenceRpm,
+      peakTorqueRpm,
+      uncalibratedPeakTorqueNm,
     },
   };
 }
@@ -323,7 +330,15 @@ export function calculateEnginePoint(
 
   const multiplier = calibration.torqueScale
     * Math.exp(calibration.rpmExponent * Math.log(point.rpm / calibration.referenceRpm));
-  const torqueNm = point.torqueNm * multiplier;
+  let torqueNm = point.torqueNm * multiplier;
+  // The exponent alone would leave almost no torque at low rpm. Below the torque
+  // peak, hold a floor that follows the engine's own curve. It stays under the
+  // rated peak, so neither factory rating changes.
+  if (point.rpm < calibration.peakTorqueRpm) {
+    const floorShare = clamp(0.45 + (point.rpm - 1_000) * 0.0002, 0.45, 0.85);
+    torqueNm = Math.max(torqueNm, calibration.ratedPeakTorqueNm * floorShare
+      * Math.min(1, point.torqueNm / calibration.uncalibratedPeakTorqueNm));
+  }
   const powerKw = torqueNm * (point.rpm * 2 * Math.PI / 60) / 1_000;
   return {
     ...point,

@@ -272,6 +272,11 @@ function substep(
       : 1;
     forces = drive(forceFromTorque(pumpTorque * multiplication), drivenWheelMass).forces;
     nextEngineSpeed += (engineTorque - pumpTorque) / inertia * dt;
+    // A driving turbine cannot outrun its pump. Without this cap one step of
+    // wheelspin overshoots, the converter torque reverses and the car sticks.
+    if (pumpTorque > 0) {
+      nextSlip = Math.min(nextSlip, Math.max(0, nextEngineSpeed * radius / ratio - speed));
+    }
   } else {
     // Solve the rigidly coupled case: the engine inertia is geared up to the road.
     const solveLocked = (): { clutchTorque: number; forces: VehicleDynamicsResult } => {
