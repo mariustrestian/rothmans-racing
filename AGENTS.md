@@ -261,3 +261,13 @@ Commits:
 - `27fddbf` — add Russian names and descriptions for the new parts.
 
 Local typecheck, build and shared tests have not been run because the user currently has no terminal access. Do not mark the new catalogue as runtime-verified until those checks are executed.
+
+## Expanded tuning regression coverage (26.12.2026)
+
+Added shared integration coverage for a 10-component Dacia Duster diesel build combining the Stage 1 turbo, competition intercooler, 1000 cc/min injectors, 450 L/h pump, competition radiator, thermostatic oil cooler, Stage 1 camshaft, 76 mm exhaust, triple-plate clutch and drag slicks. The test asserts that the independently modelled systems are all applied to the resolved vehicle and that the resulting 500 m simulation remains finite/runnable.
+
+Added catalogue metadata invariants for unique stable IDs, non-empty names/descriptions, finite mass deltas and non-negative reference values.
+
+Commit: `2c25c71`.
+
+The test has been authored but not executed locally; it is regression coverage, not a passing test result.
