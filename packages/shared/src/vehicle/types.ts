@@ -254,6 +254,8 @@ export interface EngineSpec {
   cylinderHead: CylinderHeadSpec;
   camshaft: CamshaftSpec;
   fuelSystem: FuelSystemSpec;
+  /** Cooling hardware; absent values are estimated from the engine. */
+  cooling?: { radiatorKwPerK?: number; coolantCapacityKjPerK?: number; oilCapacityKjPerK?: number };
   ecu: EngineECUSettings;
   turbocharger?: TurbochargerSpec;
   condition: EngineCondition;

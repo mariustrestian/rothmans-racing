@@ -11,6 +11,9 @@
  */
 import { calculateEngineFrictionTorqueNm, calculateValidatedEnginePoint, createEngineDynoCurve } from "./engineSimulation.js";
 import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
+import {
+  createEngineThermalState, stepEngineThermal, thermalTorqueFactor, type EngineThermalState,
+} from "./engineThermal.js";
 import { validateVehicleSpec } from "./validation.js";
 import { resolveEngineMechanicalLimits, type EngineMechanicalLimits } from "./engineMechanicalLimits.js";
 import type { EngineSpec, VehicleSpec } from "./types.js";
@@ -76,6 +79,8 @@ export interface PowertrainState {
   wheelSlipMps: number;
   nitrousRemainingS: number;
   nitrousActive: boolean;
+  /** Coolant and oil temperatures and oil pressure during this run; never persisted. */
+  thermal: EngineThermalState;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -98,6 +103,7 @@ export function createPowertrainState(vehicle: VehicleSpec, ambientTemperatureC 
     wheelSlipMps: 0,
     nitrousRemainingS: vehicle.nitrous?.durationS ?? 0,
     nitrousActive: false,
+    thermal: createEngineThermalState(vehicle.engine),
   };
 }
 
@@ -274,12 +280,13 @@ function substep(
   const shifting = state.shiftRemainingS > 0;
 
   const torqueScale = vehicle.torqueScale ?? 1;
+  const heatFactor = thermalTorqueFactor(engine, state.thermal);
   const frictionTorque = calculateEngineFrictionTorqueNm(engine, state.engineRpm);
   const usesExhaustDrivenTurbo = Boolean(engine.turbocharger)
     && (engine.turbocharger!.compressor ?? "turbo") === "turbo";
   const initialFullTorque = fullLoadTorqueNm(
     state, vehicle, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
-  ) * torqueScale;
+  ) * torqueScale * heatFactor;
   const idleCombustionRange = initialFullTorque + frictionTorque;
   const idleThrottle = idleCombustionRange > 0
     ? clamp(frictionTorque / idleCombustionRange + (idleRpm - state.engineRpm) / 300, 0, 1)
@@ -307,7 +314,7 @@ function substep(
 
   const fullTorque = fullLoadTorqueNm(
     state, vehicle, state.engineRpm, usesExhaustDrivenTurbo ? state.inductionBoostBar : undefined,
-  ) * torqueScale;
+  ) * torqueScale * heatFactor;
   const combustionRange = fullTorque + frictionTorque;
 
   // The bottle only opens at full throttle above 2000 RPM, and never on the limiter.
@@ -476,6 +483,13 @@ function substep(
   state.clutchLocked = locked;
   state.shiftRemainingS = Math.max(0, state.shiftRemainingS - dt);
   state.engineTorqueNm = engineTorque;
+  state.thermal = stepEngineThermal(engine, state.thermal, {
+    shaftPowerKw: (Math.max(0, engineTorque) + frictionTorque * 0.5) * state.engineRpm * RPM_TO_RAD_S / 1_000,
+    rpm: state.engineRpm,
+    speedMps: nextSpeed,
+    ambientTemperatureC: environment.ambientTemperatureC,
+    dtSeconds: dt,
+  });
   state.wheelForceN = forces.appliedDriveForceN;
   state.accelerationG = (nextSpeed - speed) / dt / 9.80665;
   state.wheelSpinRisk = spinRisk;
