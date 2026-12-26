@@ -178,6 +178,8 @@ export interface TurbochargerSpec {
   boostDecayTimeS?: number;
   /** Air mass the compressor can pass before it chokes; absent means not modelled. */
   chokeMassFlowKgS?: number;
+  /** Estimated exhaust mass-flow ceiling of the turbine; absent means turbine flow is not modelled. */
+  turbineFlowCapacityKgS?: number;
 }
 
 export interface NitrousSpec {
