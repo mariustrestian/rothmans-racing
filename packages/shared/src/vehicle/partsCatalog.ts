@@ -447,6 +447,20 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: { fuelSystem: { injectorFlowCcMin: 2_000 } },
   },
   {
+    id: "injectors-2500cc", slotId: "injectors", name: "2500 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    description: "High-capacity motorsport injectors for extreme ethanol or high-output forced-induction builds. Factory injector count, dead time and duty-cycle limits remain active.",
+    technicalEffect: "2500 cc/min per injector",
+    weightDeltaKg: 1.15, referencePriceCredits: 3_250, compatibility: INLINE_FOUR_OR_SIX,
+    effects: { fuelSystem: { injectorFlowCcMin: 2_500 } },
+  },
+  {
+    id: "injectors-3000cc", slotId: "injectors", name: "3000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
+    description: "Extreme-flow motorsport injectors for dedicated high-output builds; injector dead time and duty-cycle limits remain modelled.",
+    technicalEffect: "3000 cc/min per injector",
+    weightDeltaKg: 1.3, referencePriceCredits: 4_100, compatibility: INLINE_FOUR_OR_SIX,
+    effects: { fuelSystem: { injectorFlowCcMin: 3_000 } },
+  },
+  {
     id: "fuel-pressure-regulator-350", slotId: "fuel-pressure-regulator", name: "Adjustable Fuel Pressure Regulator 3.5 bar", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "A manifold-referenced regulator set to 350 kPa injector differential pressure. Injector flow rises with the square root of pressure; pump delivery remains capped by its rated flow.",
     technicalEffect: "350 kPa differential pressure · injector flow ×1.080",
@@ -466,6 +480,20 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     technicalEffect: "450 L/h nominal delivery",
     weightDeltaKg: 1.1, referencePriceCredits: 780, compatibility: {},
     effects: { fuelSystem: { pumpFlowLph: 450 } },
+  },
+  {
+    id: "fuel-pump-525", name: "525 L/h Brushless Fuel Pump", manufacturer: "Rothmans Parts Lab", category: "fuel-pump",
+    description: "A higher-capacity brushless pump for builds whose injector demand exceeds the 450 L/h class. Rated delivery is a simplified fixed-flow ceiling, not a pressure/voltage curve.",
+    technicalEffect: "525 L/h nominal delivery",
+    weightDeltaKg: 1.25, referencePriceCredits: 1_050, compatibility: {},
+    effects: { fuelSystem: { pumpFlowLph: 525 } },
+  },
+  {
+    id: "fuel-pump-650", name: "650 L/h Brushless Fuel Pump", manufacturer: "Rothmans Parts Lab", category: "fuel-pump",
+    description: "An extreme-capacity brushless pump for high-output builds. Rated delivery is a simplified fixed-flow ceiling; real pressure-dependent pump curves are not yet modelled.",
+    technicalEffect: "650 L/h nominal delivery",
+    weightDeltaKg: 1.55, referencePriceCredits: 1_480, compatibility: {},
+    effects: { fuelSystem: { pumpFlowLph: 650 } },
   },
   {
     id: "intercooler-compact", name: "High-Efficiency Compact Intercooler", manufacturer: "Rothmans Parts Lab", category: "intercooler",
