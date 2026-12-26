@@ -97,6 +97,14 @@ function calculateMaximumFuelMassFlowKgS(
   return { massFlowKgS: Math.min(injectorKgS, pumpKgS), limitedByPump: pumpKgS < injectorKgS };
 }
 
+const INTAKE_LOSS = 0.05;
+const EXHAUST_LOSS = 0.06;
+
+function restrictionFactor(flowKgS: number, capacityKgS: number | undefined, loss: number): number {
+  if (capacityKgS === undefined || flowKgS <= capacityKgS) return 1;
+  return 1 / (1 + loss * ((flowKgS / capacityKgS) ** 2 - 1));
+}
+
 function calculateFrictionMepBar(engine: EngineSpec, rpm: number): number {
   const rpmFraction = rpm / engine.geometry.redlineRpm;
   return engine.baseFrictionMepBar + 0.55 * rpmFraction * rpmFraction;
@@ -159,7 +167,11 @@ function calculateUncalibratedEnginePoint(
   const volumetricEfficiency = calculateVolumetricEfficiency(engine, rpm);
   const displacementM3 = engine.geometry.displacementCc / 1_000_000;
   const intakeVolumeFlowM3S = displacementM3 * rpm / 120;
-  const airMassFlowKgS = intakeVolumeFlowM3S * volumetricEfficiency * intakeAirDensity;
+  const unrestrictedAirKgS = intakeVolumeFlowM3S * volumetricEfficiency * intakeAirDensity;
+  // Pressure loss grows with the square of flow once a side is past its capacity.
+  const airPathFactor = restrictionFactor(unrestrictedAirKgS, engine.airPath?.intakeCapacityKgS, INTAKE_LOSS)
+    * restrictionFactor(unrestrictedAirKgS, engine.airPath?.exhaustCapacityKgS, EXHAUST_LOSS);
+  const airMassFlowKgS = unrestrictedAirKgS * airPathFactor;
 
   // Flow-bench CFM is measured at a fixed pressure differential. The 0.8
   // utilization coefficient is a calibration constant for this first game model.
@@ -192,7 +204,8 @@ function calculateUncalibratedEnginePoint(
     * (manifoldPressurePa / STANDARD_PRESSURE_PA)
     * ((ambientTemperatureC + 273.15) / chargeTemperatureK)
     * healthFactor
-    * oilTemperaturePenalty;
+    * oilTemperaturePenalty
+    * airPathFactor;
   const mechanicallyLimited = indicatedBMEPBar > mechanicalLimits.maximumBMEPBar;
   const cappedBMEPBar = Math.min(indicatedBMEPBar, mechanicalLimits.maximumBMEPBar);
   const netBMEPBar = Math.max(0, cappedBMEPBar - frictionMepBar);

@@ -1,3 +1,4 @@
+import { createEngineDynoCurve } from "./engineSimulation.js";
 import type {
   CamshaftSpec,
   CylinderHeadSpec,
@@ -52,6 +53,8 @@ export interface EnginePartEffects {
   /** ECU base map shipped with the part. */
   ecu?: Partial<EngineECUSettings>;
   flowMultiplier?: number;
+  intakeCapacityMultiplier?: number;
+  exhaustCapacityMultiplier?: number;
   inertiaMultiplier?: number;
   nitrous?: NitrousSpec;
   clutchCapacityMultiplier?: number;
@@ -316,13 +319,13 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "cold-air-intake", name: "Cold Air Intake", manufacturer: "Rothmans Parts Lab", category: "intake",
     description: "Cooler, freer intake", technicalEffect: "Cooler, freer intake",
     weightDeltaKg: -1, referencePriceCredits: 500, compatibility: ANY,
-    effects: { peakVolumetricEfficiencyMultiplier: 1.035 },
+    effects: { peakVolumetricEfficiencyMultiplier: 1.035, intakeCapacityMultiplier: 1.4 },
   },
   {
     id: "sport-exhaust", name: "Sport Exhaust", manufacturer: "Rothmans Parts Lab", category: "exhaust",
     description: "Less back pressure", technicalEffect: "Less back pressure",
     weightDeltaKg: -6, referencePriceCredits: 900, compatibility: ANY,
-    effects: { peakVolumetricEfficiencyMultiplier: 1.03, flowMultiplier: 1.05 },
+    effects: { peakVolumetricEfficiencyMultiplier: 1.03, flowMultiplier: 1.05, exhaustCapacityMultiplier: 1.4 },
   },
   {
     id: "forged-race-internals", name: "Race Internals", manufacturer: "Rothmans Parts Lab", category: "bottom-end",
@@ -479,6 +482,12 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
       engine.fuelSystem.pumpFlowLph = Math.max(stockPumpLph, engine.fuelSystem.pumpFlowLph!);
     }
   }
+  if (engine.airPath && effects.intakeCapacityMultiplier !== undefined) {
+    engine.airPath.intakeCapacityKgS! *= effects.intakeCapacityMultiplier;
+  }
+  if (engine.airPath && effects.exhaustCapacityMultiplier !== undefined) {
+    engine.airPath.exhaustCapacityKgS! *= effects.exhaustCapacityMultiplier;
+  }
   if (effects.flowMultiplier !== undefined) engine.cylinderHead.maxFlowCfmPerCylinder *= effects.flowMultiplier;
   if (effects.inertiaMultiplier !== undefined) {
     engine.rotationalInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * effects.inertiaMultiplier;
@@ -490,6 +499,7 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
 }
 
 const STOCK_PUMP_HEADROOM = 1.25;
+const STOCK_AIR_HEADROOM = 1.3;
 
 /** Parts are applied in slot order, so the result does not depend on purchase order. */
 const APPLY_ORDER: readonly EnginePartCategory[] = [
@@ -520,6 +530,13 @@ export function buildVehicleWithParts(
   const stockFuel = vehicle.engine.fuelSystem;
   stockFuel.pumpFlowLph ??= stockFuel.injectorCount * stockFuel.injectorFlowCcMin
     * stockFuel.maxDutyCycle * 60 / 1_000 * STOCK_PUMP_HEADROOM;
+
+  // Factory intake and exhaust: sized 30% above what the stock engine draws.
+  const stockAirKgS = Math.max(...createEngineDynoCurve(baseVehicle.engine, 250).map((point) => point.airMassFlowKgS));
+  vehicle.engine.airPath = {
+    intakeCapacityKgS: baseVehicle.engine.airPath?.intakeCapacityKgS ?? stockAirKgS * STOCK_AIR_HEADROOM,
+    exhaustCapacityKgS: baseVehicle.engine.airPath?.exhaustCapacityKgS ?? stockAirKgS * STOCK_AIR_HEADROOM,
+  };
 
   const seenCategories = new Set<EnginePartCategory>();
   let addedMassKg = 0;

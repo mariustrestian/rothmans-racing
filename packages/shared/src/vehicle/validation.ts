@@ -316,6 +316,7 @@ export function validateEngineSpec(engine: EngineSpec): void {
   requireFinitePositive(engine.fuelSystem.injectorCount, "Injector count");
   requireFinitePositive(engine.fuelSystem.injectorFlowCcMin, "Injector flow");
   requireFinitePositive(engine.fuelSystem.fuelDensityKgL, "Fuel density");
+  for (const [key, value] of Object.entries(engine.airPath ?? {})) requireFinitePositive(value, `Air path ${key}`);
   for (const [key, value] of Object.entries(engine.cooling ?? {})) requireFinitePositive(value, `Cooling ${key}`);
   if (engine.fuelSystem.injectorDeadTimeMs !== undefined) {
     requireRange(engine.fuelSystem.injectorDeadTimeMs, 0, 5, "Injector dead time");
