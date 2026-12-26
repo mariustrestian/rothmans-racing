@@ -207,3 +207,5 @@ W140 source notes were expanded to cover the late-1996 5G-Tronic variant, curb m
 GT 43 4MATIC+ 2021 tank capacity corrected from 80 L to 66 L per the Mercedes-Benz technical table; front/rear tyre sizes already matched the 255/45 R19 and 285/40 R19 factory fitment.
 
 Added regression coverage that the 66 L GT 43, 48 L Dacia 1310 and 45 L Civic EK4 tank capacities propagate through the current petrol-density calculation into `chassis.fuelMassKg`.
+
+Russian UI consistency: all 23 additional vehicle factory-output labels in `vehicleInfo.ts` now use `л.с.` and Russian decimal commas instead of the English `hp` notation, matching the original seven vehicle entries.
