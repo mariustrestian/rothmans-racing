@@ -90,3 +90,18 @@ test('the selected Skyline R34 coupe and W140 engine variants match their OEM re
   assert.equal(w140.engine.geometry.compressionRatio, 10.0);
   assert.equal(w140.engine.factoryOutputCalibration.ratedPeakTorqueNm, 470);
 });
+
+test('published EU kerb weights are normalized to curb mass before adding the driver', () => {
+  const expected = [
+    ['audi-100-c4-23e-aar', 1370, 1445],
+    ['mercedes-amg-gt43-m256', 1965, 2040],
+    ['bmw-m5-f90-s63b44t4', 1855, 1930],
+    ['audi-rs6-c7-40tfsi-v8', 1935, 2010],
+  ];
+  for (const [id, curbMassKg, totalMassKg] of expected) {
+    const vehicle = VEHICLE_CATALOG.find((item) => item.id === id);
+    assert.equal(vehicle.chassis.curbMassKg, curbMassKg, id + ' curb mass');
+    assert.equal(vehicle.chassis.driverMassKg, 75, id + ' driver mass');
+    assert.equal(summarizeVehicle(vehicle).totalMassKg, totalMassKg, id + ' total mass');
+  }
+});
