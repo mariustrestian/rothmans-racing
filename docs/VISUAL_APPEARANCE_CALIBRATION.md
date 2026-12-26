@@ -10,13 +10,13 @@ Bring every currently registered racing vehicle to one consistent visual-quality
 
 ## Per-vehicle recalibration
 
-All 30 vehicles now have their own profile in `apps/client/src/assets/appearanceCalibration.ts` (source-pixel coordinates): wheel centres, tyre and rim radii, glass polygons, keep-colour polygons, spoiler and intake anchors with slope, and, where needed, a dark-pixel ramp and wheel-arch margin. It replaces the former `CAR_MASKS`, `ADDITIONAL_*` and `WHEEL_GEOMETRY` tables. Paint is clipped by PNG alpha.
+All 30 vehicles now have their own profile in `apps/client/src/assets/appearanceCalibration.ts` (source-pixel coordinates): wheel centres, tyre and rim radii, glass/keep shapes, spoiler and intake anchors with slope, and, where needed, a dark-pixel ramp and wheel-arch margin. Glass and keep shapes may be filled polygons, two-point trim lines or isolated detail points; the renderer fills, strokes or dots them instead of silently discarding short shapes. It replaces the former `CAR_MASKS`, `ADDITIONAL_*` and `WHEEL_GEOMETRY` tables. Paint is clipped by PNG alpha.
 
 Checked with headless Chromium renders (two combined setups on all 30 cars). Still pending: the full option matrix, on-device check, garage and race display scales, lowered ride height with custom wheels in game. Some dark factory trim keeps its original colour.
 
 ## Change already made
 
-The wheel lookup now returns `undefined` for an unknown vehicle ID, invalid image dimensions, non-finite coordinates, out-of-image wheel centres or tyre circles, reversed axle ordering or invalid tyre/rim radii instead of silently inventing generic wheel coordinates. The menu render path falls back to the dressed source image if wheel calibration is absent. This is a defensive correctness change, not a claim that the 30 vehicles are calibrated.
+The wheel lookup now returns `undefined` for an unknown vehicle ID, invalid image dimensions, non-finite coordinates, out-of-image wheel centres or tyre circles, reversed axle ordering or invalid tyre/rim radii instead of silently inventing generic wheel coordinates. The menu render path falls back to the dressed source image if wheel calibration is absent. Factory-wing metadata is stored per profile and shared by the menu and race renderers. The appearance validator checks registry parity, PNG dimensions, wheel bounds, mask shape topology, anchors and whether each cosmetic option has a renderer path. This is a defensive correctness change, not a claim that the full option matrix has been approved.
 
 ## Unified calibration standard
 
