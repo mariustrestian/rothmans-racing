@@ -261,6 +261,44 @@ export function migrateVehicleBuild(
   }
 
   if (rawVersion === VEHICLE_BUILD_SCHEMA_VERSION) {
+    const engineSetup = asRecord(record.engineSetup);
+    const transmissionSetup = asRecord(record.transmissionSetup);
+    const chassisSetup = asRecord(record.chassisSetup);
+    const ecu = engineSetup ? asRecord(engineSetup.ecu) : null;
+    const installed = record.installedComponents;
+    const referencesAreValid = Array.isArray(installed) && installed.every((item) => {
+      const entry = asRecord(item);
+      return entry
+        && typeof entry.definitionId === "string"
+        && typeof entry.instanceId === "string"
+        && typeof entry.slotId === "string";
+    });
+    const setupIsValid = ecu !== null
+      && typeof ecu.boostTargetBar === "number"
+      && typeof ecu.targetLambda === "number"
+      && typeof ecu.highLoadIgnitionAdvanceDeg === "number"
+      && typeof ecu.revLimiterRpm === "number"
+      && typeof ecu.launchControlEnabled === "boolean"
+      && typeof ecu.launchControlRpm === "number"
+      && transmissionSetup !== null
+      && Array.isArray(transmissionSetup.gearRatios)
+      && transmissionSetup.gearRatios.every((value) => typeof value === "number")
+      && typeof transmissionSetup.finalDriveRatio === "number"
+      && typeof transmissionSetup.clutchTorqueCapacityNm === "number"
+      && chassisSetup !== null
+      && typeof chassisSetup.frontPressureKpa === "number"
+      && typeof chassisSetup.rearPressureKpa === "number"
+      && typeof chassisSetup.rideHeightMm === "number";
+    if (
+      typeof record.buildId !== "string"
+      || typeof record.vehicleId !== "string"
+      || !referencesAreValid
+      || !setupIsValid
+      || !Array.isArray(record.orphanedLegacyPartIds)
+      || !record.orphanedLegacyPartIds.every((id) => typeof id === "string")
+    ) {
+      throw new Error("Invalid VehicleBuild v1: required identity, component, setup or orphan fields are missing.");
+    }
     const candidate = record as unknown as VehicleBuild;
     const build = cloneBuild(candidate);
     const issues = validateVehicleBuild(build, vehicle);
