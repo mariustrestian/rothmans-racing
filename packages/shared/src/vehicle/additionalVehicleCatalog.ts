@@ -338,7 +338,7 @@ export const ADDITIONAL_VEHICLES = [
 
   // 12. BMW M5 F90 2018, S63B44T4 4.4 biturbo: 591.8 hp / 750 Nm, M xDrive, 8AT.
   // DIN unladen mass is 1865 kg; the 1940 kg EU figure includes a 75 kg driver.
-  // Source: BMW technical data 08/2017: https://www.7-forum.com/news/2017/bmw_m5_f90/technische_daten.pdf
+  // Source: BMW Group technical data 09/2018: https://www.press.bmwgroup.com/austria/article/attachment/T0291837DE/424438
   makeVehicle({
     id: "bmw-m5-f90-s63b44t4", displayName: "BMW M5 F90", modelYear: 2018,
     factoryOutput: { peakPowerHp: 591.8, peakTorqueNm: 750 },
