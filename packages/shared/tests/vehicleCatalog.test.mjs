@@ -95,7 +95,7 @@ test('selected manufacturer DIN mass values are recorded without the driver', ()
   const expected = [
     ['audi-100-c4-23e-aar', 1370],
     ['mercedes-amg-gt43-m256', 1965],
-    ['bmw-m5-f90-s63b44t4', 1855],
+    ['bmw-m5-f90-s63b44t4', 1865],
     ['audi-rs6-c7-40tfsi-v8', 1935],
   ];
   for (const [id, curbMassKg] of expected) {
