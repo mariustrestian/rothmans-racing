@@ -549,8 +549,9 @@ export const ADDITIONAL_VEHICLES = [
   }),
 
   // 23. Mercedes-Benz S 500 W140 facelift, M119.980 5.0 V8: 315.6 hp / 470 Nm, 5G-Tronic RWD.
-  // Model year 1996 selected for the facelift/5G-Tronic version. M119 geometry, compression
-  // and output are checked against the W140 S500 technical manual (engine 119, 4973 cc, 10:1).
+  // Late-1996 facelift with 5G-Tronic. M119 geometry/compression/output/redline are checked
+  // against the W140 S500 manual; mass, wheelbase and tank are cross-checked against the 5G-Tronic spec.
+  // https://www.auto-data.net/en/mercedes-benz-s-class-w140-facelift-1994-s-500-v8-320hp-5g-tronic-44672
   // https://w140.ne.jp/Manual/w140_1995_S500_S600C.pdf
   // 722.6 S500 ratios and 2.82 main gear: https://www.mercedesman.ru/en/S-Class/W140/transmission/automatic-722-5/specifikacii-avtomaticheckoy-transmissii
   makeVehicle({
