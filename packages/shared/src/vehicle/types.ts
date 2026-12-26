@@ -53,8 +53,10 @@ export interface EngineInternalComponentSpec {
 }
 
 export interface EnginePistonSpec extends EngineInternalComponentSpec {
-  /** Total reciprocating assembly mass used by the inertia model: piston, pin and rings. */
+  /** Total reciprocating piston assembly mass: piston, pin and rings. */
   massKg?: EngineDataField<number>;
+  /** Optional rated axial load through the piston and wrist-pin assembly. */
+  maximumAxialLoadN?: EngineDataField<number>;
   /**
    * Signed volume relative to the stock piston: positive = dome displaces
    * clearance volume; negative = dish adds clearance volume.
@@ -69,6 +71,9 @@ export interface EngineConnectingRodSpec extends EngineInternalComponentSpec {
   rotatingMassKg?: EngineDataField<number>;
   /** Small-end equivalent mass from end-weighing; both end masses together account for the rod. */
   reciprocatingMassKg?: EngineDataField<number>;
+  /** Optional manufacturer-rated axial force capacities. */
+  maximumTensileLoadN?: EngineDataField<number>;
+  maximumCompressiveLoadN?: EngineDataField<number>;
   centerToCenterLengthMm?: EngineDataField<number>;
   bigEndBoreMm?: EngineDataField<number>;
   smallEndBoreMm?: EngineDataField<number>;

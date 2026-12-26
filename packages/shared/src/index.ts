@@ -1,6 +1,7 @@
 export * from "./vehicle/types.js";
 export * from "./vehicle/validation.js";
 export * from "./vehicle/engineMechanicalLimits.js";
+export * from "./vehicle/engineMechanicalLoads.js";
 export * from "./vehicle/engineSimulation.js";
 export * from "./vehicle/sampleVehicle.js";
 export * from "./vehicle/vehicleSummary.js";

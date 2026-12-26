@@ -7,6 +7,8 @@ import {
   createPowertrainState,
   getRevLimitRpm,
   getEngineRotationalInertiaKgM2,
+  calculateConnectingRodLoadAtCrankAngle,
+  calculateEngineMechanicalLoads,
   stepPowertrain,
   normalizeEngineECUSettings,
   prototypeTurboCoupe,
@@ -322,5 +324,79 @@ test("greater detailed rotating mass slows free-rev acceleration through the sam
     lightState.engineRpm > heavyState.engineRpm,
     `light assembly reached ${lightState.engineRpm} RPM; heavy assembly reached ${heavyState.engineRpm} RPM`,
   );
+});
+
+
+function configureReciprocatingMasses(vehicle) {
+  vehicle.engine.internals.pistons.forEach((piston) => {
+    piston.massKg = { value: 0.45, provenance };
+  });
+  vehicle.engine.internals.connectingRods.forEach((rod) => {
+    rod.massKg = { value: 0.62, provenance };
+    rod.rotatingMassKg = { value: 0.34, provenance };
+    rod.reciprocatingMassKg = { value: 0.28, provenance };
+    rod.centerToCenterLengthMm = { value: 140, provenance };
+  });
+}
+
+test("connecting-rod load calculation reports unavailable when reciprocating data is incomplete", () => {
+  const vehicle = withInternals();
+  const result = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(result.available, false);
+  assert.ok(result.missingComponentIds.length > 0);
+  assert.equal(result.cylinders.length, 0);
+});
+
+test("inertial connecting-rod tensile load scales with the square of engine speed", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const low = calculateEngineMechanicalLoads(vehicle.engine, 3_000);
+  const high = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+
+  assert.equal(low.available, true);
+  assert.equal(high.available, true);
+  const lowPeak = Math.max(...low.cylinders.map((cylinder) => cylinder.peakTensileLoadN));
+  const highPeak = Math.max(...high.cylinders.map((cylinder) => cylinder.peakTensileLoadN));
+  assert.ok(lowPeak > 0);
+  assert.ok(Math.abs(highPeak / lowPeak - 4) < 0.02);
+  assert.equal(high.gasPressureIncluded, false);
+});
+
+test("explicit cylinder pressure adds compressive rod and piston-pin load", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const noPressure = calculateConnectingRodLoadAtCrankAngle(vehicle.engine, 4_000, 0, 90, 0);
+  const fired = calculateConnectingRodLoadAtCrankAngle(vehicle.engine, 4_000, 0, 90, 8);
+
+  assert.ok(fired.gasForceN > 0);
+  assert.ok(fired.rodAxialForceN > noPressure.rodAxialForceN);
+  assert.ok(fired.compressionLoadN > noPressure.compressionLoadN);
+});
+
+test("connecting-rod and piston load ratings produce per-component utilization diagnostics", () => {
+  const vehicle = withInternals();
+  configureReciprocatingMasses(vehicle);
+  const baseline = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(baseline.available, true);
+  const first = baseline.cylinders[0];
+  vehicle.engine.internals.connectingRods[0].maximumTensileLoadN = {
+    value: first.peakTensileLoadN / 2,
+    provenance,
+  };
+  vehicle.engine.internals.connectingRods[0].maximumCompressiveLoadN = {
+    value: first.peakCompressiveLoadN * 2,
+    provenance,
+  };
+  vehicle.engine.internals.pistons[0].maximumAxialLoadN = {
+    value: first.peakAxialLoadN / 2,
+    provenance,
+  };
+
+  const rated = calculateEngineMechanicalLoads(vehicle.engine, 6_000);
+  assert.equal(rated.available, true);
+  assert.ok(rated.cylinders[0].tensileUtilization > 1);
+  assert.ok(rated.cylinders[0].pistonAxialUtilization > 1);
+  assert.ok(rated.exceededComponentIds.includes("rod-1"));
+  assert.ok(rated.exceededComponentIds.includes("piston-1"));
 });
 

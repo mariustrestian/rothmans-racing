@@ -123,12 +123,15 @@ function validateEngineInternals(engine: EngineSpec): void {
         throw new Error(`${fieldLabel} must be finite and between -50 and 50 cc.`);
       }
     });
+    validateOptionalPositiveField(component.maximumAxialLoadN, `${label} maximum axial load`);
     validateOptionalPositiveField(component.compressionHeightMm, `${label} compression height`);
     validateOptionalPositiveField(component.wristPinDiameterMm, `${label} wrist-pin diameter`);
   });
   internals.connectingRods.forEach((component, index) => {
     const label = `Connecting rod ${index + 1}`;
     validateEngineInternalComponent(component, label, instanceIds);
+    validateOptionalPositiveField(component.maximumTensileLoadN, `${label} maximum tensile load`);
+    validateOptionalPositiveField(component.maximumCompressiveLoadN, `${label} maximum compressive load`);
     validateOptionalPositiveField(component.centerToCenterLengthMm, `${label} centre-to-centre length`);
     validateOptionalPositiveField(component.bigEndBoreMm, `${label} big-end bore`);
     validateOptionalPositiveField(component.smallEndBoreMm, `${label} small-end bore`);
