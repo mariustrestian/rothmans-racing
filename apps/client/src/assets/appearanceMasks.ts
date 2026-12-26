@@ -7,8 +7,9 @@ import { CALIBRATION } from "./appearanceCalibration";
 export type Point = [number, number];
 
 export interface CarMask {
+  /** Glass regions may be filled polygons, thin traced edges, or isolated detail points. */
   windows: Point[][];
-  /** Lamps, handles, mirrors and black trim that keep their own colour. */
+  /** Lamps, handles, mirrors and black trim: polygons, line segments, or detail points. */
   keep: Point[][];
   /** Rear end of the deck or roof, where a spoiler sits. */
   spoiler: Point;
