@@ -190,9 +190,9 @@ test("compressor map interpolates its operating envelope and identifies surge an
   const base = buildVehicleWithParts(duster, ["turbo-stage-1"]).vehicle.engine;
   const compressorMap = {
     points: [
-      { pressureRatio: 1.2, surgeCorrectedMassFlowKgS: 0.012, chokeCorrectedMassFlowKgS: 0.055, peakEfficiency: 0.72 },
-      { pressureRatio: 2.0, surgeCorrectedMassFlowKgS: 0.018, chokeCorrectedMassFlowKgS: 0.075, peakEfficiency: 0.78 },
-      { pressureRatio: 2.8, surgeCorrectedMassFlowKgS: 0.024, chokeCorrectedMassFlowKgS: 0.082, peakEfficiency: 0.74 },
+      { pressureRatio: 1.2, surgeCorrectedMassFlowKgS: 0.012, chokeCorrectedMassFlowKgS: 0.25, peakEfficiency: 0.72 },
+      { pressureRatio: 2.0, surgeCorrectedMassFlowKgS: 0.018, chokeCorrectedMassFlowKgS: 0.3, peakEfficiency: 0.78 },
+      { pressureRatio: 2.8, surgeCorrectedMassFlowKgS: 0.024, chokeCorrectedMassFlowKgS: 0.32, peakEfficiency: 0.74 },
     ],
   };
   const mapped = { ...base, turbocharger: { ...base.turbocharger, compressorMap } };
@@ -201,14 +201,14 @@ test("compressor map interpolates its operating envelope and identifies surge an
     ...mapped,
     turbocharger: {
       ...mapped.turbocharger,
-      compressorMap: { points: compressorMap.points.map((point) => ({ ...point, surgeCorrectedMassFlowKgS: 0.2 })) },
+      compressorMap: { points: compressorMap.points.map((point) => ({ ...point, surgeCorrectedMassFlowKgS: 0.9, chokeCorrectedMassFlowKgS: 1 })) },
     },
   }, 3_500);
   const choke = calculateEnginePoint({
     ...mapped,
     turbocharger: {
       ...mapped.turbocharger,
-      compressorMap: { points: compressorMap.points.map((point) => ({ ...point, chokeCorrectedMassFlowKgS: 0.02 })) },
+      compressorMap: { points: compressorMap.points.map((point) => ({ ...point, surgeCorrectedMassFlowKgS: 0.001, chokeCorrectedMassFlowKgS: 0.02 })) },
     },
   }, 3_500);
   assert.equal(normal.compressorOperatingRegion, "normal");

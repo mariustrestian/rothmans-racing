@@ -89,7 +89,7 @@ test('the selected Skyline R34 coupe and W140 engine variants match their OEM re
   assert.equal(w140.engine.geometry.displacementCc, 4973);
   assert.equal(w140.engine.geometry.compressionRatio, 10.0);
   assert.equal(w140.engine.factoryOutputCalibration.ratedPeakTorqueNm, 470);
-  assert.equal(w140.engine.redline, 6000);
+  assert.equal(w140.engine.geometry.redlineRpm, 6000);
   assert.deepEqual(w140.transmission.gearRatios, [3.59, 2.19, 1.41, 1.0, 0.83]);
   assert.equal(w140.transmission.finalDriveRatio, 2.82);
 });

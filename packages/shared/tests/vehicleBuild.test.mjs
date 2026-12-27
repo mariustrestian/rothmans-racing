@@ -180,9 +180,9 @@ test('injector sets share one physical slot while pump hardware remains independ
 test('larger injector and pump upgrades replace only their own physical slots', () => {
   const ids = ['injectors-2000cc', 'fuel-pump-450', 'fuel-pressure-regulator-350'];
   const injectorUpgrade = installEnginePart(vehicle, ids, 'injectors-3000cc');
-  assert.deepEqual(injectorUpgrade.sort(), ['fuel-pump-450', 'fuel-pressure-regulator-350', 'injectors-3000cc']);
+  assert.deepEqual(injectorUpgrade.sort(), ['fuel-pressure-regulator-350', 'fuel-pump-450', 'injectors-3000cc']);
   const pumpUpgrade = installEnginePart(vehicle, injectorUpgrade, 'fuel-pump-650');
-  assert.deepEqual(pumpUpgrade.sort(), ['fuel-pump-650', 'fuel-pressure-regulator-350', 'injectors-3000cc']);
+  assert.deepEqual(pumpUpgrade.sort(), ['fuel-pressure-regulator-350', 'fuel-pump-650', 'injectors-3000cc']);
   const resolved = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
     installedPartIds: pumpUpgrade,
   })).vehicle.engine.fuelSystem;
@@ -195,14 +195,14 @@ test('fuel pressure regulators have one independent slot and scale injector flow
   const ids = ['injectors-1000cc', 'fuel-pump-450', 'fuel-pressure-regulator-350'];
   const build = createVehicleBuildFromLegacy(vehicle, { installedPartIds: ids });
   assert.deepEqual(build.installedComponents.map((item) => item.slotId).sort(),
-    ['fuel-pump', 'fuel-pressure-regulator', 'injectors']);
+    ['fuel-pressure-regulator', 'fuel-pump', 'injectors']);
   assert.equal(validateVehicleBuild(build, vehicle).filter((issue) => issue.severity === 'error').length, 0);
   const resolved = resolveVehicleBuild(vehicle, build).vehicle.engine.fuelSystem;
   assert.equal(resolved.injectorDifferentialPressureKpa, 350);
   assert.equal(resolved.injectorFlowCcMin, 1_000);
   assert.equal(resolved.pumpFlowLph, 450);
   const replacement = installEnginePart(vehicle, ids, 'fuel-pressure-regulator-400');
-  assert.deepEqual(replacement.sort(), ['fuel-pump-450', 'fuel-pressure-regulator-400', 'injectors-1000cc']);
+  assert.deepEqual(replacement.sort(), ['fuel-pressure-regulator-400', 'fuel-pump-450', 'injectors-1000cc']);
   const highPressureEngine = resolveVehicleBuild(vehicle, createVehicleBuildFromLegacy(vehicle, {
     installedPartIds: replacement,
   })).vehicle.engine;

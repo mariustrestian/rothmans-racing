@@ -441,7 +441,11 @@ function substep(
   let capacity = transmission.clutchTorqueCapacityNm * Math.max(1, torqueScale) * transmission.clutchHealth
     * pedal * pedal * (3 - 2 * pedal);
   // Anti-stall: the clutch gives way as the engine is dragged below idle.
-  capacity *= clamp((state.engineRpm - idleRpm * 0.9) / (idleRpm * 0.4), 0, 1);
+  // An automated clutch launching at full throttle holds off until the revs are up,
+  // otherwise it loads the engine at idle and the car bogs down.
+  const launching = automatic && !converter && !state.clutchLocked && state.gearIndex === 0 && controls.throttle > 0.9;
+  const biteRpm = launching ? Math.max(idleRpm, engine.ecu.launchControlRpm ?? idleRpm) : idleRpm;
+  capacity *= clamp((state.engineRpm - biteRpm * 0.9) / (biteRpm * 0.4), 0, 1);
   capacity *= clamp(1 - (state.dynamics.clutchTemperatureC - CLUTCH_FADE_START_C) / 300, 0.5, 1);
   if (shifting) { capacity = 0; pedal = 0; }
 

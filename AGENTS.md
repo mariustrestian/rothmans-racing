@@ -349,3 +349,17 @@ The compressor map is already implemented as a sparse one-dimensional pressure-r
 ## Turbo abuse exposure feeds existing wear/fault system (26.12.2026)
 
 The race report now records time spent in the latched turbo overspeed state and time materially above the ECU boost target. The existing career wear model consumes these values: overspeed/overboost add a small additional engine-condition penalty, and turbo overspeed increases the weight of the existing boost-leak fault. Exposure is counted only during the green-light race phase and only for the player's turbocharged car. No parallel persistent turbo-health store was introduced; this deliberately reuses the existing aggregate condition and fault persistence until per-component condition is wired end-to-end. Regression tests cover additional wear and deterministic boost-leak selection under severe abuse. Tests are authored but not run locally.
+
+## Починка после непроверенных коммитов (27.12)
+
+Ветка пришла с 7 новыми падающими тестами и красной проверкой внешнего вида. **Запускайте проверки
+перед пушем**: это правило владельца, «тесты написаны, но не запускались» не годится.
+
+Исправлено: контур стекла Corolla; степень сжатия Dacia 1310 (9.0); ошибки в самих тестах (карта
+компрессора, порядок деталей, `redlineRpm`, время ботов без интерполяции). Тест частоты кадров
+теперь подаёт одинаковое сцепление: физика от частоты не зависит, но старт Corolla на грани
+захлёбывания, и несколько миллисекунд отпускания сцепления дают около секунды на 500 м.
+Роботизированные коробки без гидротрансформатора держат обороты на старте (GT 43 7.6→6.3 с до 100).
+
+Тесты 193 из 195 (два известных карьерных). Дальше: доработать тюнинг (карты компрессора,
+wastegate и инерция вала описаны, но ни одна деталь их не задаёт). Звуки 23 новых машин не сделаны.

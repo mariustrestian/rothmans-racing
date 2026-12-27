@@ -46,7 +46,9 @@ test("drivers are simulated independently and ranked by their own times", () => 
         S.updateAutomaticShifting(car.vehicle, car.state, car.plan.upshiftRpm);
         S.stepPowertrain(car.vehicle, car.state, S.driverControls(car.plan, car.state, t),
           { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 }, 1 / 60);
-        if (car.state.dynamics.distanceM >= 500) car.finishS = t;
+        // Like the race scene, take off the time spent past the line, or cars in one frame tie.
+        const { distanceM, speedMps } = car.state.dynamics;
+        if (distanceM >= 500) car.finishS = t - (distanceM - 500) / speedMps;
       }
     }
     assert.equal(new Set(grid.map((car) => car.state)).size, grid.length);

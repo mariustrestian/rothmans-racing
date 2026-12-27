@@ -246,7 +246,7 @@ export const ADDITIONAL_VEHICLES = [
       fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.45, frontalAreaM2: 1.78,
       rollingResistanceCoefficient: 0.015 },
     engine: { id: "dacia-102-14", name: "1.4 Dacia 102-series OHV naturally aspirated inline-four", architecture: "inline", cylinders: 4,
-      cc: 1397, bore: 76, stroke: 77, compression: 8.5, idle: 850, redline: 5500, peakRpm: 3000,
+      cc: 1397, bore: 76, stroke: 77, compression: 9.0, idle: 850, redline: 5500, peakRpm: 3000,
       bmep: 9.8, maxBmep: 13, ve: 0.84, flow: 85, valves: 2, duration: 212, lift: 7.5,
       injector: 140, inertia: 0.13 },
     transmission: { gearRatios: [3.81, 2.23, 1.47, 0.97, 0.86], finalDriveRatio: 3.78,
