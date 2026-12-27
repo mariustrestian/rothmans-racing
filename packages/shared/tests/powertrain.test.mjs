@@ -297,3 +297,11 @@ test("aftermarket turbos spool on shaft energy without overspeeding", async () =
   assert.equal(state.turboOverspeed, false);
   assert.ok(state.inductionBoostBar > vehicle.engine.ecu.boostTargetBar * 0.9);
 });
+
+test("an automatic does not hunt between gears after a very short first is fitted", async () => {
+  const { applyTransmissionTuning, getDefaultTransmissionTuning, estimateDragRun } = await import("../dist/index.js");
+  const duster = getVehicleById("dacia-duster-i-k9k");
+  const setup = getDefaultTransmissionTuning(duster);
+  const tuned = applyTransmissionTuning(duster, { ...setup, gearRatios: [5.5, ...setup.gearRatios.slice(1)] });
+  assert.ok(estimateDragRun(tuned, 500).timeS < 40);
+});

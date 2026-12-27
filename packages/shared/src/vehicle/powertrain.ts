@@ -199,7 +199,12 @@ export function updateAutomaticShifting(vehicle: VehicleSpec, state: PowertrainS
   const roadRpm = getRoadRpm(vehicle, state.gearIndex, state.dynamics.speedMps);
   // The road-speed guard stops a converter flare from causing an early upshift.
   if (state.engineRpm >= upshiftRpm && roadRpm >= upshiftRpm * 0.85) requestShift(vehicle, state, 1);
-  else if (roadRpm < getRevLimitRpm(vehicle) * 0.28 && state.dynamics.speedMps > 4) requestShift(vehicle, state, -1);
+  // With widely spaced gears the lower one may be due for an upshift straight away;
+  // going down then would hunt between the two for the rest of the run.
+  else if (roadRpm < getRevLimitRpm(vehicle) * 0.28 && state.dynamics.speedMps > 4 && state.gearIndex > 0
+    && getRoadRpm(vehicle, state.gearIndex - 1, state.dynamics.speedMps) < upshiftRpm * 0.8) {
+    requestShift(vehicle, state, -1);
+  }
 }
 
 export function stepPowertrain(
@@ -304,7 +309,13 @@ function substep(
   const idleThrottle = idleCombustionRange > 0
     ? clamp(frictionTorque / idleCombustionRange + (idleRpm - state.engineRpm) / 300, 0, 1)
     : 1;
-  const throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
+  let throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
+  // Launch control holds the revs steadily; a plain cut made them hop, and the start
+  // then depended on where in the hop the clutch was released.
+  if (controls.launchRpmLimit !== undefined && idleCombustionRange > 0) {
+    const holding = frictionTorque / idleCombustionRange + (revLimit - state.engineRpm) / 150;
+    throttle = Math.min(throttle, clamp(holding, 0, 1));
+  }
 
   if (engine.turbocharger) {
     const turbo = engine.turbocharger;
