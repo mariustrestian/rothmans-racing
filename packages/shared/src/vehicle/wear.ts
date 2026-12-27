@@ -37,6 +37,8 @@ export interface RunReport {
   turboOverspeedS?: number;
   /** Time spent materially above the ECU boost target during the run. */
   turboOverboostS?: number;
+  /** Full-throttle seconds on a knocking calibration, weighted by its severity. */
+  knockS?: number;
 }
 
 export const FAULTS: Record<FaultId, { repairCost: number }> = {
@@ -105,7 +107,7 @@ export function applyCondition(vehicle: VehicleSpec, condition: CarCondition): V
 /** Breakdowns lean towards whatever was abused, but any part can fail. */
 function chooseFault(vehicle: VehicleSpec, condition: CarCondition, run: RunReport, random: () => number): FaultId {
   const weights: Array<[FaultId, number]> = [
-    ["misfire", 1 + run.limiterS],
+    ["misfire", 1 + run.limiterS + (run.knockS ?? 0) * 0.5],
     ["clutch-slip", 1 + run.throttleShifts * 2 + (1 - condition.clutch) * 4],
     ["radiator", 1 + run.nitrousS * 0.4 + (1 - condition.coolant) * 3],
     ["oil-leak", 1 + run.limiterS + (1 - condition.oil) * 3],
@@ -141,7 +143,7 @@ export function wearAfterRun(
   c.oil = clamp(c.oil - 0.045 - run.limiterS * 0.01 - run.nitrousS * 0.003);
   c.coolant = clamp(c.coolant - 0.028 - run.nitrousS * 0.003 - boost * 0.008);
   c.engine = clamp(c.engine - 0.002 - run.limiterS * 0.004 - run.nitrousS * 0.001 - boost * 0.002
-    - (run.turboOverspeedS ?? 0) * 0.001 - (run.turboOverboostS ?? 0) * 0.0003
+    - (run.knockS ?? 0) * 0.004 - (run.turboOverspeedS ?? 0) * 0.001 - (run.turboOverboostS ?? 0) * 0.0003
     - (before.oil < LOW_FLUID ? 0.03 : 0) - (before.coolant < LOW_FLUID ? 0.03 : 0));
   if (c.fault === "oil-leak") c.oil = clamp(c.oil - 0.2);
   if (c.fault === "radiator") c.coolant = clamp(c.coolant - 0.25);

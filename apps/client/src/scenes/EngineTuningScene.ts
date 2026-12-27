@@ -1,4 +1,4 @@
-import { normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
+import { knockDamageSeverity, normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
 import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { loadEngineECUSettings, saveEngineECUSettings } from "../state/ecuStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
@@ -45,6 +45,9 @@ export class EngineTuningScene extends DomScene {
           stat("Крутящий момент", formatNumber(summary.peakTorque.torqueNm), "Н·м"),
           h("div", { class: `stat risk-${risk >= 0.45 ? "high" : risk >= 0.2 ? "mid" : "low"}` },
             h("dt", {}, "Риск детонации"), h("dd", {}, riskLabel))),
+        ...(knockDamageSeverity(tuned.engine) > 0
+          ? [h("p", { class: "risk-high" }, "Такая настройка изнашивает мотор в каждой гонке. Уменьшите угол опережения, наддув или обогатите смесь.")]
+          : []),
         dynoChart(summary.curve, factory.curve));
     };
     const update = <K extends keyof EngineECUSettings>(key: K, value: EngineECUSettings[K]): void => {

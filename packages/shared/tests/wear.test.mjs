@@ -63,3 +63,16 @@ test("severe turbo overspeed makes boost-leak more likely", () => {
   }, () => 0.999);
   assert.equal(condition.fault, "boost-leak");
 });
+
+test("a knocking calibration wears the engine and a stock one does not", async () => {
+  const { knockDamageSeverity, applyEngineECUSettings } = await import("../dist/index.js");
+  for (const vehicle of VEHICLE_CATALOG) assert.equal(knockDamageSeverity(vehicle.engine), 0, vehicle.id);
+  const car = VEHICLE_CATALOG.find((vehicle) => vehicle.id === "mitsubishi-lancer-evo-viii-4g63");
+  const lean = applyEngineECUSettings(car.engine, { ...car.engine.ecu, targetLambda: 1.1 });
+  const advanced = applyEngineECUSettings(car.engine, { ...car.engine.ecu, highLoadIgnitionAdvanceDeg: 34 });
+  assert.ok(knockDamageSeverity(lean) > 0);
+  assert.ok(knockDamageSeverity(advanced) > 0);
+  const safe = wearAfterRun(car, fresh(), clean, () => 0.5).condition.engine;
+  const knocking = wearAfterRun(car, fresh(), { ...clean, knockS: 10 }, () => 0.5).condition.engine;
+  assert.ok(knocking < safe);
+});

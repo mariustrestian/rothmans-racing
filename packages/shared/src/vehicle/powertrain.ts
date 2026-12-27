@@ -28,6 +28,8 @@ import {
 
 const RPM_TO_RAD_S = Math.PI / 30;
 const SUBSTEP_S = 1 / 240;
+/** Share of the maximum shaft speed at which a turbo makes its full boost. */
+const TURBO_DESIGN_SPEED_FRACTION = 0.85;
 const DEFAULT_ENGINE_INERTIA_KG_M2 = 0.16;
 /** Wheel, tyre and brake disc of one corner. */
 const WHEEL_INERTIA_KG_M2 = 0.9;
@@ -324,8 +326,11 @@ function substep(
       0,
       1,
     );
+    // The turbine can deliver more than the compressor needs, so the gate also holds the
+    // rotor at its design speed. Without this every full-throttle run ends in overspeed.
+    const speedErrorOpening = clamp((shaftFraction - TURBO_DESIGN_SPEED_FRACTION) / 0.05, 0, 1);
     const desiredWastegateOpening = wastegateEnabled
-      ? Math.max(boostErrorOpening, overspeedDemand ? 1 : 0)
+      ? Math.max(boostErrorOpening, speedErrorOpening, overspeedDemand ? 1 : 0)
       : 0;
     if (wastegateEnabled) {
       const gateResponse = 1 - Math.exp(-dt / turbo.wastegateResponseTimeS!);
@@ -354,7 +359,8 @@ function substep(
           : unconstrainedOmega > maximumOmega;
         const nextOmega = clamp(unconstrainedOmega, 0, maximumOmega);
         state.turboShaftSpeedRpm = nextOmega / RPM_TO_RAD_S;
-        const rotorSpeedFraction = state.turboShaftSpeedRpm / maximumShaftRpm;
+        const rotorSpeedFraction = Math.min(1,
+          state.turboShaftSpeedRpm / (maximumShaftRpm * TURBO_DESIGN_SPEED_FRACTION));
         const rotorLimitedBoost = targetBoost * rotorSpeedFraction * rotorSpeedFraction;
         const response = 1 - Math.exp(-dt / decayTime);
         state.inductionBoostBar += (rotorLimitedBoost - state.inductionBoostBar) * response;

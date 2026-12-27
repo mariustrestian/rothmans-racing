@@ -288,3 +288,12 @@ test("wastegate fields are inert when omitted, preserving legacy turbo behaviour
   assert.equal(state.wastegateOpening, 0);
   assert.equal(state.turboOverspeed, false);
 });
+
+test("aftermarket turbos spool on shaft energy without overspeeding", async () => {
+  const { buildVehicleWithParts } = await import("../dist/index.js");
+  const { vehicle } = buildVehicleWithParts(getVehicleById("dacia-duster-i-k9k"), ["turbo-stage-2"]);
+  const { state } = run(vehicle);
+  assert.ok(state.turboShaftSpeedRpm > 100_000, `${state.turboShaftSpeedRpm}`);
+  assert.equal(state.turboOverspeed, false);
+  assert.ok(state.inductionBoostBar > vehicle.engine.ecu.boostTargetBar * 0.9);
+});

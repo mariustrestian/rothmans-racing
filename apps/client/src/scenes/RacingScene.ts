@@ -8,6 +8,7 @@ import {
   stepPowertrain,
   updateAutomaticShifting,
   getVehicleById,
+  knockDamageSeverity,
   payoutFor,
   rankRacers,
   balancedGrid,
@@ -199,10 +200,11 @@ export class RacingScene extends Phaser.Scene {
     this.run = {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0, engineRpmExposure: [],
-      turboOverspeedS: 0, turboOverboostS: 0,
+      turboOverspeedS: 0, turboOverboostS: 0, knockS: 0,
     };
     this.warning = car ? carWarnings(car.condition)[0] ?? "" : "";
     this.player = makeSimCar(vehicle);
+    this.knockSeverity = knockDamageSeverity(this.player.vehicle.engine);
     this.resultSent = false;
     this.stakeRc = room?.stakeRc ?? 0;
     this.wearRecorded = false;
@@ -423,6 +425,9 @@ export class RacingScene extends Phaser.Scene {
     }
   }
 
+  /** How hard the fitted calibration is on the engine, worked out once per race. */
+  private knockSeverity = 0;
+
   /** Notes what will wear the car once the run is over. */
   private trackAbuse(dt: number): void {
     if (this.player.finished) return;
@@ -430,6 +435,9 @@ export class RacingScene extends Phaser.Scene {
     if (state.engineRpm >= getRevLimitRpm(this.player.vehicle) * 0.99) this.run.limiterS += dt;
     if (state.wheelSlipMps > 1) this.run.wheelspinS += dt;
     if (state.nitrousActive) this.run.nitrousS += dt;
+    if (this.phase === "racing" && state.engineTorqueNm > 0) {
+      this.run.knockS = (this.run.knockS ?? 0) + dt * this.knockSeverity;
+    }
     if (this.phase === "racing" && this.player.vehicle.engine.turbocharger) {
       if (state.turboOverspeed) this.run.turboOverspeedS = (this.run.turboOverspeedS ?? 0) + dt;
       if (state.inductionBoostBar > this.player.vehicle.engine.ecu.boostTargetBar + 0.05) {

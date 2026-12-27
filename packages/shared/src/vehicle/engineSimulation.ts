@@ -355,7 +355,10 @@ function calculateUncalibratedEnginePoint(
   const knockRisk = clamp(
     Math.max(0, timingDeltaDeg - 1.5) * 0.085
       + Math.max(0, chargeTemperatureC - 55) * 0.004
-      + Math.max(0, engine.ecu.targetLambda - 0.90) * 0.18,
+      // A lean mixture is far more dangerous under boost than in an atmospheric engine.
+      // A diesel is meant to run lean, so boost adds nothing there.
+      + Math.max(0, engine.ecu.targetLambda - 0.90)
+        * (0.18 + (engine.fuelSystem.fuelDensityKgL > 0.8 ? 0 : boostBar * 1.2)),
     0,
     1,
   );
@@ -500,6 +503,16 @@ export function calibrateEngineOutput(
       uncalibratedPeakTorqueNm,
     },
   };
+}
+
+/**
+ * How hard a calibration is on the engine, 0 (safe) to 1, from the worst knock risk
+ * on the full-load curve. A diesel has no spark knock.
+ */
+export function knockDamageSeverity(engine: EngineSpec): number {
+  if (engine.fuelSystem.fuelDensityKgL > 0.8) return 0;
+  const risk = Math.max(...createEngineDynoCurve(engine, 500).map((point) => point.knockRisk));
+  return Math.min(1, Math.max(0, (risk - 0.25) / 0.5));
 }
 
 /** Returns one dyno point with the engine's fixed factory-output curve calibration applied. */

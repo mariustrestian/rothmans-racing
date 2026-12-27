@@ -114,6 +114,25 @@ const INLINE_FOUR_OR_SIX: EnginePartCompatibility = {
   maxCylinders: 6,
 };
 
+/**
+ * Estimated rotating-assembly data for the aftermarket turbos; no maker's figures.
+ * It switches on the shaft-energy spool model and the wastegate.
+ */
+function spool(shaftInertiaKgM2: number) {
+  return { shaftInertiaKgM2, turbineEfficiency: 0.65, turbineExpansionRatio: 2,
+    wastegateResponseTimeS: 0.08 };
+}
+
+/** A sparse estimated map around the unit's choke flow: surge rises with pressure ratio. */
+function compressorMap(chokeKgS: number, peakEfficiency: number) {
+  const point = (pressureRatio: number, surgeShare: number, chokeShare: number) => ({
+    pressureRatio, peakEfficiency,
+    surgeCorrectedMassFlowKgS: chokeKgS * surgeShare,
+    chokeCorrectedMassFlowKgS: chokeKgS * chokeShare,
+  });
+  return { points: [point(1.2, 0.04, 0.9), point(1.8, 0.12, 1), point(2.6, 0.22, 1)] };
+}
+
 export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "turbo-gtx2867r",
@@ -126,7 +145,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     referencePriceCredits: 5_200,
     compatibility: { ...TURBO_ONLY, minDisplacementCc: 1_800 },
     effects: {
-      turbocharger: {
+      turbocharger: { ...spool(8e-05), compressorMap: compressorMap(0.4, 0.77),
         maxBoostBar: 1.25,
         boostStartRpm: 2_350,
         fullBoostRpm: 4_150,
@@ -246,7 +265,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "Bigger compressor wheel for the factory turbo engine", technicalEffect: "Bigger compressor wheel for the factory turbo engine",
     weightDeltaKg: 1.5, referencePriceCredits: 2200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
     effects: {
-      turbocharger: { maxBoostBar: 1.6, boostStartRpm: 1400, fullBoostRpm: 2100, compressorEfficiency: 0.73, boostRiseTimeS: 0.35 },
+      turbocharger: { ...spool(4e-05), maxBoostBar: 1.6, boostStartRpm: 1400, fullBoostRpm: 2100, compressorEfficiency: 0.73, boostRiseTimeS: 0.35 },
       fuelSystem: { injectorFlowCcMin: 360 },
       ecu: { boostTargetBar: 1.6, targetLambda: 1.05 },
       maximumBMEPBar: 27,
@@ -257,7 +276,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "Hybrid turbo with a high boost ceiling", technicalEffect: "Hybrid turbo with a high boost ceiling",
     weightDeltaKg: 3, referencePriceCredits: 5200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
     effects: {
-      turbocharger: { maxBoostBar: 2.1, boostStartRpm: 1700, fullBoostRpm: 2600, compressorEfficiency: 0.73 },
+      turbocharger: { ...spool(6e-05), maxBoostBar: 2.1, boostStartRpm: 1700, fullBoostRpm: 2600, compressorEfficiency: 0.73 },
       fuelSystem: { injectorFlowCcMin: 460 },
       ecu: { boostTargetBar: 2.1, targetLambda: 1.05 },
       maximumBMEPBar: 32,
@@ -268,7 +287,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "Turbo conversion with a modest spool", technicalEffect: "Turbo conversion with a modest spool",
     weightDeltaKg: 18, referencePriceCredits: 4200, compatibility: NA_ONLY,
     effects: {
-      forcedInduction: { maxBoostBar: 0.55, boostStartRpm: 2200, fullBoostRpm: 3600,
+      forcedInduction: { ...spool(4e-05), maxBoostBar: 0.55, boostStartRpm: 2200, fullBoostRpm: 3600,
         compressorEfficiency: 0.72, boostRiseTimeS: 0.35, intercoolerEffectiveness: 0.6 },
       fuelSystem: { injectorFlowCcMin: 360 },
       ecu: { boostTargetBar: 0.55, targetLambda: 0.82, highLoadIgnitionAdvanceDeg: 21 },
@@ -280,7 +299,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "Large turbo, late but violent boost", technicalEffect: "Large turbo, late but violent boost",
     weightDeltaKg: 24, referencePriceCredits: 9500, compatibility: NA_ONLY,
     effects: {
-      forcedInduction: { maxBoostBar: 1.0, boostStartRpm: 3000, fullBoostRpm: 4600,
+      forcedInduction: { ...spool(0.0001), maxBoostBar: 1.0, boostStartRpm: 3000, fullBoostRpm: 4600,
         compressorEfficiency: 0.75, boostRiseTimeS: 0.7, intercoolerEffectiveness: 0.7 },
       fuelSystem: { injectorFlowCcMin: 560 },
       ecu: { boostTargetBar: 1.0, targetLambda: 0.8, highLoadIgnitionAdvanceDeg: 18 },
@@ -407,7 +426,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "A compact turbocharger prioritising response on small-displacement engines over peak airflow.",
     technicalEffect: "0.95 bar ceiling · 0.74 efficiency · 0.28 kg/s choke flow",
     weightDeltaKg: 2.1, referencePriceCredits: 3_400, compatibility: { ...TURBO_ONLY, maxDisplacementCc: 2_000 },
-    effects: { turbocharger: { maxBoostBar: 0.95, boostStartRpm: 1_650, fullBoostRpm: 2_850, compressorEfficiency: 0.74,
+    effects: { turbocharger: { ...spool(3e-05), compressorMap: compressorMap(0.28, 0.74), maxBoostBar: 0.95, boostStartRpm: 1_650, fullBoostRpm: 2_850, compressorEfficiency: 0.74,
       intercoolerEffectiveness: 0.68, boostRiseTimeS: 0.28, chokeMassFlowKgS: 0.28 } },
   },
   {
@@ -415,7 +434,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "A divided turbine housing improves pulse separation on compatible four-cylinder exhaust layouts. Fitment remains an approximation until manifold flange data is available.",
     technicalEffect: "1.35 bar ceiling · 0.76 efficiency · 0.38 kg/s choke flow",
     weightDeltaKg: 4.4, referencePriceCredits: 6_800, compatibility: { ...TURBO_ONLY, minDisplacementCc: 1_800 },
-    effects: { turbocharger: { maxBoostBar: 1.35, boostStartRpm: 2_000, fullBoostRpm: 3_600, compressorEfficiency: 0.76,
+    effects: { turbocharger: { ...spool(5e-05), compressorMap: compressorMap(0.38, 0.76), maxBoostBar: 1.35, boostStartRpm: 2_000, fullBoostRpm: 3_600, compressorEfficiency: 0.76,
       intercoolerEffectiveness: 0.72, boostRiseTimeS: 0.38, chokeMassFlowKgS: 0.38 } },
   },
   {
