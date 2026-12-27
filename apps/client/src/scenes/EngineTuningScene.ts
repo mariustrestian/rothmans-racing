@@ -63,6 +63,7 @@ export class EngineTuningScene extends DomScene {
     const redlineRpm = resolveEngineMechanicalLimits(engine).maximumRpm;
     const boostMax = engine.turbocharger?.maxBoostBar ?? 0;
     const launchMin = Math.min(redlineRpm - 300, Math.max(idleRpm + 300, 1500));
+    const diesel = engine.fuelSystem.fuelDensityKgL > 0.8;
     showResults();
     return [
       pageTitle("Блок управления двигателем", "Изменения сохраняются сразу.",
@@ -73,10 +74,12 @@ export class EngineTuningScene extends DomScene {
       h("div", { class: "grid split" },
         panel("Калибровка",
           field("boostTargetBar", "Наддув", 0, boostMax, 0.05, (v) => `${formatNumber(v, 2)} бар`,
-            boostMax === 0 ? "Атмосферный двигатель: наддува нет." : undefined),
+            boostMax === 0 ? "Атмосферный двигатель: наддува нет."
+              : "Это предел установленной турбины. Больше наддува даст турбина из магазина деталей."),
           field("targetLambda", "Смесь под нагрузкой (λ)", 0.72, engine.induction === "turbocharged" ? 1.1 : 0.98, 0.01,
-            (v) => formatNumber(v, 2), "Меньше значение — богаче смесь и выше расход топлива."),
-          field("highLoadIgnitionAdvanceDeg", "Опережение зажигания", 8, 36, 1, (v) => `${v}°`),
+            (v) => formatNumber(v, 2), diesel ? "Дизель рассчитан на бедную смесь: обогащение мощности не прибавляет."
+              : "Меньше значение — богаче смесь и выше расход топлива."),
+          field("highLoadIgnitionAdvanceDeg", diesel ? "Опережение впрыска" : "Опережение зажигания", 8, 36, 1, (v) => `${v}°`),
           field("revLimiterRpm", "Отсечка", Math.min(redlineRpm, Math.max(idleRpm + 500, 4500)), redlineRpm, 100,
             (v) => `${formatNumber(v)} об/мин`),
           field("launchControlRpm", "Обороты старта", launchMin, Math.max(launchMin, redlineRpm - 300), 100,

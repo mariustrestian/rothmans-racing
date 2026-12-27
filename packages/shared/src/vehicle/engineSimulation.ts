@@ -352,13 +352,13 @@ function calculateUncalibratedEnginePoint(
     32,
   );
   const timingDeltaDeg = ignitionAdvanceDeg - optimumAdvanceDeg;
-  const knockRisk = clamp(
+  // A diesel has no spark knock and is meant to run lean.
+  const diesel = engine.fuelSystem.fuelDensityKgL > 0.8;
+  const knockRisk = diesel ? 0 : clamp(
     Math.max(0, timingDeltaDeg - 1.5) * 0.085
       + Math.max(0, chargeTemperatureC - 55) * 0.004
       // A lean mixture is far more dangerous under boost than in an atmospheric engine.
-      // A diesel is meant to run lean, so boost adds nothing there.
-      + Math.max(0, engine.ecu.targetLambda - 0.90)
-        * (0.18 + (engine.fuelSystem.fuelDensityKgL > 0.8 ? 0 : boostBar * 1.2)),
+      + Math.max(0, engine.ecu.targetLambda - 0.90) * (0.18 + boostBar * 1.2),
     0,
     1,
   );
@@ -368,7 +368,7 @@ function calculateUncalibratedEnginePoint(
     1.02,
   );
   const knockDerate = 1 - knockRisk * 0.20;
-  const leanMixtureDerate = 1 - Math.max(0, engine.ecu.targetLambda - 0.90) * 0.20;
+  const leanMixtureDerate = diesel ? 1 : 1 - Math.max(0, engine.ecu.targetLambda - 0.90) * 0.20;
   const torqueNm = grossTorqueNm * limitingFactor * ignitionEfficiency * knockDerate * leanMixtureDerate;
   // Convert the component BMEP ceiling to an output-torque ceiling using the
   // same modeled friction and derates. This remains active after factory curve

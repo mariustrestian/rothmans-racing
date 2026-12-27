@@ -43,7 +43,7 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
     chassis: { curbMassKg: 1140, driverMassKg: 75, wheelbaseMm: 2673, centerOfGravityHeightMm: 610,
       fuelMassKg: 50, frontWeightDistribution: 0.59, dragCoefficient: 0.42, frontalAreaM2: 2.45, rollingResistanceCoefficient: 0.015 },
     engine: engine({ id: "renault-k9k-1.5-dci", name: "1.5 dCi K9K Turbo Diesel", cc: 1461, bore: 76, stroke: 80.5,
-      compression: 15.7, idle: 850, redline: 5000, inertia: 0.22, bmep: 8.8, peakRpm: 3500, ve: 1.02, flow: 170,
+      compression: 15.7, idle: 850, redline: 5000, inertia: 0.22, bmep: 8.3, peakRpm: 3500, ve: 1.02, flow: 170,
       duration: 205, lift: 7.2, injector: 280, lambda: 1.1, turbo: 1.25, boostStart: 1450, boostFull: 1900, density: 0.832, valves: 2 }),
     transmission: { gearRatios: [3.727, 2.048, 1.321, 0.971, 0.756], finalDriveRatio: 4.50, drivetrainEfficiency: 0.88,
       clutchTorqueCapacityNm: 260, clutchHealth: 1, transmissionHealth: 1 },
