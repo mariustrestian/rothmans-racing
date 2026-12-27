@@ -535,21 +535,32 @@ function substep(
       locked = true;
       forces = spun.forces;
       nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
-    } else if (coupled && Math.abs(coupled.clutchTorque) <= capacity) {
-      locked = true;
-      forces = coupled.forces;
-      nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt) / radius * ratio;
     } else {
-      const slip = engineSpeed - clutchSpeed;
-      const clutchTorque = capacity * (slip >= 0 ? 1 : -1);
-      forces = drive(forceFromTorque(clutchTorque), drivenWheelMass).forces;
-      nextEngineSpeed += (engineTorque - clutchTorque) / inertia * dt;
-      slipPowerW = Math.abs(clutchTorque * slip);
-      const nextClutchSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
-      if (capacity > 0 && nextClutchSpeed >= lockableSpeed
-        && (nextEngineSpeed - nextClutchSpeed) * slip <= 0) {
+      // Wheels that have just regripped rejoin the engine as one mass again.
+      const joined = coupled ?? (spun ? solveLocked() : null);
+      if (joined && Math.abs(joined.clutchTorque) <= capacity) {
         locked = true;
-        nextEngineSpeed = nextClutchSpeed;
+        forces = joined.forces;
+        nextEngineSpeed = Math.max(0, speed + accelerationOf(forces) * dt) / radius * ratio;
+      } else {
+        const slip = engineSpeed - clutchSpeed;
+        // A slipping clutch passes its capacity, but never more than it takes to
+        // bring both sides to the same speed within this step.
+        let clutchTorque = capacity * (slip >= 0 ? 1 : -1);
+        if (slipSpeed <= 0 && capacity > 0) {
+          const sync = solveLocked();
+          const response = 1 / inertia + ratio ** 2 / (radius ** 2 * translatingMass(sync.forces.totalOperatingMassKg));
+          clutchTorque = clamp(sync.clutchTorque + slip / dt / response, -capacity, capacity);
+        }
+        forces = drive(forceFromTorque(clutchTorque), drivenWheelMass).forces;
+        nextEngineSpeed += (engineTorque - clutchTorque) / inertia * dt;
+        slipPowerW = Math.abs(clutchTorque * slip);
+        const nextClutchSpeed = Math.max(0, speed + accelerationOf(forces) * dt + nextSlip) / radius * ratio;
+        if (capacity > 0 && nextClutchSpeed >= lockableSpeed
+          && (nextEngineSpeed - nextClutchSpeed) * slip <= 0) {
+          locked = true;
+          nextEngineSpeed = nextClutchSpeed;
+        }
       }
     }
   }
