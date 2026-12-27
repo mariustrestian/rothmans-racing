@@ -8,6 +8,8 @@ import {
   stepPowertrain,
   updateAutomaticShifting,
   getVehicleById,
+  pruneIncompatibleParts,
+  buildVehicleWithParts,
   knockDamageSeverity,
   payoutFor,
   rankRacers,
@@ -116,6 +118,16 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
 
 function formatValue(number: number | null, digits: number, unit: string): string {
   return number === null ? "—" : `${formatNumber(number, digits)} ${unit}`;
+}
+
+/** An online rival's car with its parts. A list that no longer fits gives the factory car. */
+function rivalSpec(vehicleId: string, parts: readonly string[]): VehicleSpec {
+  const base = getVehicleById(vehicleId)!;
+  try {
+    return buildVehicleWithParts(base, pruneIncompatibleParts(base, parts)).vehicle;
+  } catch {
+    return structuredClone(base);
+  }
 }
 
 export class RacingScene extends Phaser.Scene {
@@ -234,7 +246,7 @@ export class RacingScene extends Phaser.Scene {
     });
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
-        .map((player, i) => makeRival(structuredClone(getVehicleById(player.vehicleId)!), player.name, i, player.id, player.look))
+        .map((player, i) => makeRival(rivalSpec(player.vehicleId, player.parts), player.name, i, player.id, player.look))
       : this.prologue ? [(() => {
         const spec = buildDriverVehicle(PROLOGUE_RIVAL);
         const rival = makeRival(spec, PROLOGUE_RIVAL.name, 0);
@@ -253,7 +265,7 @@ export class RacingScene extends Phaser.Scene {
     this.player.glow = !this.online && car?.boss !== undefined;
     this.player.sound = new EngineSound(engineVoiceSpec(vehicle, this.prologue ? HERO_DRIVER.parts : loadInstalledPartIds(vehicle.id)));
     this.rivals.forEach((rival, i) => {
-      const parts = this.online ? [] : this.prologue ? PROLOGUE_RIVAL.parts : getDriver(this.event.rivals[i]!).parts;
+      const parts = this.online ? room!.players.find((player) => player.id === rival.remoteId)?.parts ?? [] : this.prologue ? PROLOGUE_RIVAL.parts : getDriver(this.event.rivals[i]!).parts;
       rival.car.sound = new EngineSound(engineVoiceSpec(rival.car.vehicle, parts));
     });
     setAudioPaused(false);
@@ -528,7 +540,7 @@ export class RacingScene extends Phaser.Scene {
     if (this.phase === "finished") return;
     this.phase = "finished";
     const entry = (id: string, name: string, car: SimCar, fouled: boolean): Racer => ({
-      id, name, vehicleId: car.vehicle.id, look: stockLook(), ready: false, inRace: true,
+      id, name, vehicleId: car.vehicle.id, look: stockLook(), parts: [], ready: false, inRace: true,
       result: {
         finishS: fouled ? null : car.finishTimeSeconds, reactionS: car.reactionS, sixtyFootS: car.sixtyFootS,
         hundredS: car.hundredS, trapKph: car.trapKph, foul: fouled,

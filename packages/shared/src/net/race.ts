@@ -4,6 +4,7 @@ import { parseLook, type Look } from "../career/appearance.js";
  * Each client simulates its own car; the server only relays positions and ranks results.
  */
 import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
+import { getEnginePart } from "../vehicle/partsCatalog.js";
 
 export const MAX_RACERS = 4;
 export const ROOM_CODE_LENGTH = 5;
@@ -57,6 +58,8 @@ export interface Racer {
   name: string;
   vehicleId: string;
   look: Look;
+  /** Fitted parts, so other screens can show and sound this car as it is built. */
+  parts: string[];
   ready: boolean;
   /** Took part in the current or last race. */
   inRace: boolean;
@@ -81,6 +84,12 @@ export function sanitizePilotName(value: unknown): string {
 
 const knownVehicle = (value: unknown): string =>
   VEHICLE_CATALOG.find((car) => car.id === value)?.id ?? VEHICLE_CATALOG[0]!.id;
+
+/** Untrusted input: only catalogue parts, each once. */
+export function parseParts(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.slice(0, 64).filter((id): id is string => typeof id === "string" && Boolean(getEnginePart(id))))];
+}
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -179,10 +188,10 @@ export class RaceSession {
     };
   }
 
-  add(id: string, name: unknown, vehicleId: unknown, look?: unknown): void {
+  add(id: string, name: unknown, vehicleId: unknown, look?: unknown, parts?: unknown): void {
     this.players.set(id, {
       id, name: sanitizePilotName(name), vehicleId: knownVehicle(vehicleId), look: parseLook(look),
-      ready: false, inRace: false, result: null,
+      parts: parseParts(parts), ready: false, inRace: false, result: null,
     });
     this.hostId ||= id;
   }
@@ -193,11 +202,12 @@ export class RaceSession {
     if (this.phase === "racing" && this.isOver()) this.end();
   }
 
-  setCar(id: string, vehicleId: unknown, look?: unknown): void {
+  setCar(id: string, vehicleId: unknown, look?: unknown, parts?: unknown): void {
     const racer = this.players.get(id);
     if (!racer || this.phase === "racing") return;
     racer.vehicleId = knownVehicle(vehicleId);
     racer.look = parseLook(look);
+    racer.parts = parseParts(parts);
   }
 
   setReady(id: string, ready: boolean): void {
