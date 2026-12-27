@@ -17,8 +17,27 @@ export interface DragRunEstimate {
 
 const STEP_S = 1 / 60;
 
-/** A clean automatic-driver pass on a prepared strip, used to compare builds. */
+/**
+ * Two ways a good driver leaves the line. A single fixed launch made the estimate
+ * jump by half a second on a tiny change of torque, so a weaker tune could look
+ * faster; the better of the two runs is far steadier.
+ */
+const LAUNCHES = [
+  { clutchPerS: 1, easeOnSpin: false },
+  { clutchPerS: 0.7, easeOnSpin: true },
+] as const;
+
+/** The best clean automatic-driver pass on a prepared strip, used to compare builds. */
 export function estimateDragRun(vehicle: VehicleSpec, distanceM = 500): DragRunEstimate {
+  const [first, second] = LAUNCHES.map((launch) => simulateDragRun(vehicle, distanceM, launch));
+  return second!.timeS < first!.timeS ? second! : first!;
+}
+
+function simulateDragRun(
+  vehicle: VehicleSpec,
+  distanceM: number,
+  launch: (typeof LAUNCHES)[number],
+): DragRunEstimate {
   const environment: PowertrainEnvironment = { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 };
   const state = createPowertrainState(vehicle, 20);
   const upshiftRpm = recommendedUpshiftRpm(vehicle);
@@ -33,9 +52,10 @@ export function estimateDragRun(vehicle: VehicleSpec, distanceM = 500): DragRunE
   let peakOilC = state.thermal.oilTemperatureC;
   while (state.dynamics.distanceM < distanceM && time < 90) {
     updateAutomaticShifting(vehicle, state, upshiftRpm);
-    clutch = Math.min(1, clutch + STEP_S * 2);
+    clutch = Math.min(1, clutch + STEP_S * launch.clutchPerS);
+    const throttle = launch.easeOnSpin ? Math.min(1, Math.max(0.3, 1 - (state.wheelSlipMps - 0.8) / 3)) : 1;
     stepPowertrain(vehicle, state,
-      { throttle: 1, brake: 0, clutchEngagement: clutch, nitrous: state.gearIndex >= 1 }, environment, STEP_S);
+      { throttle, brake: 0, clutchEngagement: clutch, nitrous: state.gearIndex >= 1 }, environment, STEP_S);
     time += STEP_S;
     peakCoolantC = Math.max(peakCoolantC, state.thermal.coolantTemperatureC);
     peakOilC = Math.max(peakOilC, state.thermal.oilTemperatureC);
