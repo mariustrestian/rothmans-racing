@@ -159,7 +159,7 @@ function calculateTireGripCoefficient(
   const temperatureFactor = clamp(1 - (temperatureDelta / 82) ** 2 * 0.24, 0.68, 1.02);
   const optimumPressure = OPTIMAL_TIRE_PRESSURE_KPA[tire.compound];
   const pressureDeviation = Math.abs(tire.pressureKpa - optimumPressure) / optimumPressure;
-  const pressureFactor = clamp(1 - pressureDeviation * 0.12, 0.82, 1);
+  const pressureFactor = clamp(1 - pressureDeviation * 0.2, 0.82, 1);
   const treadFactor = 0.68 + 0.32 * tire.treadHealth;
   return tire.frictionCoefficient
     * SURFACE_GRIP_FACTOR[roadSurface]

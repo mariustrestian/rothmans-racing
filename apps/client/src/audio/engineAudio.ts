@@ -15,9 +15,21 @@ export interface EngineVoiceSpec {
   clatter?: number;
   rasp?: number;
   pipe?: number;
+  /** Loudness of successive firings, repeated: the burble of a cross-plane V8. */
+  pattern?: readonly number[];
+  /** Spacing of successive firings, averaging 1: the rumble of unequal headers. */
+  gaps?: readonly number[];
+  /** Turbo or blower whistle loudness. */
+  whistle?: number;
+  /** Above this the engine changes to its wild cam. */
+  vtecRpm?: number;
 }
 
-type Character = Pick<EngineVoiceSpec, "lope" | "clatter" | "rasp" | "pipe">;
+type Character = Pick<EngineVoiceSpec,
+  "lope" | "clatter" | "rasp" | "pipe" | "pattern" | "gaps" | "whistle" | "vtecRpm">;
+
+/** Cross-plane V8: each bank fires unevenly, heard as a slow burble. */
+const BURBLE = [1, 0.55, 0.9, 0.95, 0.5, 1, 0.6, 0.8] as const;
 
 /** Engines that would otherwise sound alike: same layout, nearly the same size. */
 const CHARACTER: Record<string, Character> = {
@@ -27,6 +39,33 @@ const CHARACTER: Record<string, Character> = {
   "vaz-21126": { lope: 1.15, clatter: 1.5, rasp: 1.8, pipe: 0.92 },
   // Old long-stroke Opel with hydraulic lifters: soft and deep.
   "opel-c16se": { lope: 0.85, clatter: 1.1, rasp: 0.6, pipe: 1.2 },
+
+  // V8s.
+  "amg-m159-62-v8": { pattern: BURBLE, rasp: 1.6, pipe: 1.05 },
+  "gm-lt1-62-v8": { pattern: BURBLE, lope: 1.6, clatter: 1.3, rasp: 0.8, pipe: 1.25 },
+  "amg-m177-40-v8": { pattern: BURBLE, rasp: 1.2, pipe: 1.1, whistle: 0.6 },
+  "bmw-s63b44t4-44-v8": { pattern: [1, 0.8, 0.95, 0.75], rasp: 1.5, pipe: 0.92, whistle: 0.7 },
+  "audi-crdb-40tfsi-v8": { pattern: BURBLE, rasp: 0.8, pipe: 1.18, whistle: 0.8 },
+  "ford-trinity-58-supercharged-v8": { pattern: BURBLE, lope: 1.4, rasp: 1.1, pipe: 1.15, whistle: 1.5 },
+  "mercedes-m119-50-v8": { pattern: BURBLE, lope: 0.7, clatter: 0.6, rasp: 0.5, pipe: 1.3 },
+  // Sixes, five and ten.
+  "mercedes-m256-30-i6": { lope: 0.6, rasp: 1.1, pipe: 0.95, whistle: 0.7 },
+  "bmw-m50b25": { lope: 0.7, rasp: 1.4, pipe: 1 },
+  "nissan-rb25det-neo-25-i6": { rasp: 1.7, pipe: 0.88, whistle: 1.4 },
+  "vw-baa-32-vr6": { gaps: [1.08, 0.92], clatter: 1.3, rasp: 0.9, pipe: 1.15 },
+  "audi-aar-23-i5": { pattern: [1, 0.78, 0.92, 0.7, 0.86], lope: 1.2, rasp: 0.8, pipe: 1.1 },
+  "lamborghini-l539-52-v10": { gaps: [1.05, 0.95], rasp: 2.2, pipe: 0.82 },
+  // Fours.
+  "dacia-102-14": { lope: 1.7, clatter: 2.6, rasp: 0.7, pipe: 1.15 },
+  "vaz-2106-16-ohv": { lope: 1.4, clatter: 3, rasp: 0.9, pipe: 1.25 },
+  "vw-abf-20-16v": { rasp: 1.6, clatter: 1.2, pipe: 0.95 },
+  "honda-b16a2-16v-vtec": { rasp: 1.4, pipe: 0.85, vtecRpm: 5600 },
+  "mitsubishi-4g63-20-turbo": { lope: 1.3, rasp: 1.8, pipe: 0.9, whistle: 1.6 },
+  "subaru-ej205-20-boxer": { gaps: [1.22, 0.78, 0.78, 1.22], lope: 1.4, pipe: 1.15, whistle: 1.1 },
+  "vw-agu-18t-20v": { rasp: 1.1, pipe: 1.02, whistle: 1.2 },
+  "vw-aeb-18t-20v": { rasp: 0.8, pipe: 1.12, whistle: 0.9 },
+  "renault-k4m-858-16v": { lope: 0.9, clatter: 1.2, rasp: 0.9, pipe: 1.05 },
+  "renault-k4m-r858-16v": { lope: 0.9, clatter: 1.4, rasp: 0.7, pipe: 1.14 },
 };
 
 export interface EngineFrame {

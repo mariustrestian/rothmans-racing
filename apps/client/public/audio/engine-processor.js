@@ -82,6 +82,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.boost = 0;
     this.phase = 0;
     this.cylinder = 0;
+    this.firing = 0;
+    this.gap = 1;
     this.pulse = 0;
     this.pulseDecay = 0.99;
     this.knock = 0;
@@ -129,12 +131,16 @@ class EngineProcessor extends AudioWorkletProcessor {
   fire(load, cut) {
     const { cylinders, diesel } = this.voice;
     this.cylinder = (this.cylinder + 1) % cylinders;
+    this.firing += 1;
+    const { gaps, pattern } = this.voice;
+    if (gaps) this.gap = gaps[this.firing % gaps.length];
     if (cut) return;
     const even = cylinders >= 6 ? 0.45 : 1;
     const unevenness = 1 - (1 - UNEVEN[this.cylinder]) * even * (this.voice.lope ?? 1);
     // Idle combustion is irregular; under load it settles.
     const jitter = 1 + this.noise() * (0.22 - 0.16 * load);
-    const strength = (diesel ? 0.55 + 0.45 * load : 0.28 + 0.72 * load) * unevenness * jitter;
+    const strength = (diesel ? 0.55 + 0.45 * load : 0.28 + 0.72 * load) * unevenness * jitter
+      * (pattern ? pattern[this.firing % pattern.length] : 1);
     this.pulse += strength;
     const period = 2 / (this.rpm / 60 * cylinders);
     this.pulseDecay = Math.exp(-1 / (sampleRate * Math.min(0.006, period * 0.28)));
@@ -160,6 +166,9 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.muffler.set((voice.diesel ? 500 : 700) + (voice.sport ? 1500 : 500) * this.load + 2600 * revs * revs, 0.8);
     this.intake.set(260 + 900 * revs, 1.1);
 
+    const cam = voice.vtecRpm && this.rpm > voice.vtecRpm ? 1 : 0;
+    const whistle = voice.whistle ?? 1;
+
     const smoothing = 1 - Math.exp(-1 / (sampleRate * 0.018));
     for (let i = 0; i < out.length; i += 1) {
       this.rpm += (targetRpm - this.rpm) * smoothing;
@@ -172,8 +181,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       const cut = limiter && this.gate < 0.5;
 
       this.phase += this.rpm / 60 * voice.cylinders / 2 / sampleRate;
-      if (this.phase >= 1) {
-        this.phase -= 1;
+      if (this.phase >= this.gap) {
+        this.phase -= this.gap;
         this.fire(load, cut);
         if (cut && !voice.diesel && this.noise() > 0.7) this.crackle = 0.25;
       }
@@ -183,7 +192,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.pulse *= this.pulseDecay;
       const wave = this.pipe.run(pulse);
       let exhaust = this.muffler.run(wave) * 0.55 + this.body.run(wave) * 1.9 + this.throat.run(wave) * 1.1
-        + this.rasp.run(wave) * (voice.sport ? 0.9 : 0.35) * (voice.rasp ?? 1) * load * revs;
+        + this.rasp.run(wave) * (voice.sport ? 0.9 : 0.35) * (voice.rasp ?? 1) * load * revs * (1 + 1.8 * cam);
 
       // Induction roar, pulsing with the intake strokes.
       const roar = this.intake.run(noise) * load * (0.12 + 0.5 * revs) * (0.5 + pulse)
@@ -199,14 +208,14 @@ class EngineProcessor extends AudioWorkletProcessor {
       }
       if (voice.induction === "turbo") {
         this.whistle += (900 + 7200 * this.boost) / sampleRate;
-        extra += Math.sin(2 * Math.PI * this.whistle) * this.boost * this.boost * 0.05
-          + this.air.run(noise) * this.boost * load * 0.06;
+        extra += Math.sin(2 * Math.PI * this.whistle) * this.boost * this.boost * 0.05 * whistle
+          + this.air.run(noise) * this.boost * load * 0.06 * whistle;
       } else if (voice.induction !== "none") {
         // Gear and lobe whine follows the belt, so it tracks RPM exactly.
         this.whine += this.rpm * (voice.induction === "roots" ? 0.21 : 0.55) / sampleRate;
         const tone = Math.sin(2 * Math.PI * this.whine) + 0.4 * Math.sin(4 * Math.PI * this.whine);
         const amount = voice.induction === "roots" ? 0.3 + 0.7 * load : revs * revs * (0.4 + load);
-        extra += tone * amount * 0.055;
+        extra += tone * amount * 0.055 * whistle;
       }
       if (this.blowOff > 0.001) {
         extra += this.hiss.run(noise) * this.blowOff * 0.55;
@@ -222,7 +231,7 @@ class EngineProcessor extends AudioWorkletProcessor {
         extra += squeal * slip * 0.55;
       }
 
-      exhaust *= (1.8 + 0.2 * load + 0.1 * revs) * (voice.sport ? 1.35 : 1);
+      exhaust *= (1.8 + 0.2 * load + 0.1 * revs) * (voice.sport ? 1.35 : 1) * (1 + 0.25 * cam);
       this.dc += (exhaust - this.dc) * 0.002;
       const sample = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + extra * 0.55) * 0.75;
       out[i] = Number.isFinite(sample) ? sample : 0;

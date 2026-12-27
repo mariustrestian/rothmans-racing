@@ -42,10 +42,10 @@ export function applyChassisTuning(vehicle: VehicleSpec, settings: ChassisTuning
     ...vehicle,
     chassis: {
       ...vehicle.chassis,
-      centerOfGravityHeightMm: (vehicle.chassis.centerOfGravityHeightMm ?? DEFAULT_CG_HEIGHT_MM) + tuned.rideHeightMm,
-      dragCoefficient: vehicle.chassis.dragCoefficient * (1 + tuned.rideHeightMm * 0.001),
+      centerOfGravityHeightMm: (vehicle.chassis.centerOfGravityHeightMm ?? DEFAULT_CG_HEIGHT_MM) + tuned.rideHeightMm * 1.5,
+      dragCoefficient: vehicle.chassis.dragCoefficient * (1 + tuned.rideHeightMm * 0.002),
       rollingResistanceCoefficient: vehicle.chassis.rollingResistanceCoefficient
-        * Math.sqrt(factory / (tuned.frontPressureKpa + tuned.rearPressureKpa)),
+        * (factory / (tuned.frontPressureKpa + tuned.rearPressureKpa)),
     },
     frontTires: { ...vehicle.frontTires, pressureKpa: tuned.frontPressureKpa },
     rearTires: { ...vehicle.rearTires, pressureKpa: tuned.rearPressureKpa },
