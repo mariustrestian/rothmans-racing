@@ -44,6 +44,8 @@ const MANUAL_SHIFT_S = 0.15;
 const AUTOMATIC_SHIFT_S = 0.25;
 const CONVERTER_COUPLING_SPEED_RATIO = 0.85;
 const CONVERTER_LOCKUP_SPEED_RATIO = 0.88;
+/** How fast the lock-up clutch takes up converter slip; an instant grab jerked the revs down. */
+const LOCKUP_TAKE_UP_RPM_PER_S = 1_200;
 
 export interface PowertrainControls {
   /** 0..1 */
@@ -464,6 +466,11 @@ function substep(
   const biteRpm = launching ? Math.max(idleRpm, engine.ecu.launchControlRpm ?? idleRpm) : idleRpm;
   capacity *= clamp((state.engineRpm - biteRpm * 0.9) / (biteRpm * 0.4), 0, 1);
   capacity *= clamp(1 - (state.dynamics.clutchTemperatureC - CLUTCH_FADE_START_C) / 300, 0.5, 1);
+  // The lock-up clutch slips for a moment while it takes up, like a real one.
+  if (converter && lockup && !state.clutchLocked) {
+    capacity = Math.min(capacity,
+      Math.max(0, engineTorque) + inertia * LOCKUP_TAKE_UP_RPM_PER_S * RPM_TO_RAD_S);
+  }
   if (shifting) { capacity = 0; pedal = 0; }
 
   let nextEngineSpeed = engineSpeed;
