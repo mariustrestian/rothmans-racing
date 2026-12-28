@@ -1,7 +1,7 @@
 import type { DrivelineInput, DrivelineState } from "./transmissionSimulation.js";
 import { calculateValidatedDrivelineState } from "./transmissionSimulation.js";
 import type { TireSpec, VehicleSpec } from "./types.js";
-import { validateVehicleSpec } from "./validation.js";
+import { assertVehicleSpecOnce } from "./validation.js";
 
 const GRAVITY_M_S2 = 9.80665;
 const DEFAULT_AIR_DENSITY_KG_M3 = 1.225;
@@ -182,7 +182,7 @@ export function calculateVehicleDynamics(
   vehicle: VehicleSpec,
   input: VehicleDynamicsInput,
 ): VehicleDynamicsResult {
-  validateVehicleSpec(vehicle);
+  assertVehicleSpecOnce(vehicle);
   return calculateValidatedVehicleDynamics(vehicle, input);
 }
 

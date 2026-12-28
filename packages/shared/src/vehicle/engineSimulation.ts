@@ -2,7 +2,7 @@ import type {
   EngineSimulationPoint,
   EngineSpec,
 } from "./types.js";
-import { validateEngineSpec } from "./validation.js";
+import { assertEngineSpecOnce } from "./validation.js";
 import { resolveEngineMechanicalLimits, type EngineMechanicalLimits } from "./engineMechanicalLimits.js";
 
 const AIR_GAS_CONSTANT = 287.05;
@@ -439,7 +439,7 @@ export function calibrateEngineOutput(
   engine: EngineSpec,
   rating: { peakPowerHp: number; peakTorqueNm: number },
 ): EngineSpec {
-  validateEngineSpec(engine);
+  assertEngineSpecOnce(engine);
   if (!Number.isFinite(rating.peakPowerHp) || rating.peakPowerHp <= 0
     || !Number.isFinite(rating.peakTorqueNm) || rating.peakTorqueNm <= 0) {
     throw new RangeError("Factory peak power and torque must be finite positive values.");
@@ -553,7 +553,7 @@ export function calculateEnginePoint(
   ambientPressurePa = STANDARD_PRESSURE_PA,
   boostOverrideBar?: number,
 ): EngineSimulationPoint {
-  validateEngineSpec(engine);
+  assertEngineSpecOnce(engine);
   return calculateValidatedEnginePoint(
     engine, resolveEngineMechanicalLimits(engine), requestedRpm,
     ambientTemperatureC, ambientPressurePa, boostOverrideBar,
@@ -617,7 +617,7 @@ export function createEngineDynoCurve(
   ambientTemperatureC = 25,
   ambientPressurePa = STANDARD_PRESSURE_PA,
 ): EngineSimulationPoint[] {
-  validateEngineSpec(engine);
+  assertEngineSpecOnce(engine);
   if (!Number.isFinite(stepRpm) || stepRpm <= 0) throw new Error("Dyno RPM step must be greater than zero.");
 
   const curve: EngineSimulationPoint[] = [];

@@ -14,7 +14,7 @@ import { getDrivenTireRadiusM } from "./transmissionSimulation.js";
 import {
   createEngineThermalState, stepEngineThermal, thermalTorqueFactor, type EngineThermalState,
 } from "./engineThermal.js";
-import { validateVehicleSpec } from "./validation.js";
+import { assertVehicleSpecOnce } from "./validation.js";
 import { resolveEngineMechanicalLimits, type EngineMechanicalLimits } from "./engineMechanicalLimits.js";
 import type { EngineSpec, VehicleSpec } from "./types.js";
 import {
@@ -246,7 +246,7 @@ const runCaches = new WeakMap<PowertrainState, {
 function runCache(state: PowertrainState, vehicle: VehicleSpec) {
   let cache = runCaches.get(state);
   if (cache?.vehicle !== vehicle) {
-    validateVehicleSpec(vehicle);
+    assertVehicleSpecOnce(vehicle);
     runCaches.set(state, cache = {
       vehicle,
       limits: resolveEngineMechanicalLimits(vehicle.engine),

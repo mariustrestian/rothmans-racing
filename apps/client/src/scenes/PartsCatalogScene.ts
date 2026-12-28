@@ -1,7 +1,6 @@
 import {
   ENGINE_PART_CATALOG,
   buildVehicleWithParts,
-  estimateDragRun,
   installEnginePart,
   removeEnginePart,
   pruneIncompatibleParts,
@@ -18,6 +17,8 @@ import { getSelectedVehicle } from "../state/selectedVehicle";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
 import { button, pageTitle } from "../ui/widgets";
+import { knownRun, requestRuns, runKey } from "../state/runTimes";
+import type { RunJob } from "../state/runTimes";
 
 const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
   { label: "Наддув", categories: ["induction", "intercooler", "water-injection"] },
@@ -130,7 +131,7 @@ const TEXT: Record<string, [string, string]> = {
   "race-converter": ["Драговый гидротрансформатор", "Ещё более высокий stall и усиление момента."],
 };
 
-interface Measure { hp: number; nm: number; kg: number; time: number; coolantC: number; oilC: number }
+interface Measure { hp: number; nm: number; kg: number; key: string }
 
 export class PartsCatalogScene extends DomScene {
   protected readonly navKey: NavKey = "parts";
@@ -140,6 +141,9 @@ export class PartsCatalogScene extends DomScene {
   /** The next part is taken with a voucher instead of money. */
   private useVoucher = false;
   private readonly measures = new Map<string, Measure>();
+  /** Runs the current page still needs, and how to fill them in. */
+  private jobs: RunJob[] = [];
+  private fills: Array<() => void> = [];
 
   constructor() { super("PartsCatalogScene"); }
 
@@ -150,25 +154,24 @@ export class PartsCatalogScene extends DomScene {
     super.create();
   }
 
-  /** Factory gearing and ECU base map, so parts are compared like for like. */
-  private measure(base: VehicleSpec, partIds: string[]): Measure {
-    const key = `${base.id}|${[...partIds].sort().join()}`;
-    let result = this.measures.get(key);
+  /** The quick figures; run times come from the worker, see `state/runTimes`. */
+  private measure(base: VehicleSpec, partIds: string[], cooling = false): Measure {
+    const id = runKey(base.id, partIds, cooling);
+    let result = this.measures.get(id);
     if (!result) {
-      const vehicle = buildVehicleWithParts(base, partIds).vehicle;
-      const summary = summarizeVehicle(vehicle);
-      const long = estimateDragRun(vehicle, 1000);
+      const summary = summarizeVehicle(buildVehicleWithParts(base, partIds).vehicle);
       result = {
-        coolantC: long.peakCoolantC, oilC: long.peakOilC,
-        hp: summary.peakPower.powerHp, nm: summary.peakTorque.torqueNm, kg: summary.totalMassKg,
-        time: estimateDragRun(vehicle, 500).timeS,
+        hp: summary.peakPower.powerHp, nm: summary.peakTorque.torqueNm, kg: summary.totalMassKg, key: id,
       };
-      this.measures.set(key, result);
-    }
+      this.measures.set(id, result);
+      this.jobs.push({ key: id, vehicleId: base.id, partIds, cooling });
+    } else if (!knownRun(id)) this.jobs.push({ key: id, vehicleId: base.id, partIds, cooling });
     return result;
   }
 
   protected build(): HTMLElement[] {
+    this.jobs = [];
+    this.fills = [];
     const base = getSelectedVehicle();
     // Migrate a legacy split save before the parts list reads installed hardware.
     loadBuiltVehicle();
@@ -206,7 +209,7 @@ export class PartsCatalogScene extends DomScene {
           : h("p", { class: "hint" }, this.emptySlot(base, category)));
     });
 
-    return [
+    const page = [
       pageTitle("Тюнинг", base.displayName),
       ...(career.vouchers.upgrade > 0 ? [
         carPicker(career, base.id, () => { this.confirmingId = null; this.refresh(); }),
@@ -224,7 +227,12 @@ export class PartsCatalogScene extends DomScene {
           meter("Мощность", `${formatNumber(now.hp)} л.с.`, now.hp / 450, stock.hp / 450),
           meter("Момент", `${formatNumber(now.nm)} Н·м`, now.nm / 600, stock.nm / 600),
           meter("Лёгкость", `${formatNumber(now.kg)} кг`, (1800 - now.kg) / 700, (1800 - stock.kg) / 700),
-          meter("500 метров", `${formatNumber(now.time, 2)} с`, (26 - now.time) / 12, (26 - stock.time) / 12))),
+          this.later(() => {
+            const time = knownRun(now.key)?.time;
+            const baseTime = knownRun(stock.key)?.time;
+            return meter("500 метров", time === undefined ? "считаю…" : `${formatNumber(time, 2)} с`,
+              time === undefined ? 0 : (26 - time) / 12, baseTime === undefined ? 0 : (26 - baseTime) / 12);
+          }))),
       h("div", { class: "tabs", role: "group", "aria-label": "Разделы тюнинга" }, GROUPS.map((item, index) =>
         h("button", {
           type: "button", "aria-pressed": String(index === this.group), "data-focus": `group-${index}`,
@@ -232,6 +240,22 @@ export class PartsCatalogScene extends DomScene {
         }, item.label))),
       ...sections,
     ];
+    requestRuns(this.jobs, () => this.fills.forEach((fill) => fill()));
+    return page;
+  }
+
+  /** A node that is redrawn in place as estimate runs finish. */
+  private later(draw: () => HTMLElement): HTMLElement {
+    let node = draw();
+    let html = node.outerHTML;
+    this.fills.push(() => {
+      const next = draw();
+      if (next.outerHTML === html) return;
+      html = next.outerHTML;
+      node.replaceWith(next);
+      node = next;
+    });
+    return node;
   }
 
   private emptySlot(base: VehicleSpec, category: EnginePartCategory): string {
@@ -249,9 +273,12 @@ export class PartsCatalogScene extends DomScene {
     const owned = car.owned.includes(part.id);
     const price = part.referencePriceCredits;
     const [name, description] = TEXT[part.id] ?? [part.name, part.description];
+    const cooling = COOLING.includes(part.category);
+    // Cooling cards also need the fitted build's temperatures to compare against.
+    const before = cooling ? this.measure(base, car.installed, true) : now;
     const next = this.measure(base, fitted
       ? pruneIncompatibleParts(base, removeEnginePart(car.installed, part.id))
-      : installEnginePart(base, car.installed, part.id));
+      : installEnginePart(base, car.installed, part.id), cooling);
 
     const delta = (diff: number, unit: string, digits: number, lowerIsBetter = false): HTMLElement | false => {
       if (Math.abs(diff) < (digits ? 0.03 : 0.5)) return false;
@@ -259,14 +286,23 @@ export class PartsCatalogScene extends DomScene {
       return h("span", { class: `delta ${good ? "up" : "down"}` },
         `${diff > 0 ? "+" : "−"}${formatNumber(Math.abs(diff), digits)} ${unit}`);
     };
-    const deltas = [
-      delta(next.hp - now.hp, "л.с.", 0), delta(next.nm - now.nm, "Н·м", 0),
-      delta(next.kg - now.kg, "кг", 0, true), delta(next.time - now.time, "с на 500 м", 2, true),
-      ...(COOLING.includes(part.category) ? [
-        delta(next.coolantC - now.coolantC, "°C антифриза на 1000 м", 0, true),
-        delta(next.oilC - now.oilC, "°C масла на 1000 м", 0, true),
-      ] : []),
-    ].filter((node): node is HTMLElement => node !== false);
+    const effect = (): HTMLElement => {
+      const was = knownRun(before.key);
+      const will = knownRun(next.key);
+      const pending = !was || !will;
+      const deltas = [
+        delta(next.hp - now.hp, "л.с.", 0), delta(next.nm - now.nm, "Н·м", 0),
+        delta(next.kg - now.kg, "кг", 0, true),
+        !pending && delta(will.time - was.time, "с на 500 м", 2, true),
+        ...(cooling && !pending ? [
+          delta(will.coolantC! - was.coolantC!, "°C антифриза на 1000 м", 0, true),
+          delta(will.oilC! - was.oilC!, "°C масла на 1000 м", 0, true),
+        ] : []),
+      ].filter((node): node is HTMLElement => node !== false);
+      return h("p", { class: "effect" }, fitted ? "Если снять:" : "Даст:", deltas,
+        pending ? h("span", { class: "delta same" }, "считаю…")
+          : deltas.length === 0 && h("span", { class: "delta same" }, "без изменений"));
+    };
 
     const affordable = owned || free || credits >= price;
     const label = fitted ? "Снять"
@@ -290,8 +326,7 @@ export class PartsCatalogScene extends DomScene {
         h("h3", {}, name),
         fitted ? h("span", { class: "tag on" }, "Стоит") : owned && h("span", { class: "tag" }, "В наличии")),
       h("p", {}, description),
-      h("p", { class: "effect" }, fitted ? "Если снять:" : "Даст:",
-        deltas.length > 0 ? deltas : h("span", { class: "delta same" }, "без изменений")),
+      this.later(effect),
       !fitted && !affordable && h("p", { class: "hint" }, `Не хватает ${formatNumber(price - credits)} RC`),
       button(label, apply, fitted ? "ghost" : "primary",
         { disabled: !fitted && !affordable, "data-focus": part.id }));

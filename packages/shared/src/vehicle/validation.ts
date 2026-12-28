@@ -458,3 +458,22 @@ export function validateVehicleSpec(vehicle: VehicleSpec): void {
     }
   }
 }
+
+const checkedEngines = new WeakSet<EngineSpec>();
+const checkedVehicles = new WeakSet<VehicleSpec>();
+
+/**
+ * For code that runs on every physics step: a spec is checked once per object.
+ * Specs are never edited in place after they have been built.
+ */
+export function assertEngineSpecOnce(engine: EngineSpec): void {
+  if (checkedEngines.has(engine)) return;
+  validateEngineSpec(engine);
+  checkedEngines.add(engine);
+}
+
+export function assertVehicleSpecOnce(vehicle: VehicleSpec): void {
+  if (checkedVehicles.has(vehicle)) return;
+  validateVehicleSpec(vehicle);
+  checkedVehicles.add(vehicle);
+}
