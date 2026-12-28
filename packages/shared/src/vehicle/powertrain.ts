@@ -48,6 +48,8 @@ const CONVERTER_LOCKUP_SPEED_RATIO = 0.88;
 const LOCKUP_TAKE_UP_RPM_PER_S = 1_200;
 
 export interface PowertrainControls {
+  /** A diesel burning its own oil: full power with no pedal and no rev limiter. */
+  runaway?: boolean;
   /** 0..1 */
   throttle: number;
   /** 0..1 */
@@ -311,7 +313,8 @@ function substep(
   const idleThrottle = idleCombustionRange > 0
     ? clamp(frictionTorque / idleCombustionRange + (idleRpm - state.engineRpm) / 300, 0, 1)
     : 1;
-  let throttle = state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
+  let throttle = controls.runaway ? 1
+    : state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
   // Launch control holds the revs steadily; a plain cut made them hop, and the start
   // then depended on where in the hop the clutch was released.
   if (controls.launchRpmLimit !== undefined && idleCombustionRange > 0) {

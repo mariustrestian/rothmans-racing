@@ -120,7 +120,8 @@ export class RaceHud {
       : v.gapM > 0 ? `Вы впереди на ${formatNumber(v.gapM)} м` : `Отставание ${formatNumber(-v.gapM)} м`;
   }
 
-  setStatus(message: string): void {
+  setStatus(message: string, alarm = false): void {
+    this.status.classList.toggle("alarm", alarm);
     if (this.status.textContent !== message) this.status.textContent = message;
   }
 

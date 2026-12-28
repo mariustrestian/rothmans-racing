@@ -137,7 +137,7 @@ test("the money token pays the amount fixed at victory", () => {
 test("a service voucher restores any owned car and is spent only on success", () => {
   const { state } = beatenWith("service");
   const car = state.cars["toyota-corolla-e120-3zzfe"];
-  Object.assign(car.condition, { fuelL: 1, oil: 0.1, tyres: 0.4, clutch: 0.5, engine: 0.6, coolant: 0.2, fault: "gearbox" });
+  Object.assign(car.condition, { fuelL: 1, oil: 0.1, tyres: 0.4, clutch: 0.5, engine: 0.6, coolant: 0.2, faults: [{ id: "gearbox", severity: 2, races: 4 }] });
   assert.equal(S.useServiceVoucher(state, "bmw-e39-520i-m54b22"), false);
   assert.equal(S.useServiceVoucher(state, "toyota-corolla-e120-3zzfe"), true);
   assert.equal(S.needsService("toyota-corolla-e120-3zzfe", car.condition), false);

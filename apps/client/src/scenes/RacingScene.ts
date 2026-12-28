@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { applyFault, dueFault, isBlown, runawayChance, type CarCondition, type FaultId } from "@rothmans/shared";
 import {
   calculateEnginePoint,
   createPowertrainState,
@@ -39,7 +40,7 @@ import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { netSession, setInviteInAddressBar } from "../net/session";
 import { finishEvent, hasFuel, loadCareer, loadInstalledPartIds, recordWear, lookOf } from "../state/career";
-import { wearText, FAULT_TEXT, carWarnings } from "../state/warnings";
+import { wearText, faultName, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { buildRaceCar, loadBalanceVehicle, loadCurrentVehicle } from "../state/currentBuild";
 import { CarVisual } from "../race/carVisual";
@@ -131,6 +132,9 @@ function rivalSpec(vehicleId: string, parts: readonly string[]): VehicleSpec {
   }
 }
 
+/** Time to stall a runaway diesel before it destroys itself. */
+const RUNAWAY_LIMIT_S = 12;
+
 export class RacingScene extends Phaser.Scene {
   private targetDistanceM = 500;
   private event!: CareerEvent;
@@ -199,7 +203,7 @@ export class RacingScene extends Phaser.Scene {
     // The prologue runs before there is a career, and never touches one.
     const car = this.prologue ? undefined : loadCareer()?.cars[vehicle.id];
     const solo = !this.online && !this.prologue;
-    if (solo && (!car || !hasFuel(car, this.targetDistanceM))) {
+    if (solo && (!car || !hasFuel(car, this.targetDistanceM) || isBlown(car.condition))) {
       this.scene.start(car ? "ServiceScene" : "StarterScene");
       return;
     }
@@ -221,6 +225,13 @@ export class RacingScene extends Phaser.Scene {
     this.resultSent = false;
     this.stakeRc = room?.stakeRc ?? 0;
     this.wearRecorded = false;
+    // Friendly online races and the prologue neither wear nor break anything.
+    this.condition = this.online && this.stakeRc === 0 ? undefined : car?.condition;
+    this.runawayLeftS = null;
+    this.engineDead = false;
+    this.runawayAtM = this.condition && vehicle.transmissionType === "manual"
+      && Math.random() < runawayChance(this.player.vehicle, this.condition)
+      ? this.targetDistanceM * (0.25 + Math.random() * 0.5) : null;
     this.faultNote = "";
     this.snapshotClock = 0;
     this.playerClutchEngagement = 1;
@@ -345,6 +356,10 @@ export class RacingScene extends Phaser.Scene {
 
   /** Leaving after the green light: the run is booked, so restarting cannot undo a defeat. */
   private abandonRun = (): void => {
+    if (this.runawayLeftS !== null) {
+      this.runawayLeftS = null;
+      this.run.engineBlown = true;
+    }
     if (this.online) {
       if (this.phase !== "countdown") this.wearFromMoneyRace();
       return;
@@ -384,7 +399,10 @@ export class RacingScene extends Phaser.Scene {
       ? { throttle: 0, brake: 0.45, clutchEngagement: 0 } : this.playerControls(), dt);
     this.advanceOpponents(dt);
     this.noticeSeconds = Math.max(0, this.noticeSeconds - dt);
-    this.trackAbuse(dt);
+    if (this.runawayLeftS === null) {
+      this.trackAbuse(dt);
+      this.checkBreakdown();
+    }
 
     if (this.phase === "countdown") {
       this.countdownSeconds -= dt;
@@ -407,6 +425,11 @@ export class RacingScene extends Phaser.Scene {
       return;
     }
     for (const rival of this.rivals) if (!rival.remoteId) this.recordSplits(rival.car);
+    // The race is not over while the engine is still out of control.
+    if (this.runawayLeftS !== null) {
+      this.fightRunaway(dt);
+      return;
+    }
     if (this.online) {
       if (this.player.finished) this.finishOnline(false);
       else if (this.raceElapsedSeconds > RACE_TIME_LIMIT_S) this.finishOnline(false);
@@ -428,6 +451,46 @@ export class RacingScene extends Phaser.Scene {
     }
   }
 
+  /** Breaks something on the spot once this run has tired it out. */
+  private checkBreakdown(): void {
+    if (!this.condition || this.phase !== "racing" || this.player.finished || this.run.brokeInRace) return;
+    const distanceM = this.player.powertrain.dynamics.distanceM;
+    const fault = dueFault(this.player.vehicle, this.condition, { ...this.run, distanceM });
+    if (fault) {
+      this.run.brokeInRace = fault;
+      this.player.vehicle = applyFault(this.player.vehicle, { id: fault, severity: 1, races: 0 });
+      this.showNotice(`Поломка на ходу: ${faultName(fault)}!`, 4);
+    }
+    if (this.runawayAtM !== null && distanceM >= this.runawayAtM) {
+      this.runawayAtM = null;
+      this.runawayLeftS = RUNAWAY_LIMIT_S;
+    }
+  }
+
+  /**
+   * The only way to stop a runaway diesel: stand on the brake in top gear and
+   * let the clutch up, so the road holds the engine until it stalls.
+   */
+  private fightRunaway(dt: number): void {
+    const { vehicle, powertrain } = this.player;
+    const stalled = powertrain.dynamics.speedMps < 0.5
+      && powertrain.gearIndex === vehicle.transmission.gearRatios.length - 1
+      && powertrain.shiftRemainingS <= 0
+      && (this.isActionDown("brake") || this.isActionDown("launchHold"))
+      && !this.isActionDown("clutch") && this.playerClutchEngagement > 0.9;
+    this.runawayLeftS = this.runawayLeftS! - dt;
+    if (!stalled && this.runawayLeftS > 0) return;
+    if (stalled) this.run.runawayStopped = true;
+    else this.run.engineBlown = true;
+    this.runawayLeftS = null;
+    this.engineDead = true;
+    if (this.online) this.finishOnline(false);
+    else {
+      this.fastForward();
+      this.finishRace(false);
+    }
+  }
+
   /** Same simulation, without waiting for it to be drawn. */
   private fastForward(): void {
     const step = 1 / 60;
@@ -437,6 +500,13 @@ export class RacingScene extends Phaser.Scene {
       for (const rival of this.rivals) this.recordSplits(rival.car);
     }
   }
+
+  /** The car as it stood on the line; missing when this run cannot break it. */
+  private condition?: CarCondition;
+  private runawayAtM: number | null = null;
+  /** Seconds left to stall a running-away diesel, or null when all is well. */
+  private runawayLeftS: number | null = null;
+  private engineDead = false;
 
   /** How hard the fitted calibration is on the engine, worked out once per race. */
   private knockSeverity = 0;
@@ -491,7 +561,9 @@ export class RacingScene extends Phaser.Scene {
 
   private advanceCar(car: SimCar, controls: PowertrainControls, dt: number): void {
     // A finished car keeps rolling past the line off the throttle.
-    const coasting = car.finished ? { throttle: 0, brake: 0.3, clutchEngagement: 0 } : controls;
+    const runaway = car === this.player && this.runawayLeftS !== null;
+    const coasting = runaway ? { ...this.playerControls(), throttle: 1, nitrous: false, runaway }
+      : car.finished ? { throttle: 0, brake: 0.3, clutchEngagement: 0 } : controls;
     car.throttle = coasting.throttle;
     stepPowertrain(car.vehicle, car.powertrain, coasting,
       { roadSurface: ROAD_SURFACE, ambientTemperatureC: AMBIENT_TEMPERATURE_C }, dt);
@@ -558,7 +630,7 @@ export class RacingScene extends Phaser.Scene {
     const finished = !foul && this.player.finishTimeSeconds !== null;
     const place = finished ? ranked.findIndex((racer) => racer.id === "you") + 1 : null;
     const outcome = finishEvent(this.event.id, place);
-    const { fault, wear } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+    const { fault, worsened, wear } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
     const notes = [
       !outcome ? "" : outcome.newBossId ? "Босс побеждён. Вас ждут четыре жетона."
         : `Награда ${formatNumber(outcome.rewardRc)} RC, репутация +${outcome.reputation}. Баланс: ${formatNumber(outcome.after)} RC.`,
@@ -566,10 +638,11 @@ export class RacingScene extends Phaser.Scene {
         && !isBossBeaten(loadCareer()!, this.event.bossId) ? "Первый заезд за вами. Теперь выиграйте 1000 м." : "",
       outcome?.newBossId === FINAL_BOSS_ID ? "Ваш W202 вернулся в гараж, со всем, что поставил Фома." : "",
       outcome && !outcome.cleared ? (this.event.mustWin ? "Чтобы пройти дальше, нужно первое место." : "Чтобы пройти дальше, нужно первое или второе место.") : "",
-      fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "",
+      ...this.breakdownNotes(fault, worsened),
       ...wear.map(wearText),
     ].filter(Boolean).join(" ");
-    const title = foul ? "Фальстарт" : place === null ? "Время вышло" : place === 1 ? "Победа" : `Место: ${place}`;
+    const title = this.run.engineBlown ? "Двигатель уничтожен" : this.run.runawayStopped && place === null ? "Мотор заглушен"
+      : foul ? "Фальстарт" : place === null ? "Время вышло" : place === 1 ? "Победа" : `Место: ${place}`;
     this.hud.showResult(title, ["Пилот", "Время", "Реакция", "На финише"], ranked.map((racer, i) => {
       const result = racer.result!;
       return [
@@ -605,8 +678,17 @@ export class RacingScene extends Phaser.Scene {
   private wearFromMoneyRace(): void {
     if (this.stakeRc === 0 || this.wearRecorded) return;
     this.wearRecorded = true;
-    const { fault } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
-    this.faultNote = fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "";
+    const { fault, worsened } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+    this.faultNote = this.breakdownNotes(fault, worsened).filter(Boolean).join(" ");
+  }
+
+  private breakdownNotes(fault: FaultId | null, worsened: FaultId[]): string[] {
+    return [
+      this.run.engineBlown ? "Дизель пошёл в разнос и уничтожил себя. Нужна капиталка." : "",
+      this.run.runawayStopped ? "Разнос остановлен, мотор цел. Почините турбину, иначе повторится." : "",
+      fault ? `Поломка: ${faultName(fault)}. Загляните в сервис.` : "",
+      worsened.length ? `Без ремонта стало хуже: ${worsened.map(faultName).join(", ")}.` : "",
+    ];
   }
 
   private showStandings(): void {
@@ -704,12 +786,12 @@ export class RacingScene extends Phaser.Scene {
       const state = car.powertrain;
       const shifting = state.shiftRemainingS > 0;
       car.sound?.update({
-        rpm: state.engineRpm,
+        rpm: car === this.player && this.engineDead ? 0 : state.engineRpm,
         load: shifting ? 0 : car.throttle,
         slipMps: state.wheelSlipMps,
         nitrous: state.nitrousActive,
         limiter: car.throttle > 0.5 && state.engineRpm >= getRevLimitRpm(car.vehicle) * 0.99,
-        volume,
+        volume: car === this.player && this.engineDead ? 0 : volume,
         pan,
       }, dt);
     };
@@ -747,13 +829,17 @@ export class RacingScene extends Phaser.Scene {
     this.telemetryVisible = !this.telemetryVisible;
   }
 
-  private showNotice(message: string): void {
-    this.noticeSeconds = 1.4;
+  private showNotice(message: string, seconds = 1.4): void {
+    this.noticeSeconds = seconds;
     this.notice = message;
   }
 
   private statusLine(): string {
     if (this.phase === "finished") return "";
+    if (this.runawayLeftS !== null) {
+      return `РАЗНОС! Тормоз, выжать сцепление, ${this.player.vehicle.transmission.gearRatios.length}-я передача, `
+        + `остановиться и бросить сцепление: ${Math.ceil(this.runawayLeftS)}\u00a0с`;
+    }
     if (this.noticeSeconds > 0) return this.notice;
     if (this.phase === "racing") {
       if (this.raceElapsedSeconds < 1.5) return "Старт!";
@@ -785,7 +871,7 @@ export class RacingScene extends Phaser.Scene {
       nitrous: this.player.vehicle.nitrous
         ? powertrain.nitrousRemainingS / this.player.vehicle.nitrous.durationS : null,
     });
-    this.hud.setStatus(this.statusLine());
+    this.hud.setStatus(this.statusLine(), this.runawayLeftS !== null);
     this.hud.setLights(this.phase === "countdown" ? (this.countdownSeconds > 2.1 ? 0 : this.countdownSeconds > 1 ? 1 : 2)
       : this.raceElapsedSeconds < 1.5 ? 3 : 0);
     this.hud.setTelemetry(this.telemetryVisible ? this.telemetryLines() : null);
@@ -887,6 +973,15 @@ export class RacingScene extends Phaser.Scene {
       const flicker = 0.75 + Math.random() * 0.5;
       flame(pxPerM * 1.1 * flicker, pxPerM * 0.11, 0x2f7dff);
       flame(pxPerM * 0.55 * flicker, pxPerM * 0.06, 0xd8ecff);
+    }
+    if (car === this.player && (this.runawayLeftS !== null || this.run.engineBlown)) {
+      // Thick pale smoke from the exhaust, the sign of an engine burning oil.
+      for (let puff = 0; puff < 7; puff += 1) {
+        const back = puff * 0.32 + Math.random() * 0.2;
+        this.flames.fillStyle(0xc9ccd1, 0.55 - puff * 0.06).fillCircle(
+          x - lengthM * pxPerM * 0.49 - back * pxPerM, groundY - pxPerM * (0.36 + back * 0.35 * Math.random()),
+          pxPerM * (0.14 + puff * 0.06));
+      }
     }
     if (dt <= 0 || alpha < 1) return;
     for (const wheel of visual.drivenWheels()) {

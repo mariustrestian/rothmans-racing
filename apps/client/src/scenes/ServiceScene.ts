@@ -1,5 +1,5 @@
-import { fuelForRun, needsService } from "@rothmans/shared";
-import { TANK_L, emergencyFuel, loadCareer, performService, quoteService, spendServiceVoucher, type ServiceId } from "../state/career";
+import { RACES_TO_WORSEN, fuelForRun, isBlown, needsService } from "@rothmans/shared";
+import { TANK_L, emergencyFuel, loadCareer, performService, quoteService, salvageEngine, spendServiceVoucher, type ServiceId } from "../state/career";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { FAULT_TEXT } from "../state/warnings";
 import { formatNumber, h } from "../ui/dom";
@@ -65,9 +65,20 @@ export class ServiceScene extends DomScene {
         stat("Пробег", formatNumber(c.odometerKm), "км"),
         stat("Топливо", formatNumber(c.fuelL, 1), "л"),
         stat("Бак", formatNumber(tank), "л")),
-      c.fault ? panel(FAULT_TEXT[c.fault][0],
-        h("p", { class: "warning" }, FAULT_TEXT[c.fault][1]),
-        h("div", { class: "actions" }, ...action("fault", "Отремонтировать"))) : h("p", { class: "hint" }, "Поломок нет."),
+      c.faults.length ? panel("Поломки", ...c.faults.map((fault) => h("div", { class: "fault" },
+        h("p", {}, h("b", {}, FAULT_TEXT[fault.id][0]),
+          fault.id === "blown-engine" ? "" : fault.severity === 2 ? " (серьёзная)" : " (лёгкая)"),
+        h("p", { class: "warning" }, FAULT_TEXT[fault.id][1]),
+        fault.id !== "blown-engine" && fault.severity === 1 && h("p", { class: "hint" },
+          `Станет серьёзной и подорожает через ${RACES_TO_WORSEN - fault.races} заезд(а), если не чинить.`),
+        h("div", { class: "actions" },
+          ...action(`fault:${fault.id}`, fault.id === "blown-engine" ? "Капитальный ремонт" : "Отремонтировать")))))
+        : h("p", { class: "hint" }, "Поломок нет."),
+      ...(isBlown(c) && career.credits < quoteService(vehicle.id, car, "fault:blown-engine").cost
+        ? [panel("Нет денег на капиталку",
+          h("p", {}, "Мотор с разборки: уйдут все деньги, и он будет изношен наполовину."),
+          h("div", { class: "actions" }, button("Поставить мотор с разборки",
+            () => { salvageEngine(vehicle.id); this.refresh(); }, "ghost", { "data-focus": "salvage" })))] : []),
       panel("Расходники и износ", h("div", { class: "gauges" },
         gauge("fuel", "Топливо", c.fuelL / tank, `${formatNumber(c.fuelL, 1)} из ${tank} л`,
           "Заезд на 500 м расходует 2,5 л, на 1000 м 4 л. Полный бак тяжелее.", "Заправить"),

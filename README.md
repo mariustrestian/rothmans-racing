@@ -281,8 +281,10 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 - Each owned car has an odometer, fuel, oil, coolant, tyre, clutch and engine condition; all of them affect the simulation (`packages/shared/src/vehicle/wear.ts`).
 - The Service screen refuels and replaces consumables. A free can of fuel is offered when the player cannot afford to refuel.
 - Manual shifting with the throttle held wears the clutch.
-- A breakdown occurs every 10–20 gentle races, sooner with abuse (limiter, wheelspin, nitrous, throttle shifts).
-- Wear is applied when a run ends; a run abandoned from the pause menu costs nothing.
+- Each system (14 of them) builds up its own stress and breaks at its own limit: roughly every 6–7 races with gentle driving, every 2–3 with abuse. It can happen in the middle of a race.
+- 18 faults; several can be active at once. A light fault left for 3 races turns serious: stronger effect, 2.5× repair cost.
+- Turbodiesels can run away. The player has 12 s to stop, select top gear and drop the clutch on the brake; otherwise the engine is destroyed and the car cannot race until overhauled (or given a half-worn breaker's engine for all remaining money).
+- Wear is applied when a run ends, including a run abandoned after the green light.
 - Wear rates and prices are game-balance values.
 
 ## Current milestone: Friendly network races v1.2

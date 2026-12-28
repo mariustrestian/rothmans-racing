@@ -1,5 +1,5 @@
 import {
-  MAX_STAKE_RC, MIN_STAKE_RC, ROOM_CODE_LENGTH, VEHICLE_CATALOG, normalizeStake, splitPot,
+  MAX_STAKE_RC, MIN_STAKE_RC, ROOM_CODE_LENGTH, VEHICLE_CATALOG, isBlown, normalizeStake, splitPot,
 } from "@rothmans/shared";
 import type { RaceRules, Racer, RoomView } from "@rothmans/shared";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
@@ -107,6 +107,7 @@ export class OnlineScene extends DomScene {
     const blocker = view.stakeRc === 0 || !mine ? ""
       : career.credits < view.stakeRc
         ? `Для ставки не хватает ${formatNumber(view.stakeRc - career.credits)} RC. Заработайте их в карьере.`
+        : isBlown(mine.condition) ? "Двигатель уничтожен: нужна капиталка в разделе «Сервис»."
         : !hasFuel(mine, view.distanceM) ? "Мало топлива: заправьтесь в разделе «Сервис»." : "";
 
     return [

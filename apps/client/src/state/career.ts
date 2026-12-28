@@ -2,7 +2,9 @@ import {
   applyLooks,
   parseLook,
   CAR_PRICES,
-  FAULTS,
+  isBlown,
+  repairCost,
+  repairFault,
   FINAL_BOSS_ID,
   HERO_CAR_ID,
   TANK_L,
@@ -213,7 +215,7 @@ export function settleStake(raceKey: string, payout: number): void {
   write(state);
 }
 
-export type ServiceId = "fuel" | "oil" | "coolant" | "tyres" | "clutch" | "engine" | "fault";
+export type ServiceId = "fuel" | "oil" | "coolant" | "tyres" | "clutch" | "engine" | `fault:${FaultId}`;
 
 export interface ServiceQuote {
   cost: number;
@@ -228,7 +230,11 @@ export function quoteService(vehicleId: string, car: CarState, service: ServiceI
     return part?.referencePriceCredits ?? 0;
   };
   const worn = (value: number): boolean => value < 0.995;
-  switch (service) {
+  if (service.startsWith("fault:")) {
+    const fault = c.faults.find((f) => `fault:${f.id}` === service);
+    return { cost: fault ? repairCost(fault) : 0, needed: fault !== undefined };
+  }
+  switch (service as Exclude<ServiceId, `fault:${FaultId}`>) {
     case "fuel": {
       const litres = Math.max(0, (TANK_L[vehicleId] ?? 50) - c.fuelL);
       return { cost: Math.ceil(litres * 6), needed: litres >= 0.5 };
@@ -238,8 +244,8 @@ export function quoteService(vehicleId: string, car: CarState, service: ServiceI
     // Replacements for upgraded hardware cost a share of the upgrade.
     case "tyres": return { cost: 400 + Math.round(has("tyres") * 0.4), needed: worn(c.tyres) };
     case "clutch": return { cost: 500 + Math.round(has("clutch") * 0.4), needed: worn(c.clutch) };
-    case "engine": return { cost: Math.ceil((1 - c.engine) * 4_000), needed: worn(c.engine) };
-    case "fault": return { cost: c.fault ? FAULTS[c.fault].repairCost : 0, needed: c.fault !== null };
+    // A blown engine is overhauled through its fault instead.
+    case "engine": return { cost: Math.ceil((1 - c.engine) * 4_000), needed: worn(c.engine) && !isBlown(c) };
   }
 }
 
@@ -252,17 +258,28 @@ export function performService(vehicleId: string, service: ServiceId): boolean {
   state.credits -= quote.cost;
   const c = car.condition;
   if (service === "fuel") c.fuelL = TANK_L[vehicleId] ?? 50;
-  else if (service === "fault") {
-    if (c.fault === "oil-leak") c.oil = 1;
-    if (c.fault === "radiator") c.coolant = 1;
-    c.fault = null;
-  } else c[service] = 1;
+  else if (service.startsWith("fault:")) repairFault(c, service.slice("fault:".length) as FaultId);
+  else c[service as "oil" | "coolant" | "tyres" | "clutch" | "engine"] = 1;
   write(state);
   return true;
 }
 
 export function hasFuel(car: CarState, distanceM: number): boolean {
   return car.condition.fuelL >= fuelForRun(distanceM);
+}
+
+/**
+ * For a player who cannot pay for an overhaul: a used engine from the breaker's
+ * takes all the money and is half worn, so no save is ever stuck.
+ */
+export function salvageEngine(vehicleId: string): void {
+  const state = loadCareer();
+  const car = state?.cars[vehicleId];
+  if (!state || !car || !isBlown(car.condition)) return;
+  repairFault(car.condition, "blown-engine");
+  car.condition.engine = 0.5;
+  state.credits = 0;
+  write(state);
 }
 
 /** A free can of fuel, offered only to a player who cannot afford to refuel. */
@@ -277,10 +294,10 @@ export function emergencyFuel(vehicleId: string): void {
 /** Applies one run's wear and returns any new breakdown. */
 export function recordWear(
   vehicleId: string, vehicle: VehicleSpec, run: RunReport,
-): { fault: FaultId | null; wear: WearNote[] } {
+): { fault: FaultId | null; worsened: FaultId[]; wear: WearNote[] } {
   const state = loadCareer();
   const car = state?.cars[vehicleId];
-  if (!state || !car) return { fault: null, wear: [] };
+  if (!state || !car) return { fault: null, worsened: [], wear: [] };
   const before = car.condition;
   const result = wearAfterRun(vehicle, car.condition, run);
   car.condition = result.condition;
@@ -295,7 +312,7 @@ export function recordWear(
       );
     });
   }
-  return { fault: result.newFault, wear: explainWear(before, result.condition, run) };
+  return { fault: result.newFault, worsened: result.worsened, wear: explainWear(before, result.condition, run) };
 }
 
 export const lookOf = (vehicleId: string): Look => parseLook(loadCareer()?.cars[vehicleId]?.look);

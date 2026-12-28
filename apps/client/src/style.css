@@ -175,6 +175,9 @@ input[type="range"] { width: 100%; height: 30px; margin: 0; accent-color: var(--
 .tree[data-stage="1"] i:first-child, .tree[data-stage="2"] i:nth-child(-n+2) { background: var(--amber); box-shadow: 0 0 14px var(--amber); }
 .tree[data-stage="3"] i:last-child { background: var(--green); box-shadow: 0 0 18px var(--green); }
 .race-status { position: absolute; top: 134px; inset-inline: 12px; text-align: center; font: 700 20px/1.3 var(--display); text-shadow: 0 2px 6px #000; }
+.race-status.alarm { color: #ff6570; background: rgb(12 13 15 / 90%); border: 2px solid #ff6570; border-radius: 8px; padding: 8px 10px; }
+.fault { display: grid; gap: 6px; }
+.fault + .fault { border-top: 1px solid var(--steel); padding-top: 12px; margin-top: 12px; }
 .telemetry { position: absolute; top: 166px; left: 10px; margin: 0; padding: 10px 12px; font: 12px/1.6 ui-monospace, Consolas, monospace; background: rgb(12 13 15 / 88%); border: 1px solid var(--steel); border-radius: 8px; }
 .race-bottom { position: absolute; inset: auto 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); }
 .cluster { display: flex; gap: 14px; align-items: center; width: min(520px, 100%); padding: 10px 14px; background: rgb(27 29 33 / 94%); border: 1px solid var(--steel); border-radius: 10px; }

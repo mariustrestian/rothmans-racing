@@ -8,7 +8,7 @@ import type { VehicleSpec } from "../vehicle/types.js";
  */
 import { ENGINE_PART_CATALOG, getEnginePart, installEnginePart, pruneIncompatibleParts } from "../vehicle/partsCatalog.js";
 import { getVehicleById } from "../vehicle/vehicleCatalog.js";
-import { FAULTS, createCarCondition, type CarCondition, type FaultId } from "../vehicle/wear.js";
+import { FAULTS, SYSTEMS, createCarCondition, type CarCondition, type FaultId } from "../vehicle/wear.js";
 import { BOSSES, EVENTS, FINAL_BOSS_ID, HERO_CAR_ID, bossEvents, LEAGUES, getBoss, getCareerEvent, getDriver, getLeague, leagueEvents, type CareerEvent, type LeagueId } from "./content.js";
 
 export const CAR_PRICES: Record<string, number> = {
@@ -178,11 +178,24 @@ const partIds = (value: unknown): string[] => Array.isArray(value)
 function readCondition(vehicleId: string, saved: unknown): CarCondition {
   const result = freshCar(vehicleId).condition;
   const source = record(saved);
-  for (const key of ["odometerKm", "fuelL", "oil", "coolant", "tyres", "clutch", "engine", "faultClock", "faultAt"] as const) {
+  for (const key of ["odometerKm", "fuelL", "oil", "coolant", "tyres", "clutch", "engine"] as const) {
     const value = source[key];
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) result[key] = value;
   }
-  if (typeof source.fault === "string" && source.fault in FAULTS) result.fault = source.fault as FaultId;
+  for (const key of ["stress", "limits"] as const) {
+    const values = record(source[key]);
+    for (const system of SYSTEMS) {
+      const value = values[system];
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0) result[key][system] = value;
+    }
+  }
+  // Saves from before several faults at once held a single one in `fault`.
+  const faults = Array.isArray(source.faults) ? source.faults : [{ id: source.fault }];
+  for (const saved of faults.map(record)) {
+    const id = saved.id;
+    if (typeof id !== "string" || !Object.hasOwn(FAULTS, id) || result.faults.some((f) => f.id === id)) continue;
+    result.faults.push({ id: id as FaultId, severity: saved.severity === 2 ? 2 : 1, races: count(saved.races) });
+  }
   return result;
 }
 
@@ -439,7 +452,7 @@ export function claimToken(state: CareerState, bossId: string, index: number): T
 /* Vouchers */
 
 export function needsService(vehicleId: string, condition: CarCondition): boolean {
-  return condition.fault !== null || condition.fuelL < (TANK_L[vehicleId] ?? 50) - 0.5
+  return condition.faults.length > 0 || condition.fuelL < (TANK_L[vehicleId] ?? 50) - 0.5
     || [condition.oil, condition.coolant, condition.tyres, condition.clutch, condition.engine].some((v) => v < 0.995);
 }
 
@@ -448,8 +461,9 @@ export function useServiceVoucher(state: CareerState, vehicleId: string): boolea
   const car = state.cars[vehicleId];
   if (!car || state.vouchers.service < 1 || !needsService(vehicleId, car.condition)) return false;
   Object.assign(car.condition, {
-    fuelL: TANK_L[vehicleId] ?? 50, oil: 1, coolant: 1, tyres: 1, clutch: 1, engine: 1, fault: null,
+    fuelL: TANK_L[vehicleId] ?? 50, oil: 1, coolant: 1, tyres: 1, clutch: 1, engine: 1, faults: [],
   });
+  for (const system of SYSTEMS) car.condition.stress[system] = 0;
   state.vouchers.service -= 1;
   return true;
 }
