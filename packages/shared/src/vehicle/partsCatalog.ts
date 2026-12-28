@@ -44,7 +44,17 @@ export type EnginePartCategory =
   | "oil-system"
   | "driveline"
   | "differential"
-  | "torque-converter";
+  | "torque-converter"
+  | "boost-control"
+  | "wheels"
+  | "hood"
+  | "seats"
+  | "glazing"
+  | "battery"
+  | "aero"
+  | "springs"
+  | "weight-balance"
+  | "bearings";
 
 export interface EnginePartCompatibility {
   induction?: InductionType[];
@@ -79,6 +89,14 @@ export interface EnginePartEffects {
   /** Added to the intercooler's effectiveness. */
   chargeCoolingBonus?: number;
   drivetrainEfficiencyBonus?: number;
+  /** Multiplies the time boost takes to build. */
+  boostRiseMultiplier?: number;
+  /** Changes to the body and suspension, relative to the factory car. */
+  chassis?: {
+    dragCoefficient?: number; rollingResistance?: number; centerOfGravityHeight?: number;
+    /** Added to the front share of the weight; negative moves weight rearwards. */
+    frontWeightShift?: number;
+  };
   tractionMultiplier?: number;
   torqueConverter?: { pumpTorqueMultiplier: number; stallTorqueRatioBonus: number };
   /** ECU base map shipped with the part. */
@@ -820,6 +838,162 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     weightDeltaKg: -2, referencePriceCredits: 3600, compatibility: { torqueConverter: true },
     effects: { torqueConverter: { pumpTorqueMultiplier: 0.55, stallTorqueRatioBonus: 0.18 } },
   },
+  {
+    id: "nitrous-shot-75", name: "Nitrous 75", manufacturer: "Rothmans Parts Lab", category: "nitrous",
+    description: "Nitrous 75", technicalEffect: "Nitrous 75",
+    weightDeltaKg: 11, referencePriceCredits: 2400, compatibility: ANY,
+    effects: { nitrous: { powerKw: 47, durationS: 6 } },
+  },
+  {
+    id: "nitrous-shot-200", name: "Nitrous 200", manufacturer: "Rothmans Parts Lab", category: "nitrous",
+    description: "Nitrous 200", technicalEffect: "Nitrous 200",
+    weightDeltaKg: 23, referencePriceCredits: 11000, compatibility: ANY,
+    effects: { nitrous: { powerKw: 125, durationS: 10 } },
+  },
+  {
+    id: "tyres-street-sport", name: "Sport Street Tyres", manufacturer: "Rothmans Parts Lab", category: "tyres",
+    description: "Sport Street Tyres", technicalEffect: "Sport Street Tyres",
+    weightDeltaKg: 0, referencePriceCredits: 400, compatibility: ANY,
+    effects: { tyres: { compound: "street", frictionCoefficient: 1.02, pressureKpa: 215 } },
+  },
+  {
+    id: "tyres-track", name: "Track Semi Slicks", manufacturer: "Rothmans Parts Lab", category: "tyres",
+    description: "Track Semi Slicks", technicalEffect: "Track Semi Slicks",
+    weightDeltaKg: 1, referencePriceCredits: 1600, compatibility: ANY,
+    effects: { tyres: { compound: "semi-slick", frictionCoefficient: 1.1, pressureKpa: 190 } },
+  },
+  {
+    id: "tyres-drag-pro", name: "Pro Drag Radials", manufacturer: "Rothmans Parts Lab", category: "tyres",
+    description: "Pro Drag Radials", technicalEffect: "Pro Drag Radials",
+    weightDeltaKg: 2, referencePriceCredits: 2900, compatibility: ANY,
+    effects: { tyres: { compound: "drag-radial", frictionCoefficient: 1.22, pressureKpa: 160 } },
+  },
+  {
+    id: "radiator-street", name: "Uprated Radiator", manufacturer: "Rothmans Parts Lab", category: "radiator",
+    description: "Uprated Radiator", technicalEffect: "Uprated Radiator",
+    weightDeltaKg: 1.5, referencePriceCredits: 300, compatibility: ANY,
+    effects: { cooling: { radiatorKwPerK: 1.25, coolantCapacityKjPerK: 1.1 } },
+  },
+  {
+    id: "oil-cooler-compact", name: "Compact Oil Cooler", manufacturer: "Rothmans Parts Lab", category: "oil-cooler",
+    description: "Compact Oil Cooler", technicalEffect: "Compact Oil Cooler",
+    weightDeltaKg: 1.5, referencePriceCredits: 240, compatibility: ANY,
+    effects: { cooling: { oilCoolerKwPerK: 1.4, oilCapacityKjPerK: 1.1 } },
+  },
+  {
+    id: "intercooler-water-air", name: "Water-to-Air Intercooler", manufacturer: "Rothmans Parts Lab", category: "intercooler",
+    description: "Water-to-Air Intercooler", technicalEffect: "Water-to-Air Intercooler",
+    weightDeltaKg: 11, referencePriceCredits: 2900, compatibility: BOOSTED,
+    effects: { turbocharger: { intercoolerEffectiveness: 0.94 } },
+  },
+  {
+    id: "electronic-boost-controller", name: "Electronic Boost Controller", manufacturer: "Rothmans Parts Lab", category: "boost-control",
+    description: "Electronic Boost Controller", technicalEffect: "Electronic Boost Controller",
+    weightDeltaKg: 0.3, referencePriceCredits: 700, compatibility: BOOSTED,
+    effects: { boostRiseMultiplier: 0.75 },
+  },
+  {
+    id: "anti-lag-system", name: "Launch Anti-Lag", manufacturer: "Rothmans Parts Lab", category: "boost-control",
+    description: "Launch Anti-Lag", technicalEffect: "Launch Anti-Lag",
+    weightDeltaKg: 4, referencePriceCredits: 3200, compatibility: { ...BOOSTED, petrolOnly: true },
+    effects: { boostRiseMultiplier: 0.45 },
+  },
+  {
+    id: "clutch-kevlar", name: "Kevlar Clutch", manufacturer: "Rothmans Parts Lab", category: "clutch",
+    description: "Kevlar Clutch", technicalEffect: "Kevlar Clutch",
+    weightDeltaKg: 1, referencePriceCredits: 1200, compatibility: ANY,
+    effects: { clutchCapacityMultiplier: 1.9 },
+  },
+  {
+    id: "dog-box", name: "Dog Engagement Gearset", manufacturer: "Rothmans Parts Lab", category: "gearbox",
+    description: "Dog Engagement Gearset", technicalEffect: "Dog Engagement Gearset",
+    weightDeltaKg: -4, referencePriceCredits: 3000, compatibility: ANY,
+    effects: { shiftTimeMultiplier: 0.5 },
+  },
+  {
+    id: "low-friction-bearings", name: "Low-Friction Hub Bearings", manufacturer: "Rothmans Parts Lab", category: "bearings",
+    description: "Low-Friction Hub Bearings", technicalEffect: "Low-Friction Hub Bearings",
+    weightDeltaKg: 0, referencePriceCredits: 650, compatibility: ANY,
+    effects: { chassis: { rollingResistance: 0.9 } },
+  },
+  {
+    id: "forged-wheels", name: "Forged Wheels", manufacturer: "Rothmans Parts Lab", category: "wheels",
+    description: "Forged Wheels", technicalEffect: "Forged Wheels",
+    weightDeltaKg: -18, referencePriceCredits: 1900, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "magnesium-wheels", name: "Magnesium Wheels", manufacturer: "Rothmans Parts Lab", category: "wheels",
+    description: "Magnesium Wheels", technicalEffect: "Magnesium Wheels",
+    weightDeltaKg: -28, referencePriceCredits: 4200, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "carbon-hood", name: "Carbon Hood", manufacturer: "Rothmans Parts Lab", category: "hood",
+    description: "Carbon Hood", technicalEffect: "Carbon Hood",
+    weightDeltaKg: -12, referencePriceCredits: 800, compatibility: ANY,
+    effects: { chassis: { frontWeightShift: -0.005 } },
+  },
+  {
+    id: "bucket-seats", name: "Bucket Seats", manufacturer: "Rothmans Parts Lab", category: "seats",
+    description: "Bucket Seats", technicalEffect: "Bucket Seats",
+    weightDeltaKg: -28, referencePriceCredits: 1100, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "carbon-seat", name: "Single Carbon Seat", manufacturer: "Rothmans Parts Lab", category: "seats",
+    description: "Single Carbon Seat", technicalEffect: "Single Carbon Seat",
+    weightDeltaKg: -55, referencePriceCredits: 2600, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "polycarbonate-windows", name: "Polycarbonate Windows", manufacturer: "Rothmans Parts Lab", category: "glazing",
+    description: "Polycarbonate Windows", technicalEffect: "Polycarbonate Windows",
+    weightDeltaKg: -22, referencePriceCredits: 1300, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "lithium-battery", name: "Lithium Battery", manufacturer: "Rothmans Parts Lab", category: "battery",
+    description: "Lithium Battery", technicalEffect: "Lithium Battery",
+    weightDeltaKg: -13, referencePriceCredits: 600, compatibility: ANY,
+    effects: {},
+  },
+  {
+    id: "front-splitter", name: "Front Splitter", manufacturer: "Rothmans Parts Lab", category: "aero",
+    description: "Front Splitter", technicalEffect: "Front Splitter",
+    weightDeltaKg: 4, referencePriceCredits: 500, compatibility: ANY,
+    effects: { chassis: { dragCoefficient: 0.97 } },
+  },
+  {
+    id: "aero-kit", name: "Low-Drag Body Kit", manufacturer: "Rothmans Parts Lab", category: "aero",
+    description: "Low-Drag Body Kit", technicalEffect: "Low-Drag Body Kit",
+    weightDeltaKg: 9, referencePriceCredits: 1700, compatibility: ANY,
+    effects: { chassis: { dragCoefficient: 0.93 } },
+  },
+  {
+    id: "flat-underbody", name: "Flat Underbody and Deck", manufacturer: "Rothmans Parts Lab", category: "aero",
+    description: "Flat Underbody and Deck", technicalEffect: "Flat Underbody and Deck",
+    weightDeltaKg: 14, referencePriceCredits: 3400, compatibility: ANY,
+    effects: { chassis: { dragCoefficient: 0.89 } },
+  },
+  {
+    id: "sport-springs", name: "Sport Lowering Springs", manufacturer: "Rothmans Parts Lab", category: "springs",
+    description: "Sport Lowering Springs", technicalEffect: "Sport Lowering Springs",
+    weightDeltaKg: -2, referencePriceCredits: 550, compatibility: ANY,
+    effects: { chassis: { centerOfGravityHeight: 0.92 } },
+  },
+  {
+    id: "drag-springs", name: "Drag Launch Springs", manufacturer: "Rothmans Parts Lab", category: "springs",
+    description: "Drag Launch Springs", technicalEffect: "Drag Launch Springs",
+    weightDeltaKg: -3, referencePriceCredits: 900, compatibility: ANY,
+    effects: { chassis: { centerOfGravityHeight: 1.1 } },
+  },
+  {
+    id: "battery-relocation", name: "Rear Battery Relocation", manufacturer: "Rothmans Parts Lab", category: "weight-balance",
+    description: "Rear Battery Relocation", technicalEffect: "Rear Battery Relocation",
+    weightDeltaKg: 3, referencePriceCredits: 450, compatibility: ANY,
+    effects: { chassis: { frontWeightShift: -0.02 } },
+  },
 ] as const;
 
 const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));
@@ -976,6 +1150,10 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   if (effects.inertiaMultiplier !== undefined) {
     engine.rotationalInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * effects.inertiaMultiplier;
   }
+  if (effects.boostRiseMultiplier !== undefined && engine.turbocharger) {
+    engine.turbocharger.boostRiseTimeS =
+      (engine.turbocharger.boostRiseTimeS ?? 0.5) * effects.boostRiseMultiplier;
+  }
   if (effects.chargeCoolingBonus !== undefined && engine.turbocharger) {
     engine.turbocharger.intercoolerEffectiveness = Math.min(0.95,
       (engine.turbocharger.intercoolerEffectiveness ?? 0) + effects.chargeCoolingBonus);
@@ -1029,7 +1207,7 @@ const APPLY_ORDER: readonly EnginePartCategory[] = [
   "displacement", "compression", "valvetrain", "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "fuel-pump", "intercooler",
   "radiator", "oil-cooler", "bottom-end", "flywheel", "clutch", "gearbox", "tyres", "weight", "nitrous",
   "crankshaft", "water-injection", "coolant-fan", "water-pump", "oil-system", "driveline", "differential",
-  "torque-converter",
+  "torque-converter", "boost-control", "wheels", "hood", "seats", "glazing", "battery", "aero", "springs", "weight-balance", "bearings",
 ];
 
 export function buildVehicleWithParts(
@@ -1103,6 +1281,16 @@ export function buildVehicleWithParts(
         stallTorqueRatio: converter.stallTorqueRatio + effects.torqueConverter.stallTorqueRatioBonus,
         pumpTorqueAt2000RpmNm: converter.pumpTorqueAt2000RpmNm * effects.torqueConverter.pumpTorqueMultiplier,
       };
+    }
+    if (effects.chassis) {
+      const { chassis } = vehicle;
+      const change = effects.chassis;
+      chassis.dragCoefficient *= change.dragCoefficient ?? 1;
+      chassis.rollingResistanceCoefficient *= change.rollingResistance ?? 1;
+      if (change.centerOfGravityHeight !== undefined) {
+        chassis.centerOfGravityHeightMm = (chassis.centerOfGravityHeightMm ?? 520) * change.centerOfGravityHeight;
+      }
+      chassis.frontWeightDistribution += change.frontWeightShift ?? 0;
     }
     if (effects.tyres) {
       Object.assign(vehicle.frontTires, effects.tyres);

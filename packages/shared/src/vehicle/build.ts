@@ -169,6 +169,16 @@ const CATEGORY_LABELS: Record<EnginePartCategory, string> = {
   "driveline": "Driveshaft",
   "differential": "Differential",
   "torque-converter": "Torque converter",
+  "boost-control": "Boost control",
+  "wheels": "Wheels",
+  "hood": "Body panels",
+  "seats": "Seats",
+  "glazing": "Glazing",
+  "battery": "Battery",
+  "aero": "Aerodynamics",
+  "springs": "Springs",
+  "weight-balance": "Weight balance",
+  "bearings": "Wheel bearings",
 };
 
 const CATEGORY_ORDER: readonly EnginePartCategory[] = [
@@ -177,6 +187,7 @@ const CATEGORY_ORDER: readonly EnginePartCategory[] = [
   "tyres", "weight",
   "displacement", "compression", "valvetrain", "crankshaft", "water-injection", "coolant-fan", "water-pump",
   "oil-system", "driveline", "differential", "torque-converter",
+  "boost-control", "wheels", "hood", "seats", "glazing", "battery", "aero", "springs", "weight-balance", "bearings",
 ];
 
 const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));

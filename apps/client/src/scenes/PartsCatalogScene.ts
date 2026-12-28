@@ -21,13 +21,15 @@ import { knownRun, requestRuns, runKey } from "../state/runTimes";
 import type { RunJob } from "../state/runTimes";
 
 const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
-  { label: "Наддув", categories: ["induction", "intercooler", "water-injection"] },
+  { label: "Наддув", categories: ["induction", "intercooler", "boost-control", "water-injection"] },
   { label: "Закись азота", categories: ["nitrous"] },
   { label: "Двигатель", categories: ["displacement", "compression", "bottom-end", "crankshaft", "flywheel",
     "cylinder-head", "camshaft", "valvetrain", "intake", "exhaust", "fuel-system", "fuel-pump"] },
   { label: "Охлаждение", categories: ["radiator", "coolant-fan", "water-pump", "oil-cooler", "oil-system"] },
-  { label: "Трансмиссия", categories: ["clutch", "gearbox", "torque-converter", "differential", "driveline"] },
-  { label: "Шины и вес", categories: ["tyres", "weight"] },
+  { label: "Трансмиссия", categories: ["clutch", "gearbox", "torque-converter", "differential", "driveline", "bearings"] },
+  { label: "Шины и диски", categories: ["tyres", "wheels"] },
+  { label: "Подвеска и аэродинамика", categories: ["springs", "weight-balance", "aero"] },
+  { label: "Вес", categories: ["weight", "hood", "seats", "glazing", "battery"] },
 ];
 
 const COOLING: EnginePartCategory[] = ["radiator", "coolant-fan", "water-pump", "oil-cooler", "oil-system"];
@@ -40,6 +42,7 @@ const SLOT: Record<EnginePartCategory, string> = {
   crankshaft: "Коленвал", "water-injection": "Впрыск водометанола", "coolant-fan": "Вентиляторы",
   "water-pump": "Помпа", "oil-system": "Масляный поддон", driveline: "Карданный вал",
   differential: "Дифференциал", "torque-converter": "Гидротрансформатор",
+  "boost-control": "Управление наддувом", "wheels": "Диски", "hood": "Капот", "seats": "Сиденья", "glazing": "Стёкла", "battery": "Аккумулятор", "aero": "Аэродинамика", "springs": "Пружины", "weight-balance": "Развесовка", "bearings": "Ступичные подшипники",
   flywheel: "Маховик", clutch: "Сцепление", gearbox: "Коробка передач", tyres: "Шины", weight: "Облегчение",
 };
 
@@ -129,6 +132,32 @@ const TEXT: Record<string, [string, string]> = {
   "drag-differential": ["Драговый заблокированный дифференциал", "Максимальный зацеп на прямой."],
   "high-stall-converter": ["Гидротрансформатор High-Stall", "Мотор раскручивается выше на старте."],
   "race-converter": ["Драговый гидротрансформатор", "Ещё более высокий stall и усиление момента."],
+  "nitrous-shot-75": ["Закись 75", "47 кВт на 6 секунд."],
+  "nitrous-shot-200": ["Закись 200", "125 кВт на 10 секунд."],
+  "tyres-street-sport": ["Спортивная дорожная резина", "Чуть цепче обычной, греется быстро."],
+  "tyres-track": ["Трековые полуслики", "Заметно больше зацепа, чем у спортивных."],
+  "tyres-drag-pro": ["Профессиональные драг-радиалы", "Зацеп между радиалами и сликами."],
+  "radiator-street": ["Усиленный радиатор", "Недорогой шаг вперёд по охлаждению."],
+  "oil-cooler-compact": ["Компактный масляный радиатор", "Немного снижает температуру масла."],
+  "intercooler-water-air": ["Водовоздушный интеркулер", "Самое сильное охлаждение наддувочного воздуха, но тяжёлый."],
+  "electronic-boost-controller": ["Электронный буст-контроллер", "Наддув набирается на четверть быстрее."],
+  "anti-lag-system": ["Система антилага", "Наддув приходит почти без задержки."],
+  "clutch-kevlar": ["Кевларовое сцепление", "Держит почти вдвое больший момент."],
+  "dog-box": ["Кулачковый ряд", "Переключения вдвое быстрее."],
+  "low-friction-bearings": ["Подшипники с низким трением", "Машина катится легче."],
+  "forged-wheels": ["Кованые диски", "Минус 18 кг."],
+  "magnesium-wheels": ["Магниевые диски", "Минус 28 кг."],
+  "carbon-hood": ["Карбоновый капот", "Минус 12 кг спереди."],
+  "bucket-seats": ["Спортивные ковши", "Минус 28 кг."],
+  "carbon-seat": ["Одно карбоновое сиденье", "Только водитель: минус 55 кг."],
+  "polycarbonate-windows": ["Стёкла из поликарбоната", "Минус 22 кг."],
+  "lithium-battery": ["Литиевый аккумулятор", "Минус 13 кг."],
+  "front-splitter": ["Передний сплиттер", "Сопротивление воздуха −3%."],
+  "aero-kit": ["Аэрообвес", "Сопротивление воздуха −7%. На 500 м даёт лишь сотые доли секунды."],
+  "flat-underbody": ["Плоское днище", "Сопротивление воздуха −11%."],
+  "sport-springs": ["Спортивные пружины", "Ниже центр тяжести: меньше клюёт, переднему приводу проще стартовать."],
+  "drag-springs": ["Драговые пружины", "Больше вес уходит назад на старте: помогает заднему приводу, вредит переднему."],
+  "battery-relocation": ["Перенос веса назад", "2% веса с передней оси на заднюю."],
 };
 
 interface Measure { hp: number; nm: number; kg: number; key: string }
@@ -261,7 +290,7 @@ export class PartsCatalogScene extends DomScene {
   private emptySlot(base: VehicleSpec, category: EnginePartCategory): string {
     if (category === "intercooler" && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
     if (category === "torque-converter" && !base.transmission.torqueConverter) return "Только для машин с гидротрансформатором.";
-    if (category === "water-injection" && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
+    if ((category === "water-injection" || category === "boost-control") && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
     return "Для этого двигателя деталей нет.";
   }
 
