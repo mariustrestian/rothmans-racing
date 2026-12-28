@@ -1,8 +1,24 @@
-import type { VehicleSpec } from "./types.js";
+import type { TireSpec, VehicleSpec } from "./types.js";
+import { tirePressureFactor } from "./vehicleDynamics.js";
 import { validateVehicleSpec } from "./validation.js";
 
 export const CHASSIS_LIMITS = { minPressureKpa: 120, maxPressureKpa: 280, maxRideHeightMm: 40 } as const;
 const DEFAULT_CG_HEIGHT_MM = 520;
+/** A driven tyre launches hardest this far below its factory pressure. */
+const LAUNCH_SOFTENING = 0.18;
+const LAUNCH_GRIP_GAIN = 0.06;
+
+/**
+ * Drag-strip practice: letting the driven tyres down lengthens their contact
+ * patch for the launch, up to a point. Factory pressure leaves the tyre unchanged.
+ */
+function drivenTire(tire: TireSpec, pressureKpa: number): TireSpec {
+  const softened = (tire.pressureKpa - pressureKpa) / (tire.pressureKpa * LAUNCH_SOFTENING);
+  const gain = LAUNCH_GRIP_GAIN * Math.max(-1, softened > 0 ? softened * (2 - softened) : softened);
+  // Replaces the general off-pressure penalty, which only suits cornering.
+  const penalty = tirePressureFactor(tire.compound, tire.pressureKpa) / tirePressureFactor(tire.compound, pressureKpa);
+  return { ...tire, pressureKpa, frictionCoefficient: tire.frictionCoefficient * penalty * (1 + gain) };
+}
 
 export interface ChassisTuningSettings {
   frontPressureKpa: number;
@@ -32,7 +48,7 @@ export function normalizeChassisTuning(
 
 /**
  * Ride height moves the centre of gravity (weight transfer) and changes drag.
- * Tyre pressure changes grip (see the tyre model) and rolling resistance.
+ * Soft driven tyres grip harder off the line; hard tyres roll more freely.
  * Apply once, to a factory chassis: factory settings leave the car unchanged.
  */
 export function applyChassisTuning(vehicle: VehicleSpec, settings: ChassisTuningSettings): VehicleSpec {
@@ -47,8 +63,12 @@ export function applyChassisTuning(vehicle: VehicleSpec, settings: ChassisTuning
       rollingResistanceCoefficient: vehicle.chassis.rollingResistanceCoefficient
         * (factory / (tuned.frontPressureKpa + tuned.rearPressureKpa)),
     },
-    frontTires: { ...vehicle.frontTires, pressureKpa: tuned.frontPressureKpa },
-    rearTires: { ...vehicle.rearTires, pressureKpa: tuned.rearPressureKpa },
+    frontTires: vehicle.drivetrain === "rwd"
+      ? { ...vehicle.frontTires, pressureKpa: tuned.frontPressureKpa }
+      : drivenTire(vehicle.frontTires, tuned.frontPressureKpa),
+    rearTires: vehicle.drivetrain === "fwd"
+      ? { ...vehicle.rearTires, pressureKpa: tuned.rearPressureKpa }
+      : drivenTire(vehicle.rearTires, tuned.rearPressureKpa),
   };
   validateVehicleSpec(updated);
   return updated;

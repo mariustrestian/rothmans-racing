@@ -148,6 +148,12 @@ function validateInput(input: VehicleDynamicsInput): void {
   }
 }
 
+/** Grip left to a tyre running away from the pressure its compound is built for. */
+export function tirePressureFactor(compound: TireSpec["compound"], pressureKpa: number): number {
+  const optimum = OPTIMAL_TIRE_PRESSURE_KPA[compound];
+  return clamp(1 - Math.abs(pressureKpa - optimum) / optimum * 0.2, 0.82, 1);
+}
+
 function calculateTireGripCoefficient(
   tire: TireSpec,
   roadSurface: RoadSurface,
@@ -157,9 +163,7 @@ function calculateTireGripCoefficient(
   const temperatureDelta = measuredTemperatureC - optimumTemperature;
   // A deliberately conservative thermal window: tyres lose grip when cold or overheated.
   const temperatureFactor = clamp(1 - (temperatureDelta / 82) ** 2 * 0.24, 0.68, 1.02);
-  const optimumPressure = OPTIMAL_TIRE_PRESSURE_KPA[tire.compound];
-  const pressureDeviation = Math.abs(tire.pressureKpa - optimumPressure) / optimumPressure;
-  const pressureFactor = clamp(1 - pressureDeviation * 0.2, 0.82, 1);
+  const pressureFactor = tirePressureFactor(tire.compound, tire.pressureKpa);
   const treadFactor = 0.68 + 0.32 * tire.treadHealth;
   return tire.frictionCoefficient
     * SURFACE_GRIP_FACTOR[roadSurface]
