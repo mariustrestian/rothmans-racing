@@ -3,6 +3,7 @@ import {
   calculateEnginePoint,
   createPowertrainState,
   getRevLimitRpm,
+  nitrousStrength,
   recommendedUpshiftRpm,
   requestShift,
   stepPowertrain,
@@ -446,7 +447,8 @@ export class RacingScene extends Phaser.Scene {
     const state = this.player.powertrain;
     if (state.engineRpm >= getRevLimitRpm(this.player.vehicle) * 0.99) this.run.limiterS += dt;
     if (state.wheelSlipMps > 1) this.run.wheelspinS += dt;
-    if (state.nitrousActive) this.run.nitrousS += dt;
+    // Counted by the amount sprayed, so a full bottle wears the same at any pressure.
+    if (state.nitrousActive) this.run.nitrousS += dt * nitrousStrength(this.player.vehicle);
     if (this.phase === "racing" && thermalTorqueFactor(this.player.vehicle.engine, state.thermal) < 0.995) {
       this.run.overheatS = (this.run.overheatS ?? 0) + dt;
     }

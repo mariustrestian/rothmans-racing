@@ -8,6 +8,7 @@ export * from "./vehicle/engineSimulation.js";
 export * from "./vehicle/sampleVehicle.js";
 export * from "./vehicle/vehicleSummary.js";
 export * from "./vehicle/partsCatalog.js";
+export * from "./vehicle/nitrous.js";
 export * from "./vehicle/engineTuning.js";
 export * from "./vehicle/transmissionSimulation.js";
 export * from "./vehicle/transmissionTuning.js";

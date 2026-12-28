@@ -1,11 +1,17 @@
 export interface RunTimes {
   time: number;
+  time1000?: number;
   /** Peak temperatures over 1000 m, only worked out for cooling parts. */
   coolantC?: number;
   oilC?: number;
 }
 
-export interface RunJob { key: string; vehicleId: string; partIds: string[]; cooling: boolean }
+export interface RunJob {
+  key: string; vehicleId: string; partIds: string[];
+  /** Also drive 1000 m, for temperatures and the longer time. */
+  cooling: boolean;
+  nitrousBar?: number;
+}
 
 const done = new Map<string, RunTimes>();
 let queue: RunJob[] = [];

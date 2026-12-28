@@ -1,4 +1,5 @@
 import {
+  applyNitrousPressure,
   buildVehicleWithParts,
   createVehicleBuildFromLegacy,
   getEnginePart,
@@ -8,6 +9,7 @@ import {
 import type { VehicleBuild, VehicleBuildResolutionOptions, VehicleSpec } from "@rothmans/shared";
 import { loadCareer, loadInstalledPartIds } from "./career";
 import { loadChassisTuning } from "./chassisStorage";
+import { loadNitrousPressure } from "./nitrousStorage";
 import { loadEngineECUSettings } from "./ecuStorage";
 import { getSelectedVehicle } from "./selectedVehicle";
 import { loadTransmissionTuning } from "./transmissionStorage";
@@ -64,12 +66,18 @@ export function loadBuiltVehicle(): VehicleSpec {
   });
 }
 
-export function loadCurrentVehicle(): VehicleSpec {
-  return resolve(getSelectedVehicle(), {
+/** The car as the player has set it up today, including the nitrous bottle. */
+function resolveAsDriven(base: VehicleSpec): VehicleSpec {
+  const vehicle = resolve(base, {
     applyTransmissionSetup: true,
     applyChassisSetup: true,
     applyCondition: true,
   });
+  return applyNitrousPressure(vehicle, loadNitrousPressure(base.id));
+}
+
+export function loadCurrentVehicle(): VehicleSpec {
+  return resolveAsDriven(getSelectedVehicle());
 }
 
 /**
@@ -89,9 +97,5 @@ export function loadBalanceVehicle(): VehicleSpec {
 export function buildRaceCar(vehicleId: string): VehicleSpec {
   const base = getVehicleById(vehicleId);
   if (!base) throw new Error(`Unknown vehicle: ${vehicleId}`);
-  return resolve(base, {
-    applyTransmissionSetup: true,
-    applyChassisSetup: true,
-    applyCondition: true,
-  });
+  return resolveAsDriven(base);
 }

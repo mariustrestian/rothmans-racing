@@ -1,8 +1,11 @@
-import { knockDamageSeverity, normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
+import { NITROUS_PRESSURE_BAR, applyNitrousPressure, knockDamageSeverity, normalizeEngineECUSettings, resolveEngineMechanicalLimits, summarizeVehicle } from "@rothmans/shared";
 import type { EngineECUSettings, EngineSpec } from "@rothmans/shared";
 import { loadEngineECUSettings, saveEngineECUSettings } from "../state/ecuStorage";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { loadBuiltVehicle } from "../state/currentBuild";
+import { loadInstalledPartIds } from "../state/career";
+import { loadNitrousPressure, saveNitrousPressure } from "../state/nitrousStorage";
+import { knownRun, requestRuns, type RunJob } from "../state/runTimes";
 import { formatNumber, h } from "../ui/dom";
 import { dynoChart } from "../ui/dynoChart";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -18,6 +21,54 @@ export class EngineTuningScene extends DomScene {
   private engine(): EngineSpec {
     // Ensure the canonical VehicleBuild exists before this screen reads/writes ECU calibration.
     return loadBuiltVehicle().engine;
+  }
+
+  /** Bottle pressure and what it does, or null without nitrous. */
+  private nitrousPanel(): HTMLElement | null {
+    const vehicle = loadBuiltVehicle();
+    if (!vehicle.nitrous) return null;
+    const partIds = loadInstalledPartIds(vehicle.id);
+    const readout = h("dl", { class: "stats" });
+    let bar = loadNitrousPressure(vehicle.id);
+    let pending = 0;
+    const job = (nitrousBar: number): RunJob => ({
+      key: `${vehicle.id}|${[...partIds].sort().join()}|n${nitrousBar}`,
+      vehicleId: vehicle.id, partIds, cooling: true, nitrousBar,
+    });
+    const show = (): void => {
+      const shot = applyNitrousPressure(vehicle, bar).nitrous!;
+      const times = knownRun(job(bar).key);
+      const rated = knownRun(job(NITROUS_PRESSURE_BAR.rated).key);
+      const run = (distance: string, time?: number, base?: number): HTMLElement => {
+        if (time === undefined || base === undefined) return stat(distance, "считаю…", "");
+        const delta = time - base;
+        const sign = delta > 0.005 ? "+" : delta < -0.005 ? "−" : "±";
+        return stat(distance, formatNumber(time, 2), "с",
+          `${sign}${formatNumber(Math.abs(delta), 2)} с к ${NITROUS_PRESSURE_BAR.rated} бар`);
+      };
+      readout.replaceChildren(
+        stat("Прибавка мощности", formatNumber(shot.powerKw * 1.341), "л.с."),
+        stat("Баллона хватает", formatNumber(shot.durationS, 1), "с"),
+        run("500 м", times?.time, rated?.time),
+        run("1000 м", times?.time1000, rated?.time1000));
+    };
+    const estimate = (): void => requestRuns([job(NITROUS_PRESSURE_BAR.rated), job(bar)], show);
+    const control = slider({
+      id: "nitrousPressure", label: "Давление в баллоне", min: NITROUS_PRESSURE_BAR.min,
+      max: NITROUS_PRESSURE_BAR.max, step: NITROUS_PRESSURE_BAR.step, value: bar,
+      format: (value) => `${value} бар`,
+      hint: "Выше давление: сильнее толчок, но баллон кончается быстрее. Слабое сцепление сильный толчок не удержит.",
+      onInput: (value) => {
+        bar = value;
+        saveNitrousPressure(vehicle.id, value);
+        show();
+        window.clearTimeout(pending);
+        pending = window.setTimeout(estimate, 250);
+      },
+    });
+    show();
+    estimate();
+    return panel("Закись азота", control, readout);
   }
 
   protected build(): HTMLElement[] {
@@ -92,6 +143,7 @@ export class EngineTuningScene extends DomScene {
             }),
             "Лонч-контроль: держать обороты старта при удержании «Старт»")),
         panel("Результат", results)),
+      ...[this.nitrousPanel()].filter((node): node is HTMLElement => node !== null),
     ];
   }
 }

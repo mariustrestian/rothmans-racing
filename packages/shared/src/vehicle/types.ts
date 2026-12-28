@@ -208,6 +208,8 @@ export interface NitrousSpec {
   powerKw: number;
   /** Total spray time per run. */
   durationS: number;
+  /** Bottle pressure the figures above are for; the kit's rating if absent. */
+  pressureBar?: number;
 }
 
 export interface FuelSystemSpec {
