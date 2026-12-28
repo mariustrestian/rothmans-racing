@@ -325,6 +325,8 @@ export interface TransmissionSpec {
   clutchHealth: number;
   /** Scales gear-change time; 1 (default) is the factory gearbox. */
   shiftTimeMultiplier?: number;
+  /** Scales the driven axle's grip limit; a differential upgrade raises it. */
+  tractionMultiplier?: number;
   transmissionHealth: number;
   /** Fitted to conventional automatics only. */
   torqueConverter?: {

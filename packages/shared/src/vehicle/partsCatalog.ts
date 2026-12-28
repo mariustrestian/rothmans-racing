@@ -33,7 +33,18 @@ export type EnginePartCategory =
   | "clutch"
   | "gearbox"
   | "tyres"
-  | "weight";
+  | "weight"
+  | "displacement"
+  | "compression"
+  | "valvetrain"
+  | "crankshaft"
+  | "water-injection"
+  | "coolant-fan"
+  | "water-pump"
+  | "oil-system"
+  | "driveline"
+  | "differential"
+  | "torque-converter";
 
 export interface EnginePartCompatibility {
   induction?: InductionType[];
@@ -41,6 +52,10 @@ export interface EnginePartCompatibility {
   maxDisplacementCc?: number;
   minCylinders?: number;
   maxCylinders?: number;
+  /** Spark-ignition engines only. */
+  petrolOnly?: boolean;
+  /** Needs a conventional automatic. */
+  torqueConverter?: boolean;
 }
 
 export interface EnginePartEffects {
@@ -55,6 +70,17 @@ export interface EnginePartEffects {
   turbocharger?: Partial<TurbochargerSpec>;
   /** Fits forced induction to a naturally aspirated engine. */
   forcedInduction?: TurbochargerSpec;
+  /** Two or four small turbochargers, sized against whatever the engine had. */
+  multiTurbo?: MultiTurboSetup;
+  displacement?: { multiplier: number; dimension: "boreMm" | "strokeMm" };
+  compressionRatioDelta?: number;
+  /** Raises both the redline and the limiter. */
+  revLimitBonusRpm?: number;
+  /** Added to the intercooler's effectiveness. */
+  chargeCoolingBonus?: number;
+  drivetrainEfficiencyBonus?: number;
+  tractionMultiplier?: number;
+  torqueConverter?: { pumpTorqueMultiplier: number; stallTorqueRatioBonus: number };
   /** ECU base map shipped with the part. */
   ecu?: Partial<EngineECUSettings>;
   flowMultiplier?: number;
@@ -67,6 +93,22 @@ export interface EnginePartEffects {
   cooling?: Partial<NonNullable<EngineSpec["cooling"]>>;
   shiftTimeMultiplier?: number;
   tyres?: Pick<TireSpec, "compound" | "frictionCoefficient" | "pressureKpa">;
+}
+
+export interface MultiTurboSetup {
+  /** Boost on an engine that had none. */
+  boostBar: number;
+  /** Added to the factory boost of an engine that was already turbocharged. */
+  addedBoostBar: number;
+  /** Equivalent inertia of all rotors together. */
+  shaftInertiaKgM2: number;
+  /** Where boost starts and is complete, as shares of the redline. */
+  startShare: number;
+  fullShare: number;
+  compressorEfficiency: number;
+  intercoolerEffectiveness: number;
+  boostRiseTimeS: number;
+  maximumBMEPBar: number;
 }
 
 export interface EnginePartDefinition {
@@ -108,12 +150,15 @@ const TURBO_ONLY: EnginePartCompatibility = {
 };
 const NA_ONLY: EnginePartCompatibility = { induction: ["naturally-aspirated"] };
 const ANY: EnginePartCompatibility = {};
-const INLINE_FOUR_OR_SIX: EnginePartCompatibility = {
-  minDisplacementCc: 1_400,
-  maxDisplacementCc: 4_000,
+/** Heads, cams, internals and injectors exist for everything from a small four to a V10. */
+const PISTON_ENGINE: EnginePartCompatibility = {
+  minDisplacementCc: 1_300,
+  maxDisplacementCc: 7_000,
   minCylinders: 4,
-  maxCylinders: 6,
+  maxCylinders: 12,
 };
+const PETROL_ENGINE: EnginePartCompatibility = { ...PISTON_ENGINE, petrolOnly: true };
+const BOOSTED: EnginePartCompatibility = { induction: ["turbocharged"], minCylinders: 4 };
 
 /**
  * Estimated rotating-assembly data for the aftermarket turbos; no maker's figures.
@@ -163,7 +208,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     technicalEffect: "750 cc/min per injector · factory duty-cycle ceiling retained",
     weightDeltaKg: 0.4,
     referencePriceCredits: 650,
-    compatibility: INLINE_FOUR_OR_SIX,
+    compatibility: PISTON_ENGINE,
     effects: {
       fuelSystem: { injectorFlowCcMin: 750 },
     },
@@ -201,7 +246,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     technicalEffect: "Intercooler effectiveness: 0.72 → 0.86",
     weightDeltaKg: 5.6,
     referencePriceCredits: 950,
-    compatibility: TURBO_ONLY,
+    compatibility: BOOSTED,
     effects: {
       turbocharger: { intercoolerEffectiveness: 0.86 },
     },
@@ -227,7 +272,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     technicalEffect: "+10° duration · +12% lift · VE peak +500 rpm",
     weightDeltaKg: 0.9,
     referencePriceCredits: 1_250,
-    compatibility: INLINE_FOUR_OR_SIX,
+    compatibility: PISTON_ENGINE,
     // Relative to the factory cam, so a grind never undoes a sportier stock one.
     effects: {
       camshaftUpgrade: { durationDeg: 10, liftMultiplier: 1.12, peakRpmShift: 500 },
@@ -243,7 +288,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     technicalEffect: "Port flow +15%",
     weightDeltaKg: 2.7,
     referencePriceCredits: 1_800,
-    compatibility: INLINE_FOUR_OR_SIX,
+    compatibility: PISTON_ENGINE,
     effects: {
       flowMultiplier: 1.15,
       peakVolumetricEfficiencyMultiplier: 1.03,
@@ -258,7 +303,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     technicalEffect: "Modelled maximum BMEP: 20 → 24 bar",
     weightDeltaKg: 1.8,
     referencePriceCredits: 2_600,
-    compatibility: INLINE_FOUR_OR_SIX,
+    compatibility: PISTON_ENGINE,
     effects: { maximumBMEPBar: 24 },
   },
   {
@@ -364,7 +409,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "forged-race-internals", name: "Race Internals", manufacturer: "Rothmans Parts Lab", category: "bottom-end",
     description: "Survives extreme boost", technicalEffect: "Survives extreme boost",
-    weightDeltaKg: 0.5, referencePriceCredits: 5200, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 0.5, referencePriceCredits: 5200, compatibility: PISTON_ENGINE,
     effects: { maximumBMEPBar: 34 },
   },
   {
@@ -442,42 +487,42 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "injectors-1000cc", slotId: "injectors", name: "1000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "High-flow injectors for builds whose airflow demand exceeds the 750 cc/min set.",
     technicalEffect: "1000 cc/min per injector",
-    weightDeltaKg: 0.5, referencePriceCredits: 950, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 0.5, referencePriceCredits: 950, compatibility: PISTON_ENGINE,
     effects: { fuelSystem: { injectorFlowCcMin: 1_000 } },
   },
   {
     id: "injectors-1300cc", slotId: "injectors", name: "1300 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "Very high-flow injectors intended for high-output forced-induction configurations.",
     technicalEffect: "1300 cc/min per injector",
-    weightDeltaKg: 0.6, referencePriceCredits: 1_450, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 0.6, referencePriceCredits: 1_450, compatibility: PISTON_ENGINE,
     effects: { fuelSystem: { injectorFlowCcMin: 1_300 } },
   },
   {
     id: "injectors-1600cc", slotId: "injectors", name: "1600 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "Large-frame motorsport injectors for high-output builds; the factory injector count and duty-cycle ceiling remain in force.",
     technicalEffect: "1600 cc/min per injector",
-    weightDeltaKg: 0.8, referencePriceCredits: 1_950, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 0.8, referencePriceCredits: 1_950, compatibility: PISTON_ENGINE,
     effects: { fuelSystem: { injectorFlowCcMin: 1_600 } },
   },
   {
     id: "injectors-2000cc", slotId: "injectors", name: "2000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "Very high-capacity motorsport injectors for extreme forced-induction builds; injector latency remains modelled from the engine specification.",
     technicalEffect: "2000 cc/min per injector",
-    weightDeltaKg: 1.0, referencePriceCredits: 2_650, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 1.0, referencePriceCredits: 2_650, compatibility: PISTON_ENGINE,
     effects: { fuelSystem: { injectorFlowCcMin: 2_000 } },
   },
   {
     id: "injectors-2500cc", slotId: "injectors", name: "2500 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "High-capacity motorsport injectors for extreme ethanol or high-output forced-induction builds. Factory injector count, dead time and duty-cycle limits remain active.",
     technicalEffect: "2500 cc/min per injector",
-    weightDeltaKg: 1.15, referencePriceCredits: 3_250, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 1.15, referencePriceCredits: 3_250, compatibility: PISTON_ENGINE,
     effects: { fuelSystem: { injectorFlowCcMin: 2_500 } },
   },
   {
     id: "injectors-3000cc", slotId: "injectors", name: "3000 cc/min Injector Set", manufacturer: "Rothmans Parts Lab", category: "fuel-system",
     description: "Extreme-flow motorsport injectors for dedicated high-output builds; injector dead time and duty-cycle limits remain modelled.",
     technicalEffect: "3000 cc/min per injector",
-    weightDeltaKg: 1.3, referencePriceCredits: 4_100, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 1.3, referencePriceCredits: 4_100, compatibility: PISTON_ENGINE,
     effects: { fuelSystem: { injectorFlowCcMin: 3_000 } },
   },
   {
@@ -519,14 +564,14 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "intercooler-compact", name: "High-Efficiency Compact Intercooler", manufacturer: "Rothmans Parts Lab", category: "intercooler",
     description: "A compact bar-and-plate core improves charge cooling with less mass than the large front-mount unit.",
     technicalEffect: "Intercooler effectiveness: 0.80",
-    weightDeltaKg: 3.2, referencePriceCredits: 1_150, compatibility: TURBO_ONLY,
+    weightDeltaKg: 3.2, referencePriceCredits: 1_150, compatibility: BOOSTED,
     effects: { turbocharger: { intercoolerEffectiveness: 0.80 } },
   },
   {
     id: "intercooler-pro", name: "Competition Front-Mount Intercooler", manufacturer: "Rothmans Parts Lab", category: "intercooler",
     description: "A larger competition core targets lower charge temperatures during sustained high-load operation.",
     technicalEffect: "Intercooler effectiveness: 0.91",
-    weightDeltaKg: 8.4, referencePriceCredits: 1_850, compatibility: TURBO_ONLY,
+    weightDeltaKg: 8.4, referencePriceCredits: 1_850, compatibility: BOOSTED,
     effects: { turbocharger: { intercoolerEffectiveness: 0.91 } },
   },
   {
@@ -547,21 +592,21 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "camshaft-stage-1", name: "Stage 1 Street Camshaft Set", manufacturer: "Rothmans Parts Lab", category: "camshaft",
     description: "A mild cam profile increases valve lift and duration while keeping the powerband closer to the factory range.",
     technicalEffect: "+5° duration · +6% lift · VE peak +180 rpm",
-    weightDeltaKg: 0.6, referencePriceCredits: 780, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 0.6, referencePriceCredits: 780, compatibility: PISTON_ENGINE,
     effects: { camshaftUpgrade: { durationDeg: 5, liftMultiplier: 1.06, peakRpmShift: 180 }, peakVolumetricEfficiencyMultiplier: 1.015 },
   },
   {
     id: "camshaft-stage-3", name: "Stage 3 Race Camshaft Set", manufacturer: "Rothmans Parts Lab", category: "camshaft",
     description: "Long-duration, high-lift cam profiles move the useful breathing range upward. Low-speed torque and street manners are sacrificed in this simplified model.",
     technicalEffect: "+18° duration · +18% lift · VE peak +850 rpm",
-    weightDeltaKg: 1.1, referencePriceCredits: 2_100, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 1.1, referencePriceCredits: 2_100, compatibility: PISTON_ENGINE,
     effects: { camshaftUpgrade: { durationDeg: 18, liftMultiplier: 1.18, peakRpmShift: 850 }, peakVolumetricEfficiencyMultiplier: 1.035 },
   },
   {
     id: "cylinder-head-big-valve", name: "Big-Valve CNC Cylinder Head", manufacturer: "Rothmans Parts Lab", category: "cylinder-head",
     description: "Port and valve-seat work raises the modelled flow-bench capacity. Gains depend on camshaft and engine airflow demand.",
     technicalEffect: "Head flow ×1.28 · peak VE ×1.02",
-    weightDeltaKg: 3.4, referencePriceCredits: 3_200, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 3.4, referencePriceCredits: 3_200, compatibility: PISTON_ENGINE,
     effects: { flowMultiplier: 1.28, peakVolumetricEfficiencyMultiplier: 1.02 },
   },
   {
@@ -589,7 +634,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "exhaust-manifold-tubular", slotId: "exhaust-manifold", name: "Equal-Length Tubular Exhaust Manifold", manufacturer: "Rothmans Parts Lab", category: "exhaust",
     description: "A tuned tubular manifold raises effective exhaust-side flow capacity. Pulse tuning, runner temperature and turbo flange fitment remain outside the current model.",
     technicalEffect: "Exhaust capacity ×1.12",
-    weightDeltaKg: -1.2, referencePriceCredits: 1_250, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: -1.2, referencePriceCredits: 1_250, compatibility: PISTON_ENGINE,
     effects: { exhaustCapacityMultiplier: 1.12 },
   },
   {
@@ -617,7 +662,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     id: "forged-bottom-end-pro", name: "Forged Pistons & H-Beam Rods", manufacturer: "Rothmans Parts Lab", category: "bottom-end",
     description: "A stronger piston and rod package raises the prototype mechanical load ceiling. Detailed material and fastener stress limits are not yet assigned.",
     technicalEffect: "Modelled maximum BMEP: 30 bar",
-    weightDeltaKg: 2.4, referencePriceCredits: 4_800, compatibility: INLINE_FOUR_OR_SIX,
+    weightDeltaKg: 2.4, referencePriceCredits: 4_800, compatibility: PISTON_ENGINE,
     effects: { maximumBMEPBar: 30 },
   },
   {
@@ -655,6 +700,126 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     weightDeltaKg: -185, referencePriceCredits: 5_600, compatibility: ANY,
     effects: {},
   },
+  {
+    id: "twin-turbo-street", name: "Street Twin-Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Two small turbos with their own plumbing: early boost", technicalEffect: "0.5 bar, or factory boost + 0.2 bar",
+    weightDeltaKg: 32, referencePriceCredits: 9800, compatibility: { minCylinders: 4, minDisplacementCc: 1_300, petrolOnly: true },
+    effects: { multiTurbo: { boostBar: 0.5, addedBoostBar: 0.2, shaftInertiaKgM2: 3e-05, startShare: 0.27, fullShare: 0.46,
+      compressorEfficiency: 0.74, intercoolerEffectiveness: 0.75, boostRiseTimeS: 0.3, maximumBMEPBar: 26 },
+      intakeCapacityMultiplier: 1.4, exhaustCapacityMultiplier: 1.4 },
+  },
+  {
+    id: "twin-turbo-race", name: "Race Twin-Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Two large turbos: much more boost, later", technicalEffect: "0.9 bar, or factory boost + 0.45 bar",
+    weightDeltaKg: 38, referencePriceCredits: 16500, compatibility: { minCylinders: 4, minDisplacementCc: 1_300, petrolOnly: true },
+    effects: { multiTurbo: { boostBar: 0.9, addedBoostBar: 0.45, shaftInertiaKgM2: 6e-05, startShare: 0.4, fullShare: 0.62,
+      compressorEfficiency: 0.77, intercoolerEffectiveness: 0.82, boostRiseTimeS: 0.45, maximumBMEPBar: 32 },
+      intakeCapacityMultiplier: 1.8, exhaustCapacityMultiplier: 1.8 },
+  },
+  {
+    id: "quad-turbo", name: "Quad-Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
+    description: "Four turbos, one for every two or three cylinders", technicalEffect: "1.2 bar, or factory boost + 0.7 bar",
+    weightDeltaKg: 55, referencePriceCredits: 29000, compatibility: { minCylinders: 6, minDisplacementCc: 2_400, petrolOnly: true },
+    effects: { multiTurbo: { boostBar: 1.2, addedBoostBar: 0.7, shaftInertiaKgM2: 4e-05, startShare: 0.3, fullShare: 0.52,
+      compressorEfficiency: 0.78, intercoolerEffectiveness: 0.85, boostRiseTimeS: 0.3, maximumBMEPBar: 36 },
+      intakeCapacityMultiplier: 2.1, exhaustCapacityMultiplier: 2.1 },
+  },
+  {
+    id: "big-bore-kit", name: "Big Bore Kit", manufacturer: "Rothmans Parts Lab", category: "displacement",
+    description: "Larger bores and pistons", technicalEffect: "Displacement +6%",
+    weightDeltaKg: 0.5, referencePriceCredits: 2400, compatibility: PISTON_ENGINE,
+    effects: { displacement: { multiplier: 1.06, dimension: "boreMm" } },
+  },
+  {
+    id: "stroker-kit", name: "Stroker Kit", manufacturer: "Rothmans Parts Lab", category: "displacement",
+    description: "Longer-throw crankshaft and matching rods", technicalEffect: "Displacement +12%",
+    weightDeltaKg: 3, referencePriceCredits: 5600, compatibility: PISTON_ENGINE,
+    effects: { displacement: { multiplier: 1.12, dimension: "strokeMm" } },
+  },
+  {
+    id: "high-compression-pistons", name: "High-Compression Pistons", manufacturer: "Rothmans Parts Lab", category: "compression",
+    description: "More torque, less room before knock", technicalEffect: "Compression +1.2",
+    weightDeltaKg: 0, referencePriceCredits: 2200, compatibility: PETROL_ENGINE,
+    effects: { compressionRatioDelta: 1.2 },
+  },
+  {
+    id: "low-compression-pistons", name: "Low-Compression Pistons", manufacturer: "Rothmans Parts Lab", category: "compression",
+    description: "Knock margin for heavy boost", technicalEffect: "Compression -1.2",
+    weightDeltaKg: 0, referencePriceCredits: 2000, compatibility: { ...PETROL_ENGINE, induction: ["turbocharged"] },
+    effects: { compressionRatioDelta: -1.2 },
+  },
+  {
+    id: "valve-spring-kit", name: "Valve Spring Kit", manufacturer: "Rothmans Parts Lab", category: "valvetrain",
+    description: "Stiffer springs hold the valves higher up", technicalEffect: "Redline +500 rpm",
+    weightDeltaKg: 0.2, referencePriceCredits: 900, compatibility: PETROL_ENGINE,
+    effects: { revLimitBonusRpm: 500 },
+  },
+  {
+    id: "titanium-valvetrain", name: "Titanium Valvetrain", manufacturer: "Rothmans Parts Lab", category: "valvetrain",
+    description: "Light valves and retainers", technicalEffect: "Redline +1000 rpm",
+    weightDeltaKg: -1, referencePriceCredits: 3900, compatibility: PETROL_ENGINE,
+    effects: { revLimitBonusRpm: 1_000 },
+  },
+  {
+    id: "lightweight-crankshaft", name: "Lightweight Crankshaft", manufacturer: "Rothmans Parts Lab", category: "crankshaft",
+    description: "Knife-edged counterweights", technicalEffect: "Engine inertia -12%",
+    weightDeltaKg: -4, referencePriceCredits: 2600, compatibility: PISTON_ENGINE,
+    effects: { inertiaMultiplier: 0.88 },
+  },
+  {
+    id: "water-methanol-injection", name: "Water-Methanol Injection", manufacturer: "Rothmans Parts Lab", category: "water-injection",
+    description: "Cools the charge after the intercooler", technicalEffect: "Charge cooling +0.07",
+    weightDeltaKg: 5, referencePriceCredits: 1600, compatibility: { ...BOOSTED, petrolOnly: true },
+    effects: { chargeCoolingBonus: 0.07 },
+  },
+  {
+    id: "electric-fan-kit", name: "Twin Electric Fans", manufacturer: "Rothmans Parts Lab", category: "coolant-fan",
+    description: "More air through the radiator", technicalEffect: "Radiator +15%",
+    weightDeltaKg: 1.5, referencePriceCredits: 350, compatibility: ANY,
+    effects: { cooling: { radiatorKwPerK: 1.15 } },
+  },
+  {
+    id: "high-flow-water-pump", name: "High-Flow Water Pump", manufacturer: "Rothmans Parts Lab", category: "water-pump",
+    description: "Faster coolant circulation", technicalEffect: "Radiator +10%, coolant +8%",
+    weightDeltaKg: 0.5, referencePriceCredits: 420, compatibility: ANY,
+    effects: { cooling: { radiatorKwPerK: 1.1, coolantCapacityKjPerK: 1.08 } },
+  },
+  {
+    id: "baffled-oil-pan", name: "Baffled Oil Pan", manufacturer: "Rothmans Parts Lab", category: "oil-system",
+    description: "Larger pan with more oil", technicalEffect: "Oil capacity +40%",
+    weightDeltaKg: 2, referencePriceCredits: 550, compatibility: ANY,
+    effects: { cooling: { oilCapacityKjPerK: 1.4 } },
+  },
+  {
+    id: "carbon-driveshaft", name: "Carbon Driveshaft", manufacturer: "Rothmans Parts Lab", category: "driveline",
+    description: "Lighter and freer driveline", technicalEffect: "Driveline loss -1.2%",
+    weightDeltaKg: -9, referencePriceCredits: 2100, compatibility: ANY,
+    effects: { drivetrainEfficiencyBonus: 0.012 },
+  },
+  {
+    id: "limited-slip-differential", name: "Limited-Slip Differential", manufacturer: "Rothmans Parts Lab", category: "differential",
+    description: "Both driven wheels keep pulling", technicalEffect: "Traction +4%",
+    weightDeltaKg: 2, referencePriceCredits: 1700, compatibility: ANY,
+    effects: { tractionMultiplier: 1.04 },
+  },
+  {
+    id: "drag-differential", name: "Drag Spool Differential", manufacturer: "Rothmans Parts Lab", category: "differential",
+    description: "Locked axle for straight-line starts", technicalEffect: "Traction +7%",
+    weightDeltaKg: -3, referencePriceCredits: 3300, compatibility: ANY,
+    effects: { tractionMultiplier: 1.07 },
+  },
+  {
+    id: "high-stall-converter", name: "High-Stall Converter", manufacturer: "Rothmans Parts Lab", category: "torque-converter",
+    description: "Lets the engine rev higher off the line", technicalEffect: "Stall speed up",
+    weightDeltaKg: 0, referencePriceCredits: 1800, compatibility: { torqueConverter: true },
+    effects: { torqueConverter: { pumpTorqueMultiplier: 0.75, stallTorqueRatioBonus: 0.08 } },
+  },
+  {
+    id: "race-converter", name: "Drag Torque Converter", manufacturer: "Rothmans Parts Lab", category: "torque-converter",
+    description: "Very high stall and multiplication", technicalEffect: "Stall speed well up",
+    weightDeltaKg: -2, referencePriceCredits: 3600, compatibility: { torqueConverter: true },
+    effects: { torqueConverter: { pumpTorqueMultiplier: 0.55, stallTorqueRatioBonus: 0.18 } },
+  },
 ] as const;
 
 const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));
@@ -669,6 +834,13 @@ export function checkEnginePartCompatibility(
 ): EnginePartCompatibilityResult {
   const { compatibility } = part;
   const engine = vehicle.engine;
+
+  if (compatibility.petrolOnly && engine.fuelSystem.fuelDensityKgL > 0.8) {
+    return { compatible: false, reason: "Not available for diesel engines." };
+  }
+  if (compatibility.torqueConverter && !vehicle.transmission.torqueConverter) {
+    return { compatible: false, reason: "Requires a torque-converter automatic." };
+  }
 
   if (compatibility.induction && !compatibility.induction.includes(engine.induction)) {
     return { compatible: false, reason: `Requires ${compatibility.induction.join(" or ")} induction.` };
@@ -731,7 +903,29 @@ function cloneEngine(engine: EngineSpec): EngineSpec {
 }
 
 function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void {
-  if (effects.maximumBMEPBar !== undefined) engine.maximumBMEPBar = effects.maximumBMEPBar;
+  if (effects.maximumBMEPBar !== undefined) {
+    engine.maximumBMEPBar = Math.max(engine.maximumBMEPBar, effects.maximumBMEPBar);
+  }
+  if (effects.multiTurbo) fitMultiTurbo(engine, effects.multiTurbo);
+  if (effects.displacement) {
+    const { multiplier, dimension } = effects.displacement;
+    // Displacement grows with stroke, and with the square of the bore.
+    engine.geometry[dimension] *= dimension === "boreMm" ? Math.sqrt(multiplier) : multiplier;
+    engine.geometry.displacementCc *= multiplier;
+    const crank = engine.internals?.crankshaft;
+    if (dimension === "strokeMm" && crank?.strokeMm) {
+      engine.internals = { ...engine.internals!, crankshaft: { ...crank,
+        strokeMm: { ...crank.strokeMm, value: crank.strokeMm.value * multiplier } } };
+    }
+  }
+  if (effects.compressionRatioDelta !== undefined) {
+    engine.geometry.compressionRatio += effects.compressionRatioDelta;
+    engine.naturallyAspiratedBMEPBar *= 1 + effects.compressionRatioDelta * 0.03;
+  }
+  if (effects.revLimitBonusRpm !== undefined) {
+    engine.geometry.redlineRpm += effects.revLimitBonusRpm;
+    engine.ecu.revLimiterRpm += effects.revLimitBonusRpm;
+  }
   if (effects.peakVolumetricEfficiency !== undefined) {
     engine.peakVolumetricEfficiency = effects.peakVolumetricEfficiency;
   }
@@ -782,10 +976,49 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
   if (effects.inertiaMultiplier !== undefined) {
     engine.rotationalInertiaKgM2 = (engine.rotationalInertiaKgM2 ?? 0.16) * effects.inertiaMultiplier;
   }
+  if (effects.chargeCoolingBonus !== undefined && engine.turbocharger) {
+    engine.turbocharger.intercoolerEffectiveness = Math.min(0.95,
+      (engine.turbocharger.intercoolerEffectiveness ?? 0) + effects.chargeCoolingBonus);
+  }
   if (effects.turbocharger) {
     if (!engine.turbocharger) throw new Error("This part requires an existing turbocharger system.");
     Object.assign(engine.turbocharger, effects.turbocharger);
   }
+}
+
+/** Fuel delivery the new boost needs, with a small margin. */
+function fitFuelFor(engine: EngineSpec, boostBar: number): void {
+  const fuel = engine.fuelSystem;
+  const airKgS = engine.geometry.displacementCc / 1_000_000 / 2 * engine.geometry.redlineRpm / 60
+    * 1.2 * (1 + boostBar);
+  const litresPerHour = airKgS / (14.7 * 0.8) / fuel.fuelDensityKgL * 3_600;
+  fuel.injectorFlowCcMin = Math.max(fuel.injectorFlowCcMin,
+    Math.ceil(litresPerHour * 1.1 * 1_000 / 60 / fuel.injectorCount / fuel.maxDutyCycle));
+  fuel.pumpFlowLph = Math.max(fuel.pumpFlowLph ?? 0, litresPerHour * 1.25);
+}
+
+function fitMultiTurbo(engine: EngineSpec, setup: MultiTurboSetup): void {
+  const factory = engine.induction === "turbocharged" ? engine.ecu.boostTargetBar : null;
+  const boost = factory === null ? setup.boostBar : Math.max(setup.boostBar, factory + setup.addedBoostBar);
+  const redline = engine.geometry.redlineRpm;
+  engine.induction = "turbocharged";
+  engine.turbocharger = {
+    ...spool(setup.shaftInertiaKgM2), maxBoostBar: boost,
+    boostStartRpm: Math.round(redline * setup.startShare), fullBoostRpm: Math.round(redline * setup.fullShare),
+    compressorEfficiency: setup.compressorEfficiency,
+    intercoolerEffectiveness: setup.intercoolerEffectiveness, boostRiseTimeS: setup.boostRiseTimeS,
+  };
+  // A factory turbo engine keeps its own map, retarded only for the extra boost.
+  const advance = factory === null
+    ? 25 - boost * 4.8 - (engine.geometry.compressionRatio - 9) * 1.1
+    : engine.ecu.highLoadIgnitionAdvanceDeg - (boost - factory) * 3;
+  Object.assign(engine.ecu, {
+    boostTargetBar: boost, targetLambda: 0.8,
+    highLoadIgnitionAdvanceDeg: Math.round(Math.max(8, Math.min(24, advance))),
+  });
+  engine.maximumBMEPBar = Math.max(engine.maximumBMEPBar, setup.maximumBMEPBar);
+  fitFuelFor(engine, boost);
+  Object.assign(engine, withTuningReserve(engine));
 }
 
 const STOCK_PUMP_HEADROOM = 1.25;
@@ -793,8 +1026,10 @@ const STOCK_AIR_HEADROOM = 1.3;
 
 /** Parts are applied in slot order, so the result does not depend on purchase order. */
 const APPLY_ORDER: readonly EnginePartCategory[] = [
-  "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "fuel-pump", "intercooler",
+  "displacement", "compression", "valvetrain", "induction", "intake", "cylinder-head", "exhaust", "camshaft", "fuel-system", "fuel-pump", "intercooler",
   "radiator", "oil-cooler", "bottom-end", "flywheel", "clutch", "gearbox", "tyres", "weight", "nitrous",
+  "crankshaft", "water-injection", "coolant-fan", "water-pump", "oil-system", "driveline", "differential",
+  "torque-converter",
 ];
 
 export function buildVehicleWithParts(
@@ -854,6 +1089,20 @@ export function buildVehicleWithParts(
     }
     if (effects.shiftTimeMultiplier !== undefined) {
       vehicle.transmission.shiftTimeMultiplier = effects.shiftTimeMultiplier;
+    }
+    if (effects.drivetrainEfficiencyBonus !== undefined) {
+      vehicle.transmission.drivetrainEfficiency =
+        Math.min(0.97, vehicle.transmission.drivetrainEfficiency + effects.drivetrainEfficiencyBonus);
+    }
+    if (effects.tractionMultiplier !== undefined) {
+      vehicle.transmission.tractionMultiplier = effects.tractionMultiplier;
+    }
+    if (effects.torqueConverter && vehicle.transmission.torqueConverter) {
+      const converter = vehicle.transmission.torqueConverter;
+      vehicle.transmission.torqueConverter = {
+        stallTorqueRatio: converter.stallTorqueRatio + effects.torqueConverter.stallTorqueRatioBonus,
+        pumpTorqueAt2000RpmNm: converter.pumpTorqueAt2000RpmNm * effects.torqueConverter.pumpTorqueMultiplier,
+      };
     }
     if (effects.tyres) {
       Object.assign(vehicle.frontTires, effects.tyres);

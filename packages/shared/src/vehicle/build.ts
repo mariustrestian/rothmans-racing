@@ -158,12 +158,25 @@ const CATEGORY_LABELS: Record<EnginePartCategory, string> = {
   gearbox: "Gearbox",
   tyres: "Tyres",
   weight: "Weight reduction",
+  "displacement": "Displacement",
+  "compression": "Compression",
+  "valvetrain": "Valvetrain",
+  "crankshaft": "Crankshaft",
+  "water-injection": "Water injection",
+  "coolant-fan": "Cooling fans",
+  "water-pump": "Water pump",
+  "oil-system": "Oil system",
+  "driveline": "Driveshaft",
+  "differential": "Differential",
+  "torque-converter": "Torque converter",
 };
 
 const CATEGORY_ORDER: readonly EnginePartCategory[] = [
   "induction", "nitrous", "intake", "exhaust", "fuel-system", "fuel-pump", "intercooler", "radiator", "oil-cooler",
   "camshaft", "cylinder-head", "bottom-end", "flywheel", "clutch", "gearbox",
   "tyres", "weight",
+  "displacement", "compression", "valvetrain", "crankshaft", "water-injection", "coolant-fan", "water-pump",
+  "oil-system", "driveline", "differential", "torque-converter",
 ];
 
 const PART_BY_ID = new Map(ENGINE_PART_CATALOG.map((part) => [part.id, part]));

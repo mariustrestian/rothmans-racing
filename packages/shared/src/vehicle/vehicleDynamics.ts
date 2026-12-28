@@ -246,6 +246,7 @@ export function calculateValidatedVehicleDynamics(
     if (vehicle.drivetrain === "fwd") drivenAxleGripLimitN = frontGripForceN;
     else if (vehicle.drivetrain === "rwd") drivenAxleGripLimitN = rearGripForceN;
     else drivenAxleGripLimitN = frontGripForceN + rearGripForceN;
+    drivenAxleGripLimitN *= vehicle.transmission.tractionMultiplier ?? 1;
 
     appliedDriveForceN = clamp(requestedDriveForceN, -drivenAxleGripLimitN, drivenAxleGripLimitN);
     brakingForceN = input.brakePedal * (frontGripForceN + rearGripForceN);

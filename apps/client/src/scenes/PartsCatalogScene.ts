@@ -20,18 +20,25 @@ import { DomScene, type NavKey } from "../ui/screen";
 import { button, pageTitle } from "../ui/widgets";
 
 const GROUPS: Array<{ label: string; categories: EnginePartCategory[] }> = [
-  { label: "Наддув", categories: ["induction", "intercooler"] },
+  { label: "Наддув", categories: ["induction", "intercooler", "water-injection"] },
   { label: "Закись азота", categories: ["nitrous"] },
-  { label: "Двигатель", categories: ["intake", "exhaust", "camshaft", "cylinder-head", "fuel-system", "fuel-pump", "bottom-end", "flywheel"] },
-  { label: "Охлаждение", categories: ["radiator", "oil-cooler"] },
-  { label: "Трансмиссия", categories: ["clutch", "gearbox"] },
+  { label: "Двигатель", categories: ["displacement", "compression", "bottom-end", "crankshaft", "flywheel",
+    "cylinder-head", "camshaft", "valvetrain", "intake", "exhaust", "fuel-system", "fuel-pump"] },
+  { label: "Охлаждение", categories: ["radiator", "coolant-fan", "water-pump", "oil-cooler", "oil-system"] },
+  { label: "Трансмиссия", categories: ["clutch", "gearbox", "torque-converter", "differential", "driveline"] },
   { label: "Шины и вес", categories: ["tyres", "weight"] },
 ];
+
+const COOLING: EnginePartCategory[] = ["radiator", "coolant-fan", "water-pump", "oil-cooler", "oil-system"];
 
 const SLOT: Record<EnginePartCategory, string> = {
   induction: "Наддув", intercooler: "Интеркулер", nitrous: "Закись азота", intake: "Впуск", exhaust: "Выпуск",
   camshaft: "Распредвалы", "cylinder-head": "Головка блока", "fuel-system": "Форсунки", "fuel-pump": "Бензонасос", "bottom-end": "Поршни и шатуны",
   radiator: "Радиатор", "oil-cooler": "Масляный радиатор",
+  displacement: "Рабочий объём", compression: "Степень сжатия", valvetrain: "Клапанный механизм",
+  crankshaft: "Коленвал", "water-injection": "Впрыск водометанола", "coolant-fan": "Вентиляторы",
+  "water-pump": "Помпа", "oil-system": "Масляный поддон", driveline: "Карданный вал",
+  differential: "Дифференциал", "torque-converter": "Гидротрансформатор",
   flywheel: "Маховик", clutch: "Сцепление", gearbox: "Коробка передач", tyres: "Шины", weight: "Облегчение",
 };
 
@@ -102,6 +109,25 @@ const TEXT: Record<string, [string, string]> = {
   "gearbox-close-ratio": ["Коробка Close-Ratio", "Плотный ряд передач пока представлен сокращением паузы переключения."],
   "tyres-slick": ["Полные драговые слики", "Максимальный зацеп на подготовленном покрытии."],
   "weight-stage-3": ["Облегчение Stage 3", "Глубокая гоночная подготовка кузова, −185 кг."],
+  "twin-turbo-street": ["Twin Turbo, уличный", "Две малые турбины с ранним выходом: 0,5 бар или заводской наддув плюс 0,2."],
+  "twin-turbo-race": ["Twin Turbo, гоночный", "Две крупные турбины: 0,9 бар или заводской наддув плюс 0,45. Выходят позже."],
+  "quad-turbo": ["Quad Turbo", "Четыре турбины: 1,2 бар или заводской наддув плюс 0,7. Для моторов от 6 цилиндров и 2,4 л."],
+  "big-bore-kit": ["Расточка блока", "Увеличенные цилиндры и поршни: объём +6%."],
+  "stroker-kit": ["Строкер-кит", "Длинноходный коленвал и шатуны: объём +12%."],
+  "high-compression-pistons": ["Поршни с высокой степенью сжатия", "Больше тяги, но ближе к детонации, особенно с наддувом."],
+  "low-compression-pistons": ["Поршни с низкой степенью сжатия", "Запас по детонации для большого наддува, чуть меньше тяги."],
+  "valve-spring-kit": ["Усиленные клапанные пружины", "Отсечка на 500 оборотов выше."],
+  "titanium-valvetrain": ["Титановые клапаны", "Отсечка на 1000 оборотов выше."],
+  "lightweight-crankshaft": ["Облегчённый коленвал", "Мотор быстрее набирает обороты."],
+  "water-methanol-injection": ["Впрыск водометанола", "Дополнительно охлаждает воздух после наддува."],
+  "electric-fan-kit": ["Два электровентилятора", "Больше воздуха через радиатор."],
+  "high-flow-water-pump": ["Производительная помпа", "Антифриз циркулирует быстрее."],
+  "baffled-oil-pan": ["Увеличенный масляный поддон", "Больше масла, оно медленнее греется."],
+  "carbon-driveshaft": ["Карбоновый кардан", "Легче и с меньшими потерями."],
+  "limited-slip-differential": ["Самоблокирующийся дифференциал", "Лучше зацеп ведущих колёс."],
+  "drag-differential": ["Драговый заблокированный дифференциал", "Максимальный зацеп на прямой."],
+  "high-stall-converter": ["Гидротрансформатор High-Stall", "Мотор раскручивается выше на старте."],
+  "race-converter": ["Драговый гидротрансформатор", "Ещё более высокий stall и усиление момента."],
 };
 
 interface Measure { hp: number; nm: number; kg: number; time: number; coolantC: number; oilC: number }
@@ -210,6 +236,8 @@ export class PartsCatalogScene extends DomScene {
 
   private emptySlot(base: VehicleSpec, category: EnginePartCategory): string {
     if (category === "intercooler" && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
+    if (category === "torque-converter" && !base.transmission.torqueConverter) return "Только для машин с гидротрансформатором.";
+    if (category === "water-injection" && base.engine.induction !== "turbocharged") return "Сначала установите турбину или нагнетатель.";
     return "Для этого двигателя деталей нет.";
   }
 
@@ -234,7 +262,7 @@ export class PartsCatalogScene extends DomScene {
     const deltas = [
       delta(next.hp - now.hp, "л.с.", 0), delta(next.nm - now.nm, "Н·м", 0),
       delta(next.kg - now.kg, "кг", 0, true), delta(next.time - now.time, "с на 500 м", 2, true),
-      ...(part.category === "radiator" || part.category === "oil-cooler" ? [
+      ...(COOLING.includes(part.category) ? [
         delta(next.coolantC - now.coolantC, "°C антифриза на 1000 м", 0, true),
         delta(next.oilC - now.oilC, "°C масла на 1000 м", 0, true),
       ] : []),

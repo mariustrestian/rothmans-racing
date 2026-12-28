@@ -125,8 +125,11 @@ export function loadInstalledPartIds(vehicleId: string): string[] {
 
 /** New engine hardware ships with its own base map. */
 function resetMapFor(vehicleId: string, partId: string): void {
-  const category = getEnginePart(partId)?.category;
-  if (category && ["induction", "fuel-system", "intercooler"].includes(category)) forgetSetup(vehicleId, ["ecu"]);
+  const part = getEnginePart(partId);
+  if (!part) return;
+  if (["induction", "fuel-system", "intercooler"].includes(part.category) || part.effects.revLimitBonusRpm) {
+    forgetSetup(vehicleId, ["ecu"]);
+  }
 }
 
 /**
