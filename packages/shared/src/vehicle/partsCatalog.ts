@@ -1,3 +1,4 @@
+import { withTuningReserve } from "./tuningReserve.js";
 import { createEngineDynoCurve } from "./engineSimulation.js";
 import { stockCooling } from "./engineThermal.js";
 import type {
@@ -747,6 +748,8 @@ function applyPartEffects(engine: EngineSpec, effects: EnginePartEffects): void 
     engine.turbocharger = { ...effects.forcedInduction };
   }
   if (effects.ecu) Object.assign(engine.ecu, effects.ecu);
+  // A kit comes with its own safe base map and its own boost in hand.
+  if (effects.forcedInduction) Object.assign(engine, withTuningReserve(engine));
   if (effects.cylinderHead) Object.assign(engine.cylinderHead, effects.cylinderHead);
   if (effects.camshaft) Object.assign(engine.camshaft, effects.camshaft);
   if (effects.camshaftUpgrade) {

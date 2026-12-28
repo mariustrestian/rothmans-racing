@@ -1,6 +1,7 @@
 import type { EngineSpec, VehicleSpec } from "./types.js";
 import { attachEngineInternals } from "./engineInternalsCatalog.js";
 import { ADDITIONAL_VEHICLES } from "./additionalVehicleCatalog.js";
+import { withTuningReserve } from "./tuningReserve.js";
 
 function engine(o: {
   id: string; name: string; cc: number; bore: number; stroke: number; compression: number;
@@ -37,7 +38,7 @@ const tire = (width: number, aspect: number, rim: number) => ({ widthMm: width, 
   rimDiameterIn: rim, pressureKpa: 220, frictionCoefficient: 0.92, temperatureC: 25,
   treadHealth: 1, compound: "street" as const });
 
-export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
+const FACTORY_VEHICLES: readonly VehicleSpec[] = [
   {
     id: "dacia-duster-i-k9k", displayName: "Dacia Duster I 1.5 dCi", modelYear: 2010, drivetrain: "fwd", transmissionType: "manual",
     chassis: { curbMassKg: 1140, driverMassKg: 75, wheelbaseMm: 2673, centerOfGravityHeightMm: 610,
@@ -118,6 +119,10 @@ export const VEHICLE_CATALOG: readonly VehicleSpec[] = [
   },
   ...ADDITIONAL_VEHICLES,
 ];
+
+export const VEHICLE_CATALOG: readonly VehicleSpec[] = FACTORY_VEHICLES.map(
+  (vehicle) => ({ ...vehicle, engine: withTuningReserve(vehicle.engine) }),
+);
 
 export function getVehicleById(id: string): VehicleSpec | undefined {
   return VEHICLE_CATALOG.find((vehicle) => vehicle.id === id);

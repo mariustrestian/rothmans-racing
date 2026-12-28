@@ -292,6 +292,11 @@ export interface EngineSpec {
   airPath?: { intakeCapacityKgS?: number; exhaustCapacityKgS?: number };
   /** Cooling hardware; absent values are estimated from the engine. */
   cooling?: { radiatorKwPerK?: number; coolantCapacityKjPerK?: number; oilCapacityKjPerK?: number; oilCoolerKwPerK?: number };
+  /**
+   * The calibration the maker shipped. It is deliberately safe: a player who tunes
+   * timing, mixture and boost together finds power beyond it.
+   */
+  factoryMap?: { boostBar: number; advanceDeg: number; lambda: number };
   ecu: EngineECUSettings;
   turbocharger?: TurbochargerSpec;
   condition: EngineCondition;

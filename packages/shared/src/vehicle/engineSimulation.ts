@@ -343,14 +343,20 @@ function calculateUncalibratedEnginePoint(
   // from boost, compression and charge temperature; it is not a per-cylinder
   // knock sensor or a substitute for a measured ignition map.
   const ignitionAdvanceDeg = engine.ecu.highLoadIgnitionAdvanceDeg;
-  const optimumAdvanceDeg = clamp(
+  const genericOptimumDeg = (boost: number): number => clamp(
     28
-      - boostBar * 4.8
+      - boost * 4.8
       - (engine.geometry.compressionRatio - 9) * 1.1
       - Math.max(0, chargeTemperatureC - 35) * 0.06,
     10,
     32,
   );
+  // A factory map sits FACTORY_MARGIN_DEG short of the best timing for its boost.
+  const factory = engine.factoryMap;
+  const extraBoostBar = factory ? engine.ecu.boostTargetBar - factory.boostBar : 0;
+  const optimumAdvanceDeg = factory
+    ? factory.advanceDeg + FACTORY_MARGIN_DEG - extraBoostBar * 5
+    : genericOptimumDeg(boostBar);
   const timingDeltaDeg = ignitionAdvanceDeg - optimumAdvanceDeg;
   // A diesel has no spark knock and is meant to run lean.
   const diesel = engine.fuelSystem.fuelDensityKgL > 0.8;
@@ -358,15 +364,22 @@ function calculateUncalibratedEnginePoint(
     Math.max(0, timingDeltaDeg - 1.5) * 0.085
       + Math.max(0, chargeTemperatureC - 55) * 0.004
       // A lean mixture is far more dangerous under boost than in an atmospheric engine.
-      + Math.max(0, engine.ecu.targetLambda - 0.90) * (0.18 + boostBar * 1.2),
+      + Math.max(0, engine.ecu.targetLambda - 0.90) * (0.18 + boostBar * 1.2)
+      // Boost beyond the factory figure needs extra fuel to keep the charge cool.
+      + (factory && extraBoostBar > 0
+        ? Math.max(0, engine.ecu.targetLambda - (factory.lambda - extraBoostBar * 0.08)) * 1.5 : 0),
     0,
     1,
   );
-  const ignitionEfficiency = clamp(
-    1 - Math.max(0, -timingDeltaDeg) * 0.006 - Math.max(0, timingDeltaDeg) * 0.0035,
-    0.80,
-    1.02,
-  );
+  const efficiencyAt = (deltaDeg: number): number =>
+    1 - Math.max(0, -deltaDeg) * 0.006 - Math.max(0, deltaDeg) * 0.0035;
+  // With a factory map the factory settings keep exactly their rated output, and
+  // timing and mixture are scored against them.
+  const ignitionEfficiency = factory
+    ? clamp(efficiencyAt(factory.advanceDeg - genericOptimumDeg(factory.boostBar)), 0.80, 1)
+      * clamp(timingFactor(timingDeltaDeg), 0.80, 1 + TIMING_GAIN)
+      * (diesel ? 1 : mixtureFactor(engine.ecu.targetLambda, factory.lambda))
+    : clamp(efficiencyAt(timingDeltaDeg), 0.80, 1.02);
   const knockDerate = 1 - knockRisk * 0.20;
   const leanMixtureDerate = diesel ? 1 : 1 - Math.max(0, engine.ecu.targetLambda - 0.90) * 0.20;
   const torqueNm = grossTorqueNm * limitingFactor * ignitionEfficiency * knockDerate * leanMixtureDerate;
@@ -503,6 +516,23 @@ export function calibrateEngineOutput(
       uncalibratedPeakTorqueNm,
     },
   };
+}
+
+const FACTORY_MARGIN_DEG = 4;
+const TIMING_GAIN = 0.03;
+const MIXTURE_GAIN = 0.012;
+
+/** 1 at the factory timing, FACTORY_MARGIN_DEG short of the best. */
+function timingFactor(deltaDeg: number): number {
+  if (deltaDeg > 0) return 1 + TIMING_GAIN - deltaDeg * 0.0035;
+  if (deltaDeg >= -FACTORY_MARGIN_DEG) return 1 + TIMING_GAIN * (1 - (deltaDeg / FACTORY_MARGIN_DEG) ** 2);
+  return 1 + (deltaDeg + FACTORY_MARGIN_DEG) * 0.006;
+}
+
+/** Best power is a little richer than the factory's economy-minded mixture. */
+function mixtureFactor(lambda: number, factoryLambda: number): number {
+  const fromBest = (lambda - (factoryLambda - 0.03)) / 0.03;
+  return 1 + MIXTURE_GAIN * Math.max(0, 1 - fromBest ** 2);
 }
 
 /**
