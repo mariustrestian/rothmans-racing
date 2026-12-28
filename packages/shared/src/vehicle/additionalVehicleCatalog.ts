@@ -551,7 +551,8 @@ export const ADDITIONAL_VEHICLES = [
       cc: 1568, bore: 79, stroke: 80, compression: 8.5, idle: 850, redline: 5600, peakRpm: 3000,
       bmep: 10.2, maxBmep: 13, ve: 0.84, flow: 95, valves: 2, duration: 216, lift: 7.8,
       injector: 150, inertia: 0.14 },
-    transmission: { gearRatios: [3.59, 2.19, 1.41, 1.00, 0.83], finalDriveRatio: 2.82,
+    // Typical VAZ five-speed with the 3.9 main gear; an estimate, not a confirmed build sheet.
+    transmission: { gearRatios: [3.667, 2.10, 1.361, 1.00, 0.819], finalDriveRatio: 3.90,
       drivetrainEfficiency: 0.87, clutchTorqueCapacityNm: 170, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [175, 70, 13],
   }),

@@ -1,15 +1,17 @@
 import {
   applyTransmissionTuning,
   calculateGearSpeedTable,
+  estimateDragRun,
   getDefaultTransmissionTuning,
   normalizeTransmissionTuning,
+  recommendedUpshiftRpm,
 } from "@rothmans/shared";
 import type { TransmissionTuningSettings } from "@rothmans/shared";
 import { loadBuiltVehicle } from "../state/currentBuild";
 import { loadTransmissionTuning, saveTransmissionTuning } from "../state/transmissionStorage";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
-import { button, pageTitle, panel, slider } from "../ui/widgets";
+import { button, pageTitle, panel, slider, stat } from "../ui/widgets";
 
 /** Slightly above the 0.05 minimum gap so float rounding cannot reject a setup. */
 const GEAR_GAP = 0.06;
@@ -23,13 +25,33 @@ export class TransmissionTuningScene extends DomScene {
     const vehicle = loadBuiltVehicle();
     let settings = loadTransmissionTuning(vehicle);
     const speeds = h("div", { class: "bars" });
+    const distances = [500, 1000] as const;
+    const factory = applyTransmissionTuning(vehicle, getDefaultTransmissionTuning(vehicle));
+    const factoryTimes = distances.map((distance) => estimateDragRun(factory, distance).timeS);
+    const upshiftRpm = recommendedUpshiftRpm(vehicle);
+    const times = h("dl", { class: "stats" });
+    let pending = 0;
+    const showTimes = (): void => {
+      const tuned = applyTransmissionTuning(vehicle, settings);
+      times.replaceChildren(...distances.map((distance, index) => {
+        const time = estimateDragRun(tuned, distance).timeS;
+        const delta = time - factoryTimes[index]!;
+        const sign = delta > 0.005 ? "+" : delta < -0.005 ? "−" : "±";
+        return stat(`${distance} м`, formatNumber(time, 2), "с", `${sign}${formatNumber(Math.abs(delta), 2)} с к заводским`);
+      }));
+    };
     const showSpeeds = (): void => {
+      // The estimate drives two whole runs per distance, so wait for the slider to rest.
+      window.clearTimeout(pending);
+      pending = window.setTimeout(showTimes, 250);
       const table = calculateGearSpeedTable(applyTransmissionTuning(vehicle, settings));
       const fastest = Math.max(...table.map((row) => row.speedAtRpmLimitKph));
       speeds.replaceChildren(...table.map((row) => h("div", { class: "bar" },
         h("span", {}, `${row.gearNumber}-я`),
         h("i", { style: `--fill:${row.speedAtRpmLimitKph / fastest}` }),
-        h("b", {}, `${formatNumber(row.speedAtRpmLimitKph)} км/ч`))));
+        h("b", {}, `${formatNumber(row.speedAtRpmLimitKph)} км/ч`))),
+        h("p", {}, `Обороты после переключения с ${formatNumber(upshiftRpm)}: ${settings.gearRatios.slice(1)
+          .map((ratio, index) => formatNumber(upshiftRpm * ratio / settings.gearRatios[index]!)).join(" · ")}`));
     };
     const save = (next: TransmissionTuningSettings): void => {
       settings = normalizeTransmissionTuning(vehicle, next);
@@ -56,6 +78,7 @@ export class TransmissionTuningScene extends DomScene {
       },
     }));
     showSpeeds();
+    showTimes();
     return [
       pageTitle("Коробка передач", "Большее число даёт более резкий разгон и меньшую скорость на передаче.",
         button("Вернуть заводские", () => { saveTransmissionTuning(getDefaultTransmissionTuning(vehicle)); this.refresh(); }, "ghost")),
@@ -64,7 +87,8 @@ export class TransmissionTuningScene extends DomScene {
           slider({ id: "final", label: "Главная пара", min: 2, max: 6, step: 0.05, value: settings.finalDriveRatio,
             format: (v) => formatNumber(v, 2), onInput: (finalDriveRatio) => save({ ...settings, finalDriveRatio }) }),
           ...gears),
-        panel("Скорость на отсечке", speeds)),
+        panel("Результат", times, speeds,
+          h("p", {}, "Расчётное время при ровном старте. Подберите передачи под дистанцию заезда."))),
     ];
   }
 }
