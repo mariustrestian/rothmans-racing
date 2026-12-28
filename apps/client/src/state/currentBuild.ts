@@ -72,13 +72,17 @@ export function loadCurrentVehicle(): VehicleSpec {
   });
 }
 
-/** The car as built and tuned, without wear: what career rivals are matched against. */
+/**
+ * The car with its fitted parts on factory settings: what career rivals are matched
+ * against, so whatever the player finds by tuning stays the player's advantage.
+ */
 export function loadBalanceVehicle(): VehicleSpec {
-  return resolve(getSelectedVehicle(), {
-    applyTransmissionSetup: true,
-    applyChassisSetup: true,
-    applyCondition: false,
+  const build = loadVehicleBuild(getSelectedVehicle());
+  const base = getSelectedVehicle();
+  const resolved = resolveVehicleBuild(base, build, {
+    applyTransmissionSetup: false, applyChassisSetup: false, applyCondition: false,
   });
+  return buildVehicleWithParts(base, resolved.installedPartIds).vehicle;
 }
 
 /** An owned car as it stands today: parts, calibration and wear. Used in network races. */

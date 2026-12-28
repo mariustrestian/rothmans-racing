@@ -1,5 +1,5 @@
 import { LOW_FLUID } from "@rothmans/shared";
-import type { CarCondition, FaultId } from "@rothmans/shared";
+import type { CarCondition, FaultId, WearNote } from "@rothmans/shared";
 
 /** Name and what the driver feels. */
 export const FAULT_TEXT: Record<FaultId, [string, string]> = {
@@ -11,6 +11,16 @@ export const FAULT_TEXT: Record<FaultId, [string, string]> = {
   puncture: ["Повреждённая шина", "Зацеп с дорогой заметно хуже."],
   gearbox: ["Тугая коробка передач", "Переключения стали медленными."],
 };
+
+const WEAR_PART: Record<WearNote["part"], string> = { engine: "Мотор", clutch: "Сцепление", tyres: "Шины" };
+const WEAR_CAUSE: Record<WearNote["causes"][number], string> = {
+  knock: "детонация", overheat: "перегрев", limiter: "отсечка", "low-fluid": "мало масла или антифриза",
+  "throttle-shifts": "переключения с нажатым газом", "clutch-heat": "перегрев сцепления", wheelspin: "пробуксовка",
+};
+
+export function wearText(note: WearNote): string {
+  return `${WEAR_PART[note.part]} −${Math.round(note.lost * 100)} %: ${note.causes.map((c) => WEAR_CAUSE[c]).join(", ")}.`;
+}
 
 export function carWarnings(c: CarCondition): string[] {
   const warnings: string[] = [];

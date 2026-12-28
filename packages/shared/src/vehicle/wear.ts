@@ -39,6 +39,8 @@ export interface RunReport {
   turboOverboostS?: number;
   /** Full-throttle seconds on a knocking calibration, weighted by its severity. */
   knockS?: number;
+  /** Seconds the engine ran hot enough to lose power. */
+  overheatS?: number;
 }
 
 export const FAULTS: Record<FaultId, { repairCost: number }> = {
@@ -109,7 +111,7 @@ function chooseFault(vehicle: VehicleSpec, condition: CarCondition, run: RunRepo
   const weights: Array<[FaultId, number]> = [
     ["misfire", 1 + run.limiterS + (run.knockS ?? 0) * 0.5],
     ["clutch-slip", 1 + run.throttleShifts * 2 + (1 - condition.clutch) * 4],
-    ["radiator", 1 + run.nitrousS * 0.4 + (1 - condition.coolant) * 3],
+    ["radiator", 1 + run.nitrousS * 0.4 + (run.overheatS ?? 0) * 0.5 + (1 - condition.coolant) * 3],
     ["oil-leak", 1 + run.limiterS + (1 - condition.oil) * 3],
     ["puncture", 1 + run.wheelspinS + (1 - condition.tyres) * 4],
     ["gearbox", 1 + run.throttleShifts],
@@ -141,9 +143,9 @@ export function wearAfterRun(
   c.clutch = clamp(c.clutch - 0.004 - run.throttleShifts * 0.03
     - Math.max(0, run.maxClutchTemperatureC - 180) / 4_000);
   c.oil = clamp(c.oil - 0.045 - run.limiterS * 0.01 - run.nitrousS * 0.003);
-  c.coolant = clamp(c.coolant - 0.028 - run.nitrousS * 0.003 - boost * 0.008);
+  c.coolant = clamp(c.coolant - 0.028 - run.nitrousS * 0.003 - boost * 0.008 - (run.overheatS ?? 0) * 0.01);
   c.engine = clamp(c.engine - 0.002 - run.limiterS * 0.004 - run.nitrousS * 0.001 - boost * 0.002
-    - (run.knockS ?? 0) * 0.004 - (run.turboOverspeedS ?? 0) * 0.001 - (run.turboOverboostS ?? 0) * 0.0003
+    - (run.knockS ?? 0) * 0.004 - (run.overheatS ?? 0) * 0.004 - (run.turboOverspeedS ?? 0) * 0.001 - (run.turboOverboostS ?? 0) * 0.0003
     - (before.oil < LOW_FLUID ? 0.03 : 0) - (before.coolant < LOW_FLUID ? 0.03 : 0));
   if (c.fault === "oil-leak") c.oil = clamp(c.oil - 0.2);
   if (c.fault === "radiator") c.coolant = clamp(c.coolant - 0.25);
@@ -162,4 +164,30 @@ export function wearAfterRun(
     }
   }
   return { condition: c, newFault };
+}
+
+export interface WearNote {
+  part: "engine" | "clutch" | "tyres";
+  /** Share of the part's life lost in this run, 0..1. */
+  lost: number;
+  causes: Array<"knock" | "overheat" | "limiter" | "low-fluid" | "throttle-shifts" | "clutch-heat" | "wheelspin">;
+}
+
+/** Losses worth telling the driver about, with what caused them. Ordinary ageing is left out. */
+export function explainWear(before: CarCondition, after: CarCondition, run: RunReport): WearNote[] {
+  const notes: WearNote[] = [];
+  const add = (part: WearNote["part"], causes: Array<[WearNote["causes"][number], boolean]>): void => {
+    const found = causes.filter(([, present]) => present).map(([cause]) => cause);
+    const lost = before[part] - after[part];
+    if (found.length > 0 && lost >= 0.01) notes.push({ part, lost, causes: found });
+  };
+  add("engine", [
+    ["knock", (run.knockS ?? 0) > 1],
+    ["overheat", (run.overheatS ?? 0) > 1],
+    ["limiter", run.limiterS > 1],
+    ["low-fluid", before.oil < LOW_FLUID || before.coolant < LOW_FLUID],
+  ]);
+  add("clutch", [["throttle-shifts", run.throttleShifts > 0], ["clutch-heat", run.maxClutchTemperatureC > 220]]);
+  add("tyres", [["wheelspin", run.wheelspinS > 1]]);
+  return notes;
 }

@@ -24,6 +24,8 @@ import {
   starterVehicles,
   useUpgradeVoucher,
   wearAfterRun,
+  explainWear,
+  type WearNote,
   updateEngineComponentConditionsFromExposure,
 } from "@rothmans/shared";
 import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
@@ -270,10 +272,13 @@ export function emergencyFuel(vehicleId: string): void {
 }
 
 /** Applies one run's wear and returns any new breakdown. */
-export function recordWear(vehicleId: string, vehicle: VehicleSpec, run: RunReport): FaultId | null {
+export function recordWear(
+  vehicleId: string, vehicle: VehicleSpec, run: RunReport,
+): { fault: FaultId | null; wear: WearNote[] } {
   const state = loadCareer();
   const car = state?.cars[vehicleId];
-  if (!state || !car) return null;
+  if (!state || !car) return { fault: null, wear: [] };
+  const before = car.condition;
   const result = wearAfterRun(vehicle, car.condition, run);
   car.condition = result.condition;
   const saved = write(state);
@@ -287,7 +292,7 @@ export function recordWear(vehicleId: string, vehicle: VehicleSpec, run: RunRepo
       );
     });
   }
-  return result.newFault;
+  return { fault: result.newFault, wear: explainWear(before, result.condition, run) };
 }
 
 export const lookOf = (vehicleId: string): Look => parseLook(loadCareer()?.cars[vehicleId]?.look);

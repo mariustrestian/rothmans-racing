@@ -38,7 +38,7 @@ import { VEHICLE_INFO } from "../assets/vehicleInfo";
 import { preloadVehicleSprites } from "../assets/vehicleSprites";
 import { netSession, setInviteInAddressBar } from "../net/session";
 import { finishEvent, hasFuel, loadCareer, loadInstalledPartIds, recordWear, lookOf } from "../state/career";
-import { FAULT_TEXT, carWarnings } from "../state/warnings";
+import { wearText, FAULT_TEXT, carWarnings } from "../state/warnings";
 import { loadControlBindings, type ControlBindings, type RaceAction } from "../state/controlBindings";
 import { buildRaceCar, loadBalanceVehicle, loadCurrentVehicle } from "../state/currentBuild";
 import { CarVisual } from "../race/carVisual";
@@ -212,7 +212,7 @@ export class RacingScene extends Phaser.Scene {
     this.run = {
       distanceM: this.targetDistanceM, limiterS: 0, wheelspinS: 0, nitrousS: 0,
       throttleShifts: 0, maxClutchTemperatureC: 0, engineRpmExposure: [],
-      turboOverspeedS: 0, turboOverboostS: 0, knockS: 0,
+      turboOverspeedS: 0, turboOverboostS: 0, knockS: 0, overheatS: 0,
     };
     this.warning = car ? carWarnings(car.condition)[0] ?? "" : "";
     this.player = makeSimCar(vehicle);
@@ -447,6 +447,9 @@ export class RacingScene extends Phaser.Scene {
     if (state.engineRpm >= getRevLimitRpm(this.player.vehicle) * 0.99) this.run.limiterS += dt;
     if (state.wheelSlipMps > 1) this.run.wheelspinS += dt;
     if (state.nitrousActive) this.run.nitrousS += dt;
+    if (this.phase === "racing" && thermalTorqueFactor(this.player.vehicle.engine, state.thermal) < 0.995) {
+      this.run.overheatS = (this.run.overheatS ?? 0) + dt;
+    }
     if (this.phase === "racing" && state.engineTorqueNm > 0) {
       this.run.knockS = (this.run.knockS ?? 0) + dt * this.knockSeverity;
     }
@@ -553,7 +556,7 @@ export class RacingScene extends Phaser.Scene {
     const finished = !foul && this.player.finishTimeSeconds !== null;
     const place = finished ? ranked.findIndex((racer) => racer.id === "you") + 1 : null;
     const outcome = finishEvent(this.event.id, place);
-    const fault = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+    const { fault, wear } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
     const notes = [
       !outcome ? "" : outcome.newBossId ? "Босс побеждён. Вас ждут четыре жетона."
         : `Награда ${formatNumber(outcome.rewardRc)} RC, репутация +${outcome.reputation}. Баланс: ${formatNumber(outcome.after)} RC.`,
@@ -562,7 +565,7 @@ export class RacingScene extends Phaser.Scene {
       outcome?.newBossId === FINAL_BOSS_ID ? "Ваш W202 вернулся в гараж, со всем, что поставил Фома." : "",
       outcome && !outcome.cleared ? (this.event.mustWin ? "Чтобы пройти дальше, нужно первое место." : "Чтобы пройти дальше, нужно первое или второе место.") : "",
       fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "",
-      this.run.throttleShifts > 0 ? `Переключений с нажатым газом: ${this.run.throttleShifts}.` : "",
+      ...wear.map(wearText),
     ].filter(Boolean).join(" ");
     const title = foul ? "Фальстарт" : place === null ? "Время вышло" : place === 1 ? "Победа" : `Место: ${place}`;
     this.hud.showResult(title, ["Пилот", "Время", "Реакция", "На финише"], ranked.map((racer, i) => {
@@ -600,7 +603,7 @@ export class RacingScene extends Phaser.Scene {
   private wearFromMoneyRace(): void {
     if (this.stakeRc === 0 || this.wearRecorded) return;
     this.wearRecorded = true;
-    const fault = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
+    const { fault } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
     this.faultNote = fault ? `Поломка: ${FAULT_TEXT[fault][0].toLowerCase()}. Загляните в сервис.` : "";
   }
 
