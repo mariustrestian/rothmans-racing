@@ -1,8 +1,8 @@
-import { calculateGearSpeedTable, summarizeVehicle } from "@rothmans/shared";
+import { applyCondition, calculateGearSpeedTable, summarizeVehicle } from "@rothmans/shared";
 import { describeDriveline } from "../assets/vehicleInfo";
 import { loadCurrentVehicle } from "../state/currentBuild";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { loadInstalledPartIds } from "../state/career";
+import { loadCareer, loadInstalledPartIds } from "../state/career";
 import { formatNumber, h } from "../ui/dom";
 import { dynoChart } from "../ui/dynoChart";
 import { DomScene, type NavKey } from "../ui/screen";
@@ -15,7 +15,10 @@ export class VehicleLabScene extends DomScene {
 
   protected build(): HTMLElement[] {
     const vehicle = loadCurrentVehicle();
-    const stock = summarizeVehicle(getSelectedVehicle());
+    // The factory car in the same state, so fuel and wear do not show up as tuning.
+    const factory = getSelectedVehicle();
+    const condition = loadCareer()?.cars[factory.id]?.condition;
+    const stock = summarizeVehicle(condition ? applyCondition(factory, condition) : factory);
     const summary = summarizeVehicle(vehicle);
     const delta = (now: number, before: number): string => {
       const diff = Math.round(now - before);
