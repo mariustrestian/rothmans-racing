@@ -101,20 +101,22 @@ class EngineProcessor extends AudioWorkletProcessor {
     // A longer engine note for big displacement, a freer pipe with a sport exhaust.
     const size = Math.sqrt(voice.displacementL / 1.6);
     const six = voice.cylinders >= 6;
-    this.pipe = new Pipe((voice.diesel ? 0.0115 : six ? 0.0082 : 0.0096) * size * (voice.pipe ?? 1),
+    const pitch = voice.pitch ?? 1;
+    this.pipe = new Pipe((voice.diesel ? 0.0115 : six ? 0.0082 : 0.0096) * size * (voice.pipe ?? 1) / pitch,
       voice.sport ? 0.62 : 0.48, voice.sport ? 0.55 : 0.3);
-    this.body = new Filter("band", (voice.diesel ? 95 : six ? 150 : 120) / size, 1.4);
-    this.throat = new Filter("band", (voice.diesel ? 330 : six ? 620 : 430) / size, 2.2);
+    this.body = new Filter("band", (voice.diesel ? 95 : six ? 150 : 120) / size * pitch, 1.4);
+    this.throat = new Filter("band", (voice.diesel ? 330 : six ? 620 : 430) / size * pitch, 2.2);
     this.muffler = new Filter("low", 900, 0.8);
-    this.rasp = new Filter("band", six ? 2100 : 1700, 1.8);
+    this.rasp = new Filter("band", (six ? 2100 : 1700) * pitch, 1.8);
     this.intake = new Filter("band", 420, 1.1);
     this.mechanical = new Filter("high", 3200, 0.7);
     this.diesel = new Filter("band", 2300, 3.5);
     this.air = new Filter("high", 4200, 0.7);
     this.tyreA = new Filter("band", 880, 14);
     this.tyreB = new Filter("band", 1370, 18);
-    this.pop = new Filter("band", 1100, 0.8);
-    this.thump = new Filter("band", 140, 1.1);
+    this.pop = new Filter("band", 430, 0.9);
+    this.thump = new Filter("band", 75, 1.1);
+    this.song = 0;
     this.hiss = new Filter("band", 2600, 0.9);
   }
 
@@ -167,7 +169,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.lastBoostLoad = targetLoad;
 
     const revs = Math.min(1, this.rpm / voice.redlineRpm);
-    this.muffler.set((voice.diesel ? 500 : 700) + (voice.sport ? 1500 : 500) * this.load + 2600 * revs * revs, 0.8);
+    this.muffler.set((voice.diesel ? 500 : 700) + (voice.sport ? 1500 : 500) * this.load + 2600 * revs * revs
+      + ((voice.pitch ?? 1) - 1) * 2500, 0.8);
     this.intake.set(260 + 900 * revs, 1.1);
 
     const cam = voice.vtecRpm && this.rpm > voice.vtecRpm ? 1 : 0;
@@ -209,6 +212,13 @@ class EngineProcessor extends AudioWorkletProcessor {
         extra += this.diesel.run(this.knock * (0.6 + noise)) * (0.75 - 0.35 * revs);
         this.knock *= 0.985;
       }
+      if (voice.scream) {
+        // Ten evenly spaced firings merge into one high note that climbs with the revs.
+        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 / sampleRate) % 1;
+        const angle = 2 * Math.PI * this.song;
+        extra += (0.6 * Math.sin(angle) + Math.sin(2 * angle) + 0.8 * Math.sin(3 * angle) + 0.45 * Math.sin(4 * angle))
+          * (0.05 + 0.3 * revs * revs) * (0.4 + 0.6 * load) * voice.scream;
+      }
       if (voice.induction === "turbo") {
         this.whistle += (900 + 7200 * this.boost) / sampleRate;
         extra += Math.sin(2 * Math.PI * this.whistle) * this.boost * this.boost * 0.05 * whistle
@@ -226,7 +236,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       }
       if (this.bang > 0.001) {
         // A sharp crack with a low thud under it, gone in a tenth of a second.
-        extra += (this.pop.run(noise) * 4.5 + this.thump.run(noise) * 14) * this.bang;
+        extra += (this.pop.run(noise) * 6 + this.thump.run(noise) * 20) * this.bang;
         this.bang *= 0.9992;
       }
       if (nitrous > 0.5) extra += this.air.run(noise) * 0.13;

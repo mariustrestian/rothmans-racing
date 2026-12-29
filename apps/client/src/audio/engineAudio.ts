@@ -21,12 +21,16 @@ export interface EngineVoiceSpec {
   gaps?: readonly number[];
   /** Turbo or blower whistle loudness. */
   whistle?: number;
+  /** Moves every exhaust resonance up (above 1) or down. */
+  pitch?: number;
+  /** Loudness of the pure high note of an engine with many cylinders. */
+  scream?: number;
   /** Above this the engine changes to its wild cam. */
   vtecRpm?: number;
 }
 
 type Character = Pick<EngineVoiceSpec,
-  "lope" | "clatter" | "rasp" | "pipe" | "pattern" | "gaps" | "whistle" | "vtecRpm">;
+  "lope" | "clatter" | "rasp" | "pipe" | "pattern" | "gaps" | "whistle" | "vtecRpm" | "pitch" | "scream">;
 
 /** Cross-plane V8: each bank fires unevenly, heard as a slow burble. */
 const CROSS_PLANE = [1, 0.58, 0.66, 1, 0.6, 0.97, 0.92, 0.62];
@@ -74,7 +78,7 @@ const CHARACTER: Record<string, Character> = {
   "audi-crdb-40tfsi-v8": { lope: 0.8, rasp: 0.7, pipe: 1.12, pattern: CROSS_PLANE, whistle: 0.8 },
   "mercedes-m119-50-v8": { lope: 0.6, rasp: 0.5, pipe: 1.3, pattern: CROSS_PLANE },
   // Even-firing V10: a high, dense scream.
-  "lamborghini-l539-52-v10": { lope: 0.6, rasp: 2.2, pipe: 0.75, pattern: [1, 0.86], gaps: [1.05, 0.95] },
+  "lamborghini-l539-52-v10": { lope: 0.35, clatter: 0.6, rasp: 2.6, pipe: 0.85, pitch: 2.3, scream: 1, pattern: [1, 0.86], gaps: [1.05, 0.95] },
 };
 
 export interface EngineFrame {
