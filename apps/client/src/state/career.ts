@@ -37,7 +37,8 @@ import { invalidatePersistedVehicleBuild, readPersistedVehicleBuild, updatePersi
 export { CAR_PRICES, TANK_L };
 export type { CarState, CareerState };
 
-const STORAGE_KEY = "rothmans-racing:career:v2";
+/** v3: the Northern Ten. Careers of the old story are not carried over. */
+const STORAGE_KEY = "rothmans-racing:career:v3";
 
 /** Returns false when the browser refused to store the career. */
 function write(state: CareerState): boolean {

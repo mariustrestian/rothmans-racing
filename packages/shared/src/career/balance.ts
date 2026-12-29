@@ -1,24 +1,28 @@
 /**
- * Rivals are matched to the player's car and to the player's progress. Every car still runs
+ * Random rivals are matched to the player's car and to the player's progress; bosses are not. Every car still runs
  * the normal powertrain model; only the rival's torque (and, when boosted, grip) is scaled.
  */
 import { createPowertrainState, stepPowertrain, updateAutomaticShifting } from "../vehicle/powertrain.js";
 import type { VehicleSpec } from "../vehicle/types.js";
-import { createDriverPlan, driverControls, type DriverPlan } from "./ai.js";
-import { EVENTS, buildDriverVehicle, getCareerEvent, getDriver, type CareerEvent, type Driver } from "./content.js";
+import { createDriverPlan, driverControls, type DriverPlan, type Personality } from "./ai.js";
+import { LOOK_SLOTS, stockLook, type Look } from "./appearance.js";
+import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
+import {
+  BOT_NAMES, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, getCareerEvent, getDriver, getLeague,
+  type CareerEvent, type Driver,
+} from "./content.js";
 
 /** A fair human start. The player's reference time assumes this and otherwise clean driving. */
 const PLAYER_REACTION_S = 0.6;
-/** The first races follow the player's car completely, so any stock car can clear them. */
-const OPENING_EVENTS = 4;
-/** How much slower than the player the rivals are in those races, as a share of the time. */
-const OPENING_MARGIN = [0.17, 0.14, 0.12, 0.1];
-/** Share of the margins below that the player actually keeps. */
-const MARGIN_SCALE = 0.25;
-/** Later the rivals follow the player only partly: upgrades keep paying off and stay needed. */
-const LATER_PLAYER_WEIGHT = 0.75;
+/** How much slower than the player the fastest random rival is: on the first step and on the last. */
+const FIRST_MARGIN = 0.045;
+const LAST_MARGIN = 0.008;
 /** Extra time of the second and third rival behind the fastest one. */
-const FIELD_SPREAD = [0, 0.02, 0.035];
+const FIELD_SPREAD = [0, 0.015, 0.03];
+/** Random cars are drawn from this many catalogue cars closest to the player's pace. */
+const CAR_POOL = 10;
+const BOT_SKILL = 0.6;
+const BOT_STYLES: readonly Personality[] = ["steady", "technical", "aggressive", "power"];
 const TIME_LIMIT_S = 120;
 
 /** Seconds from the green light to the finish for a given driving plan. */
@@ -42,12 +46,10 @@ export function referenceTime(vehicle: VehicleSpec, distanceM: number): number {
     simulateRun(vehicle, { ...plan, launchRpm: plan.launchRpm * factor }, distanceM)));
 }
 
-/** Time margin of the rivals over the player: falls from generous to almost none along the career. */
+/** Time margin of the random rivals over the player: falls along the ladder. */
 export function difficultyMargin(event: CareerEvent): number {
-  const index = EVENTS.findIndex((item) => item.id === event.id);
-  if (index < OPENING_EVENTS) return OPENING_MARGIN[index]! * MARGIN_SCALE;
-  const progress = (index - OPENING_EVENTS) / (EVENTS.length - 1 - OPENING_EVENTS);
-  return (0.07 - 0.06 * progress - (event.bossId ? 0.005 : 0)) * MARGIN_SCALE;
+  const step = (getLeague(event.leagueId).tier - 1) / (LEAGUES.length - 1);
+  return FIRST_MARGIN + (LAST_MARGIN - FIRST_MARGIN) * step;
 }
 
 function scaled(vehicle: VehicleSpec, scale: number): VehicleSpec {
@@ -67,48 +69,78 @@ export interface GridEntry {
   vehicle: VehicleSpec;
 }
 
-const cache = new Map<string, GridEntry[]>();
+/** Stock catalogue times, worked out once per car and distance. */
+const stockTimes = new Map<string, number>();
 
-/** The rivals of an event, tuned against the car the player brings (without its wear). */
-export function balancedGrid(eventId: string, player: VehicleSpec): GridEntry[] {
+function stockTime(vehicle: VehicleSpec, distanceM: number): number {
+  const key = `${vehicle.id}:${distanceM}`;
+  let time = stockTimes.get(key);
+  if (time === undefined) {
+    time = referenceTime(vehicle, distanceM);
+    stockTimes.set(key, time);
+  }
+  return time;
+}
+
+function draw<T>(items: T[], random: () => number): T {
+  return items.splice(Math.min(items.length - 1, Math.floor(random() * items.length)), 1)[0]!;
+}
+
+/** Any paint and a few cosmetic extras. */
+function randomLook(random: () => number): Look {
+  const look = stockLook();
+  for (const { slot, options } of LOOK_SLOTS) {
+    // Paint almost always changes; every other extra only now and then.
+    if (random() < (slot === "paint" ? 0.8 : 0.25)) look[slot] = draw([...options], random).id;
+  }
+  return look;
+}
+
+/** Scales a car's torque until its time is close to the target. */
+function matched(vehicle: VehicleSpec, plan: DriverPlan, distanceM: number, target: number): VehicleSpec {
+  let low = 0.3;
+  let high = 3.5;
+  let scale = 1;
+  let time = simulateRun(vehicle, plan, distanceM);
+  // Run time falls roughly with the cube root of torque: guess from that, then narrow down.
+  for (let step = 0; step < 6 && Math.abs(time - target) > target * 0.006; step += 1) {
+    const guess = scale * (time / target) ** 3;
+    scale = guess > low && guess < high ? guess : (low + high) / 2;
+    time = simulateRun(scaled(vehicle, scale), plan, distanceM);
+    if (time > target) low = scale;
+    else high = scale;
+  }
+  return scaled(vehicle, scale);
+}
+
+/**
+ * The rivals of an event. A boss brings his own fixed car. An ordinary race draws three new
+ * names, cars and looks each time and matches them to the car the player brings (without its wear).
+ */
+export function balancedGrid(eventId: string, player: VehicleSpec, random: () => number = Math.random): GridEntry[] {
   const event = getCareerEvent(eventId);
   if (!event) return [];
-  const key = `${eventId}:${JSON.stringify(player)}`;
-  const known = cache.get(key);
-  if (known) return known;
-
+  if (event.bossId) {
+    return event.rivals.map((id) => {
+      const driver = getDriver(id);
+      return { id, driver, vehicle: buildDriverVehicle(driver) };
+    });
+  }
   const distance = event.distanceM;
   const playerTime = referenceTime(player, distance);
-  const weight = EVENTS.findIndex((item) => item.id === eventId) < OPENING_EVENTS ? 1 : LATER_PLAYER_WEIGHT;
-  const field = event.rivals.map((id) => {
-    const driver = getDriver(id);
-    const vehicle = buildDriverVehicle(driver);
-    const plan = createDriverPlan(vehicle, driver.personality, driver.skill, () => 0.5);
-    return { id, driver, vehicle, plan, natural: simulateRun(vehicle, plan, distance) };
+  const target = playerTime * (1 + difficultyMargin(event));
+  const pool = VEHICLE_CATALOG.filter((car) => car.id !== player.id)
+    .sort((a, b) => Math.abs(stockTime(a, distance) - target) - Math.abs(stockTime(b, distance) - target))
+    .slice(0, CAR_POOL);
+  const names = [...BOT_NAMES];
+  return Array.from({ length: RANDOM_RIVALS }, (_, i) => {
+    const vehicleId = draw(pool, random).id;
+    const driver: Driver = {
+      id: `bot-${i + 1}`, name: draw(names, random), personality: draw([...BOT_STYLES], random),
+      skill: BOT_SKILL, vehicleId, parts: [], look: randomLook(random),
+    };
+    const car = buildDriverVehicle(driver);
+    const plan = createDriverPlan(car, driver.personality, driver.skill, () => 0.5);
+    return { id: driver.id, driver, vehicle: matched(car, plan, distance, target * (1 + FIELD_SPREAD[i]!)) };
   });
-  // A boss always leads its field; otherwise the authored pecking order is kept.
-  const order = [...field].sort((a, b) =>
-    Number(b.id.startsWith("boss-")) - Number(a.id.startsWith("boss-")) || a.natural - b.natural);
-  const fastest = Math.min(...field.map((item) => item.natural));
-
-  const grid = field.map(({ id, driver, vehicle, plan, natural }) => {
-    const target = (playerTime * (1 + difficultyMargin(event))) ** weight * fastest ** (1 - weight)
-      * (1 + FIELD_SPREAD[order.findIndex((item) => item.id === id)]!);
-    // Run time falls roughly with the cube root of torque: guess from that, then narrow down.
-    let low = 0.3;
-    let high = 3.5;
-    let scale = 1;
-    let time = natural;
-    for (let step = 0; step < 6 && Math.abs(time - target) > target * 0.006; step += 1) {
-      const guess = scale * (time / target) ** 3;
-      scale = guess > low && guess < high ? guess : (low + high) / 2;
-      time = simulateRun(scaled(vehicle, scale), plan, distance);
-      if (time > target) low = scale;
-      else high = scale;
-    }
-    return { id, driver, vehicle: scaled(vehicle, scale) };
-  });
-  if (cache.size > 60) cache.clear();
-  cache.set(key, grid);
-  return grid;
 }

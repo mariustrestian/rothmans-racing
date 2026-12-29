@@ -131,6 +131,8 @@ export interface MultiTurboSetup {
 
 export interface EnginePartDefinition {
   id: string;
+  /** Story hardware: never sold, shown only on a car that already owns it. */
+  unique?: boolean;
   /** Physical installation slot; defaults to category for legacy catalogue entries. */
   slotId?: string;
   name: string;
@@ -741,6 +743,15 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     effects: { multiTurbo: { boostBar: 1.2, addedBoostBar: 0.7, shaftInertiaKgM2: 4e-05, startShare: 0.3, fullShare: 0.52,
       compressorEfficiency: 0.78, intercoolerEffectiveness: 0.85, boostRiseTimeS: 0.3, maximumBMEPBar: 36 },
       intakeCapacityMultiplier: 2.1, exhaustCapacityMultiplier: 2.1 },
+  },
+  {
+    id: "rothman-quad-turbo", unique: true, name: "Rothman Quad-Turbo", manufacturer: "Rothman", category: "induction",
+    description: "The one-off four-turbo setup of the hero's W202", technicalEffect: "1.1 bar from four small turbos",
+    weightDeltaKg: 48, referencePriceCredits: 29000,
+    compatibility: { maxCylinders: 4, minDisplacementCc: 1_780, maxDisplacementCc: 1_820, petrolOnly: true },
+    effects: { multiTurbo: { boostBar: 1.1, addedBoostBar: 0.6, shaftInertiaKgM2: 3e-05, startShare: 0.3, fullShare: 0.5,
+      compressorEfficiency: 0.78, intercoolerEffectiveness: 0.85, boostRiseTimeS: 0.3, maximumBMEPBar: 34 },
+      intakeCapacityMultiplier: 2, exhaustCapacityMultiplier: 2 },
   },
   {
     id: "big-bore-kit", name: "Big Bore Kit", manufacturer: "Rothmans Parts Lab", category: "displacement",

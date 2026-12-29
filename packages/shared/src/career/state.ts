@@ -106,10 +106,13 @@ export const TOKEN_KINDS: readonly TokenKind[] = ["money", "service", "upgrade",
 export const TOKEN_PICKS = 2;
 /** RC range of the money token by league tier. */
 export const MONEY_TOKEN_RC: Record<number, [number, number]> = {
-  1: [2_000, 4_000], 2: [5_000, 8_000], 3: [10_000, 15_000], 4: [20_000, 30_000],
+  1: [2_000, 3_000], 2: [3_000, 4_500], 3: [4_000, 6_000], 4: [6_000, 8_000], 5: [8_000, 11_000],
+  6: [10_000, 14_000], 7: [13_000, 18_000], 8: [17_000, 23_000], 9: [22_000, 30_000], 10: [30_000, 45_000],
 };
-/** Share of the first prize by finishing place. */
-export const PLACE_SHARE = [1, 0.65, 0.35, 0.15] as const;
+/** A cleared event pays this share of its first prize. */
+export const REPEAT_SHARE = 0.5;
+/** Share of the current win prize for not coming first. Boss races pay nothing for that. */
+export const CONSOLATION_SHARE = 0.2;
 
 export interface TokenPick {
   index: number;
@@ -216,14 +219,6 @@ function readReward(saved: unknown): BossReward {
   return { tokens: [...tokens], moneyRc: count(source.moneyRc), picks };
 }
 
-/** Events of the old six-step ladder and what they are worth now. Bosses are never granted by migration. */
-function migrateOldWins(won: string[]): string[] {
-  const local = leagueEvents("local").filter((item) => !item.bossId).map((item) => item.id);
-  const reached = ["ring", "club", "final"].some((id) => won.includes(id)) ? local.length
-    : won.includes("city") ? 4 : won.includes("night") ? 3 : won.includes("yard") ? 1 : 0;
-  return [...new Set([...won, ...local.slice(0, reached)])];
-}
-
 /** Returns null when there is no usable career in the data. */
 /** A damaged part list must never make the whole save unreadable. */
 function validParts(vehicle: VehicleSpec, ids: string[]): string[] {
@@ -264,7 +259,7 @@ export function parseCareer(data: unknown): CareerState | null {
   return {
     credits: count(saved.credits),
     cars,
-    wonEventIds: saved.bossRewards === undefined ? migrateOldWins(won) : won,
+    wonEventIds: won,
     completedRaces: count(saved.completedRaces),
     wins: count(saved.wins),
     draws: count(saved.draws),
@@ -330,14 +325,16 @@ export function nextGoal(state: CareerState): CareerEvent | undefined {
 }
 
 export const RANKS: ReadonlyArray<[number, string]> = [
-  [0, "Новичок"], [60, "Уличный гонщик"], [200, "Городской пилот"], [450, "Член Синдиката"], [800, "Элита"], [1_200, "Легенда"],
+  [0, "Чужак"], [300, "Уличный гонщик"], [1_000, "Известный в Бельцах"], [2_200, "Гроза Бельц"],
+  [4_500, "Элита севера"], [7_000, "Легенда севера"],
 ];
 export const rankTitle = (reputation: number): string => RANKS.filter(([min]) => reputation >= min).at(-1)![1];
 
-export function placePrize(item: CareerEvent, place: number): number {
-  // Boss races are one on one: losing pays nothing.
-  if (item.bossId && place !== 1) return 0;
-  return Math.round(item.prize * (PLACE_SHARE[place - 1] ?? 0));
+/** RC for a finishing place. `repeat` means the player has already won this event. */
+export function placePrize(item: CareerEvent, place: number, repeat = false): number {
+  const win = item.prize * (repeat ? REPEAT_SHARE : 1);
+  if (place === 1) return Math.round(win);
+  return item.bossId ? 0 : Math.round(win * CONSOLATION_SHARE);
 }
 
 function shuffled<T>(items: readonly T[], random: () => number): T[] {
@@ -359,12 +356,16 @@ export interface EventOutcome {
   newBossId: string | null;
 }
 
+/** A won car keeps its owner's look, and repainting it back later is free. */
+const paidFor = (look: Look): string[] => Object.entries(look).map(([slot, option]) => `${slot}:${option}`);
+
 /** The finale always gives the player's W202 back, as Foma built it. */
 function returnHeroCar(state: CareerState): void {
-  const { parts } = getDriver(getBoss(FINAL_BOSS_ID)!.driverId);
+  const { parts, look } = getDriver(getBoss(FINAL_BOSS_ID)!.driverId);
   const owned = state.cars[HERO_CAR_ID]?.owned ?? [];
   state.cars[HERO_CAR_ID] = {
-    ...freshCar(HERO_CAR_ID), owned: [...new Set([...owned, ...parts])], installed: [...parts], boss: FINAL_BOSS_ID,
+    ...freshCar(HERO_CAR_ID), owned: [...new Set([...owned, ...parts])], installed: [...parts], boss: FINAL_BOSS_ID, look: { ...look },
+    paidLooks: paidFor(look),
   };
 }
 
@@ -377,11 +378,12 @@ export function applyEventResult(
   const before = state.credits;
   const tier = getLeague(item.leagueId).tier;
   state.completedRaces += 1;
+  const repeat = state.wonEventIds.includes(item.id);
   if (place === 1) state.wins += 1;
   else state.losses += 1;
-  const cleared = place !== null && place <= (item.mustWin ? 1 : 2);
+  const cleared = place === 1;
   let newBossId: string | null = null;
-  let rewardRc = place === null ? 0 : placePrize(item, place);
+  let rewardRc = place === null ? 0 : placePrize(item, place, repeat);
   // A boss win is worth as much reputation as beating a field of three.
   const fieldSize = item.bossId && place === 1 ? 3 : item.rivals.length;
   const reputation = place === null ? 0 : tier * Math.max(0, fieldSize + 2 - place) * 4;
@@ -440,6 +442,7 @@ export function claimToken(state: CareerState, bossId: string, index: number): T
     else {
       state.cars[driver.vehicleId] = {
         ...freshCar(driver.vehicleId), owned: [...driver.parts], installed: [...driver.parts], boss: bossId,
+        look: { ...driver.look }, paidLooks: paidFor(driver.look),
       };
       result.vehicleId = driver.vehicleId;
     }
@@ -471,7 +474,7 @@ export function useServiceVoucher(state: CareerState, vehicleId: string): boolea
 export function voucherPartAllowed(state: CareerState, vehicleId: string, partId: string): boolean {
   const car = state.cars[vehicleId];
   const vehicle = getVehicleById(vehicleId);
-  if (!car || !vehicle || car.owned.includes(partId) || !ENGINE_PART_CATALOG.some((part) => part.id === partId)) return false;
+  if (!car || !vehicle || car.owned.includes(partId) || !ENGINE_PART_CATALOG.some((part) => part.id === partId && !part.unique)) return false;
   try { installEnginePart(vehicle, car.installed, partId); return true; } catch { return false; }
 }
 

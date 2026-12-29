@@ -4,6 +4,8 @@ import * as S from "../dist/index.js";
 
 const fixed = (value) => () => value;
 const start = () => S.newCareer("toyota-corolla-e120-3zzfe");
+/** Seeded random numbers. */
+const seeded = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 /** Wins every event up to and including the given one. */
 function winUntil(state, eventId, random = fixed(0.4)) {
   for (const event of S.EVENTS) {
@@ -13,83 +15,95 @@ function winUntil(state, eventId, random = fixed(0.4)) {
   }
 }
 
-test("four leagues each end in a one-on-one boss race with real cars and parts", () => {
-  assert.equal(S.LEAGUES.length, 4);
+test("the Northern Ten: races before each boss, then 500 and 1000 m one on one", () => {
+  assert.deepEqual(S.LEAGUES.map((league) => league.title), ["Сосик", "Килат", "Лилия", "Серый", "Кагор",
+    "Кристиан", "Винчестер", "Гослинг", "Дракула", "Фома"]);
+  assert.deepEqual(S.LEAGUES.map((league) => S.leagueEvents(league.id).filter((e) => !e.bossId).length),
+    [3, 3, 4, 4, 5, 5, 6, 7, 8, 10]);
+  const ordinary = S.EVENTS.filter((event) => !event.bossId);
+  const share = ordinary.filter((event) => event.distanceM === 1000).length / ordinary.length;
+  assert.ok(share >= 0.3 && share <= 0.4, String(share));
   for (const league of S.LEAGUES) {
-    const events = S.leagueEvents(league.id);
-    const bosses = events.filter((event) => event.bossId);
+    const bosses = S.leagueEvents(league.id).filter((event) => event.bossId);
     assert.deepEqual(bosses.map((event) => event.distanceM), [500, 1000]);
-    assert.deepEqual(events.slice(-2), bosses);
-    assert.ok(bosses.every((event) => event.rivals.length === 1));
-    assert.equal(S.getDriver(bosses[0].rivals[0]), S.getDriver(S.getBoss(bosses[0].bossId).driverId));
+    assert.deepEqual(S.leagueEvents(league.id).slice(-2), bosses);
   }
-  for (const driver of S.DRIVERS) {
-    const vehicle = S.buildDriverVehicle(driver);
-    assert.doesNotThrow(() => S.validateVehicleSpec(vehicle), driver.id);
+  for (const driver of [...S.DRIVERS, S.HERO_DRIVER, S.PROLOGUE_RIVAL]) {
+    // Every listed part must really fit.
+    assert.doesNotThrow(() => S.validateVehicleSpec(S.buildDriverVehicle(driver)), driver.id);
   }
-  assert.ok(S.EVENTS.every((event) => event.bossId || event.rivals.length === 2 || event.rivals.length === 3));
 });
 
-test("drivers are simulated independently and ranked by their own times", () => {
-  for (const eventId of ["l1-first", "l1-four"]) {
-    let seed = 3;
-    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const grid = S.getCareerEvent(eventId).rivals.map((id) => {
-      const driver = S.getDriver(id);
-      const vehicle = S.buildDriverVehicle(driver);
-      return { id, vehicle, plan: S.createDriverPlan(vehicle, driver.personality, driver.skill, random),
-        state: S.createPowertrainState(vehicle), finishS: null };
-    });
-    for (let t = -1; t < 60; t += 1 / 60) {
-      for (const car of grid) {
-        if (car.finishS !== null) continue;
-        S.updateAutomaticShifting(car.vehicle, car.state, car.plan.upshiftRpm);
-        S.stepPowertrain(car.vehicle, car.state, S.driverControls(car.plan, car.state, t),
-          { roadSurface: "prepared-drag-strip", ambientTemperatureC: 20 }, 1 / 60);
-        // Like the race scene, take off the time spent past the line, or cars in one frame tie.
-        const { distanceM, speedMps } = car.state.dynamics;
-        if (distanceM >= 500) car.finishS = t - (distanceM - 500) / speedMps;
-      }
+test("bosses get faster up the ladder, and the hero's W202 beats the Astra it lost to", () => {
+  const time = (driver, distance) => S.referenceTime(S.buildDriverVehicle(driver), distance);
+  for (const distance of [500, 1000]) {
+    const times = S.DRIVERS.map((driver) => time(driver, distance));
+    times.slice(1).forEach((value, i) => assert.ok(value < times[i], `${S.DRIVERS[i + 1].id} ${distance}`));
+    assert.ok(time(S.HERO_DRIVER, distance) < time(S.PROLOGUE_RIVAL, distance));
+  }
+});
+
+test("an ordinary race draws three different names and cars, never a boss", () => {
+  const player = S.getVehicleById("dacia-1310-14");
+  const bosses = new Set(S.DRIVERS.map((driver) => driver.name));
+  const seen = new Set();
+  for (let seed = 1; seed <= 8; seed += 1) {
+    const grid = S.balancedGrid("kagor-1", player, seeded(seed * 991));
+    assert.equal(grid.length, 3);
+    assert.equal(new Set(grid.map((entry) => entry.driver.name)).size, 3);
+    assert.equal(new Set([player.id, ...grid.map((entry) => entry.vehicle.id)]).size, 4);
+    for (const { driver } of grid) {
+      assert.ok(S.BOT_NAMES.includes(driver.name) && !bosses.has(driver.name), driver.name);
+      seen.add(driver.name);
     }
-    assert.equal(new Set(grid.map((car) => car.state)).size, grid.length);
-    assert.ok(grid.every((car) => car.finishS > 15 && car.finishS < 45), eventId);
-    assert.equal(new Set(grid.map((car) => car.finishS)).size, grid.length);
-    const ranked = S.rankRacers(grid.map((car) => ({ id: car.id, inRace: true, result: { finishS: car.finishS, foul: false } })));
-    assert.deepEqual(ranked.map((racer) => racer.result.finishS), grid.map((car) => car.finishS).sort((a, b) => a - b));
   }
+  assert.ok(seen.size > 8);
 });
 
-test("prizes follow the finishing place and only good places unlock the next event", () => {
-  const state = start();
-  const third = S.applyEventResult(state, "l1-first", 3);
-  assert.equal(third.cleared, false);
-  assert.equal(third.rewardRc, 385);
-  assert.equal(S.applyEventResult(state, "l1-parking", 1), null, "locked events cannot be raced");
-  const second = S.applyEventResult(state, "l1-first", 2);
-  assert.equal(second.cleared, true);
-  assert.equal(second.rewardRc, 715);
-  assert.equal(S.applyEventResult(state, "l1-first", null).rewardRc, 0);
-  assert.ok(S.isEventOpen(state, S.getCareerEvent("l1-parking")));
-  assert.equal(S.applyEventResult(state, "l1-parking", 4).rewardRc, Math.round(1300 * 0.15));
+test("random rivals follow the player's car, bosses do not", () => {
+  const stock = S.getVehicleById("lada-vaz-2106-16");
+  const tuned = S.buildVehicleWithParts(stock, ["turbo-kit-street", "tyres-sport", "clutch-sport"]).vehicle;
+  for (const car of [stock, tuned]) {
+    const mine = S.referenceTime(car, 500);
+    for (const { driver, vehicle } of S.balancedGrid("sosik-1", car, seeded(5))) {
+      const plan = S.createDriverPlan(vehicle, driver.personality, driver.skill, () => 0.5);
+      const ratio = S.simulateRun(vehicle, plan, 500) / mine;
+      assert.ok(ratio > 1.01 && ratio < 1.12, String(ratio));
+    }
+  }
+  assert.deepEqual(S.balancedGrid("foma-boss500", stock)[0].vehicle, S.balancedGrid("foma-boss500", tuned)[0].vehicle);
 });
 
-test("a boss opens the next league and rolls its tokens only once", () => {
+test("only first place clears; others get 20 %, a repeat win half", () => {
   const state = start();
-  winUntil(state, "l1-champ");
-  assert.equal(S.applyEventResult(state, "l1-boss", 2).newBossId, null);
-  assert.equal(S.isLeagueOpen(state, "city"), false);
-  assert.equal(S.applyEventResult(state, "l1-boss2", 1), null, "1000 m opens after 500 m");
-  assert.equal(S.applyEventResult(state, "l1-boss", 1, fixed(0.4)).newBossId, null, "one leg is not enough");
-  assert.equal(S.isLeagueOpen(state, "city"), false);
-  assert.equal(S.applyEventResult(state, "l1-boss2", 1, fixed(0.4)).newBossId, "zheka");
-  assert.equal(S.isLeagueOpen(state, "city"), true);
-  const reward = structuredClone(state.bossRewards.zheka);
+  const { prize } = S.getCareerEvent("sosik-1");
+  const second = S.applyEventResult(state, "sosik-1", 2);
+  assert.equal(second.cleared, false);
+  assert.equal(second.rewardRc, prize * 0.2);
+  assert.equal(S.applyEventResult(state, "sosik-2", 1), null, "locked events cannot be raced");
+  assert.equal(S.applyEventResult(state, "sosik-1", null).rewardRc, 0);
+  assert.equal(S.applyEventResult(state, "sosik-1", 1).rewardRc, prize);
+  assert.ok(S.isEventOpen(state, S.getCareerEvent("sosik-2")));
+  assert.equal(S.applyEventResult(state, "sosik-1", 1).rewardRc, prize * 0.5);
+  assert.equal(S.applyEventResult(state, "sosik-1", 3).rewardRc, prize * 0.5 * 0.2);
+});
+
+test("a boss opens the next step and rolls its tokens only once", () => {
+  const state = start();
+  winUntil(state, "sosik-3");
+  assert.equal(S.applyEventResult(state, "sosik-boss500", 2).rewardRc, 0, "no consolation against a boss");
+  assert.equal(S.applyEventResult(state, "sosik-boss1000", 1), null, "1000 m opens after 500 m");
+  assert.equal(S.applyEventResult(state, "sosik-boss500", 1, fixed(0.4)).newBossId, null, "one leg is not enough");
+  assert.equal(S.isLeagueOpen(state, "kilat"), false);
+  assert.equal(S.applyEventResult(state, "sosik-boss1000", 1, fixed(0.4)).newBossId, "sosik");
+  assert.equal(S.isLeagueOpen(state, "kilat"), true);
+  const reward = structuredClone(state.bossRewards.sosik);
   assert.deepEqual([...reward.tokens].sort(), ["car", "money", "service", "upgrade"]);
-  assert.ok(reward.moneyRc >= 2000 && reward.moneyRc <= 4000);
-  const rematch = S.applyEventResult(state, "l1-boss", 1, fixed(0.9));
+  assert.ok(reward.moneyRc >= 2000 && reward.moneyRc <= 3000);
+  const rematch = S.applyEventResult(state, "sosik-boss500", 1, fixed(0.9));
   assert.equal(rematch.newBossId, null);
-  assert.equal(rematch.rewardRc, 2000);
-  assert.deepEqual(state.bossRewards.zheka, reward);
+  assert.equal(rematch.rewardRc, S.getCareerEvent("sosik-boss500").prize / 2);
+  assert.deepEqual(state.bossRewards.sosik, reward);
 });
 
 test("token positions are random", () => {
@@ -97,41 +111,41 @@ test("token positions are random", () => {
   for (let seed = 1; seed < 40; seed += 1) {
     const state = start();
     let value = seed * 7919;
-    winUntil(state, "l1-boss2", () => (value = (value * 16807) % 2147483647) / 2147483647);
-    orders.add(state.bossRewards.zheka.tokens.join());
+    winUntil(state, "sosik-boss1000", () => (value = (value * 16807) % 2147483647) / 2147483647);
+    orders.add(state.bossRewards.sosik.tokens.join());
   }
   assert.ok(orders.size > 8, String(orders.size));
 });
 
 test("exactly two tokens can be opened, and a reload neither reshuffles nor repeats them", () => {
   const state = start();
-  winUntil(state, "l1-boss2");
-  const order = [...state.bossRewards.zheka.tokens];
-  assert.ok(S.claimToken(state, "zheka", 0));
+  winUntil(state, "sosik-boss1000");
+  const order = [...state.bossRewards.sosik.tokens];
+  assert.ok(S.claimToken(state, "sosik", 0));
   const reloaded = S.parseCareer(JSON.parse(JSON.stringify(state)));
-  assert.deepEqual(reloaded.bossRewards.zheka.tokens, order);
-  assert.equal(S.pendingBossReward(reloaded), "zheka");
-  assert.equal(S.claimToken(reloaded, "zheka", 0), null, "the same token twice");
-  assert.ok(S.claimToken(reloaded, "zheka", 1));
+  assert.deepEqual(reloaded.bossRewards.sosik.tokens, order);
+  assert.equal(S.pendingBossReward(reloaded), "sosik");
+  assert.equal(S.claimToken(reloaded, "sosik", 0), null, "the same token twice");
+  assert.ok(S.claimToken(reloaded, "sosik", 1));
   const credits = reloaded.credits;
-  for (let index = 0; index < 4; index += 1) assert.equal(S.claimToken(reloaded, "zheka", index), null);
+  for (let index = 0; index < 4; index += 1) assert.equal(S.claimToken(reloaded, "sosik", index), null);
   assert.equal(reloaded.credits, credits);
   assert.equal(S.pendingBossReward(S.parseCareer(JSON.parse(JSON.stringify(reloaded)))), null);
 });
 
 function beatenWith(kind, carId = "toyota-corolla-e120-3zzfe") {
   const state = S.newCareer(carId);
-  winUntil(state, "l1-boss2");
-  const result = S.claimToken(state, "zheka", state.bossRewards.zheka.tokens.indexOf(kind));
+  winUntil(state, "sosik-boss1000");
+  const result = S.claimToken(state, "sosik", state.bossRewards.sosik.tokens.indexOf(kind));
   return { state, result };
 }
 
 test("the money token pays the amount fixed at victory", () => {
   const state = start();
-  winUntil(state, "l1-boss2");
+  winUntil(state, "sosik-boss1000");
   const before = state.credits;
-  S.claimToken(state, "zheka", state.bossRewards.zheka.tokens.indexOf("money"));
-  assert.equal(state.credits - before, state.bossRewards.zheka.moneyRc);
+  S.claimToken(state, "sosik", state.bossRewards.sosik.tokens.indexOf("money"));
+  assert.equal(state.credits - before, state.bossRewards.sosik.moneyRc);
 });
 
 test("a service voucher restores any owned car and is spent only on success", () => {
@@ -160,35 +174,18 @@ test("an upgrade voucher fits one compatible part and nothing else", () => {
 
 test("the boss car arrives with every part it raced with", () => {
   const { state, result } = beatenWith("car");
-  assert.equal(result.vehicleId, "lada-2114-21114");
+  assert.equal(result.vehicleId, "lada-vaz-2106-16");
   const car = state.cars[result.vehicleId];
-  assert.deepEqual(car.installed, S.getDriver("boss-zheka").parts);
-  assert.equal(car.boss, "zheka");
+  assert.deepEqual(car.installed, S.getDriver("boss-sosik").parts);
+  assert.equal(car.boss, "sosik");
   assert.deepEqual(S.parseCareer(JSON.parse(JSON.stringify(state))).cars[result.vehicleId].installed, car.installed);
 });
 
 test("an already owned boss model is paid out instead of duplicated", () => {
-  const { state, result } = beatenWith("car", "lada-2114-21114");
+  const { state, result } = beatenWith("car", "lada-vaz-2106-16");
   assert.equal(result.vehicleId, undefined);
-  assert.equal(result.rc, S.bossCarValue("zheka"));
-  assert.deepEqual(state.cars["lada-2114-21114"].installed, []);
-});
-
-test("old saves keep cars, parts and money, and get no boss rewards", () => {
-  const old = {
-    credits: 4321, completedRaces: 20, wins: 12, draws: 1, losses: 7, wonEventIds: ["yard", "night", "city", "ring", "club", "final"],
-    cars: { "bmw-e39-520i-m54b22": { owned: ["cold-air-intake"], installed: ["cold-air-intake"], condition: { fuelL: 12, oil: 0.5 } } },
-  };
-  const state = S.parseCareer(old);
-  assert.equal(state.credits, 4321);
-  assert.deepEqual(state.cars["bmw-e39-520i-m54b22"].installed, ["cold-air-intake"]);
-  assert.equal(state.cars["bmw-e39-520i-m54b22"].condition.oil, 0.5);
-  assert.equal(state.wins, 12);
-  assert.ok(state.wonEventIds.includes("final") && state.wonEventIds.includes("l1-champ"));
-  assert.deepEqual(state.bossRewards, {});
-  assert.deepEqual(state.vouchers, { service: 0, upgrade: 0 });
-  assert.ok(S.isEventOpen(state, S.getCareerEvent("l1-boss")));
-  assert.equal(S.isLeagueOpen(state, "city"), false);
+  assert.equal(result.rc, S.bossCarValue("sosik"));
+  assert.deepEqual(state.cars["lada-vaz-2106-16"].installed, []);
 });
 
 test("damaged data is rejected or neutralised", () => {
@@ -196,13 +193,13 @@ test("damaged data is rejected or neutralised", () => {
   assert.equal(S.parseCareer({ cars: { nope: {} } }), null);
   const state = S.parseCareer({
     cars: { "lada-priora-21126": { installed: ["x", "sport-exhaust", "sport-exhaust"], boss: "nobody" } },
-    credits: -5, vouchers: { service: "9", upgrade: 1.5 }, bossRewards: { zheka: { tokens: ["money", "money"] }, ghost: {} },
+    credits: -5, vouchers: { service: "9", upgrade: 1.5 }, bossRewards: { sosik: { tokens: ["money", "money"] }, ghost: {} },
   });
   assert.equal(state.credits, 0);
   assert.deepEqual(state.cars["lada-priora-21126"].installed, ["sport-exhaust"]);
   assert.equal(state.cars["lada-priora-21126"].boss, undefined);
   assert.deepEqual(state.vouchers, { service: 0, upgrade: 0 });
-  assert.equal(S.claimToken(state, "zheka", 3), null);
+  assert.equal(S.claimToken(state, "sosik", 3), null);
   assert.equal(state.bossRewards.ghost, undefined);
 });
 
@@ -220,53 +217,20 @@ test("only the three least powerful cars are offered to start with", () => {
   assert.deepEqual(S.starterVehicles([...S.VEHICLE_CATALOG].reverse()), S.starterVehicles());
 });
 
-const places = (eventId, car, driving) => {
-  const event = S.getCareerEvent(eventId);
-  const times = S.balancedGrid(eventId, car).map(({ driver, vehicle }) => S.simulateRun(vehicle,
-    S.createDriverPlan(vehicle, driver.personality, driver.skill, () => 0.5), event.distanceM));
-  return 1 + times.filter((time) => time < driving(car, event.distanceM)).length;
-};
-/** A late start, a weak launch, a slow clutch and early shifts. */
-const clumsy = (car, distance) => {
-  const plan = S.createDriverPlan(car, "steady", 0.4, () => 0.5);
-  return S.simulateRun(car, { ...plan, reactionS: 1, launchRpm: 1800, releaseS: 0.9, upshiftRpm: plan.upshiftRpm * 0.93, throttle: 1 }, distance);
-};
-
-test("every stock car clears the four opening races even when driven clumsily", () => {
-  for (const car of S.VEHICLE_CATALOG) {
-    for (const event of S.EVENTS.slice(0, 4)) assert.ok(places(event.id, car, clumsy) <= 2, `${car.id} ${event.id}`);
-  }
-});
-
-test("rivals grow with the player's car and close in as the career goes on", () => {
-  const stock = S.getVehicleById("toyota-corolla-e120-3zzfe");
-  const tuned = S.buildVehicleWithParts(stock, ["turbo-kit-street", "tyres-sport", "clutch-sport"]).vehicle;
-  const power = (eventId, car) => S.summarizeVehicle(S.balancedGrid(eventId, car)[0].vehicle).peakPower.powerHp;
-  assert.ok(power("l1-first", tuned) > power("l1-first", stock) * 1.15);
-  assert.ok(S.difficultyMargin(S.getCareerEvent("l1-first")) > S.difficultyMargin(S.getCareerEvent("c-sprint")));
-  assert.ok(S.difficultyMargin(S.getCareerEvent("c-sprint")) > S.difficultyMargin(S.getCareerEvent("e-boss")));
-  // Upgrades still pay off: the stock car is nowhere in the final, the fully built one wins it.
-  assert.equal(places("e-boss", stock, S.referenceTime), 2);
-  const full = ["cold-air-intake", "sport-exhaust", "tyres-drag", "weight-stage-2", "turbo-kit-race", "front-mount-intercooler",
-    "forged-race-internals", "clutch-race", "sequential-gearbox", "ported-cylinder-head", "nitrous-shot-150"]
-    .reduce((list, id) => S.installEnginePart(stock, list, id), []);
-  assert.equal(places("e-boss", S.buildVehicleWithParts(stock, full).vehicle, S.referenceTime), 1);
-});
-
 test("beating Foma in the finale gives the W202 back as he built it", () => {
   const state = start();
-  winUntil(state, "e-boss");
+  winUntil(state, "foma-boss500");
   assert.equal(state.cars[S.HERO_CAR_ID], undefined);
-  assert.equal(S.applyEventResult(state, "e-boss2", 1, fixed(0.4)).newBossId, S.FINAL_BOSS_ID);
+  assert.equal(S.applyEventResult(state, "foma-boss1000", 1, fixed(0.4)).newBossId, S.FINAL_BOSS_ID);
   const car = state.cars[S.HERO_CAR_ID];
   assert.equal(car.boss, S.FINAL_BOSS_ID);
-  assert.deepEqual(car.installed, S.getDriver("boss-rothman").parts);
+  assert.equal(car.look.paint, "black");
+  assert.deepEqual(car.installed, S.getDriver("boss-foma").parts);
+  assert.deepEqual(S.parseCareer(JSON.parse(JSON.stringify(state))).cars[S.HERO_CAR_ID].installed, car.installed);
 });
 
-test("no grid has two rivals under one name", () => {
-  for (const event of S.EVENTS) {
-    const names = event.rivals.map((id) => S.getDriver(id).name);
-    assert.equal(new Set(names).size, names.length, event.id);
-  }
-  assert.doesNotThrow(() => S.buildDriverVehicle(S.HERO_DRIVER));
+test("the unique quad turbo cannot be had with a voucher", () => {
+  const state = S.newCareer(S.HERO_CAR_ID);
+  state.vouchers.upgrade = 1;
+  assert.equal(S.useUpgradeVoucher(state, S.HERO_CAR_ID, "rothman-quad-turbo"), false);
 });

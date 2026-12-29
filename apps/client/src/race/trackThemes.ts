@@ -58,20 +58,23 @@ const THEMES = {
 
 type MapName = keyof typeof THEMES;
 
-const BY_EVENT: Record<string, MapName> = {
-  "l1-first": "parking", "l1-parking": "warehouse", "l1-night": "nightShift", "l1-four": "parking",
-  "l1-champ": "district", "l1-boss": "parking", "l1-boss2": "nightShift",
-  "c-sprint": "downtown", "c-industrial": "docks", "c-highway": "highway", "c-eliminator": "downtown",
-  "c-champ": "embankment", "c-boss": "embankment", "c-boss2": "highway",
-  "s-private": "privateTrack", "s-turbo": "turbo", "s-forced": "compressor", "s-champ": "midnight",
-  "s-boss": "castle", "s-boss2": "castle",
-  "e-qualifier": "airfield", "e-killer": "desert", "e-grid": "arena", "e-champ": "arena",
-  "e-boss": "finale", "e-boss2": "finaleNight",
+/** Per step of the ladder: the two places of its ordinary races, then where the boss is raced. */
+const BY_STEP: Record<string, [MapName, MapName, MapName]> = {
+  sosik: ["parking", "warehouse", "parking"], kilat: ["district", "nightShift", "warehouse"],
+  liliya: ["docks", "nightShift", "district"], seryi: ["highway", "district", "highway"],
+  kagor: ["downtown", "embankment", "embankment"], kristian: ["highway", "airfield", "desert"],
+  winchester: ["desert", "turbo", "compressor"], gosling: ["downtown", "midnight", "privateTrack"],
+  dracula: ["midnight", "turbo", "castle"], foma: ["arena", "embankment", "finale"],
 };
 
 /** Online and prologue races have no event and use the city. */
 export function trackTheme(eventId: string): TrackTheme {
-  return THEMES[BY_EVENT[eventId] ?? "downtown"];
+  const [step, race = ""] = eventId.split("-");
+  const places = BY_STEP[step!];
+  if (!places) return THEMES.downtown;
+  if (race === "boss500") return THEMES[places[2]];
+  if (race === "boss1000") return THEMES[step === "foma" ? "finaleNight" : places[2]];
+  return THEMES[places[Number(race) % 2]!];
 }
 
 /** Stable pseudo-random 0..1, so scenery does not flicker between frames. */

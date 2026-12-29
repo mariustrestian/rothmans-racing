@@ -11,8 +11,8 @@
 .voucher p { grid-column: 1; color: var(--muted); }
 .voucher .btn { grid-column: 2; grid-row: 1 / 3; }
 
-/* The four leagues sit on one road, left to right. */
-.leagues { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; position: relative; }
+/* The Northern Ten, from number 10 up to number 1. */
+.leagues { display: grid; row-gap: 2px; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; position: relative; }
 .league { display: grid; justify-items: start; gap: 2px; padding: 12px 14px 14px; text-align: left; background: var(--graphite); border: 0; border-bottom: 4px solid var(--steel); }
 .league + .league { border-left: 2px solid var(--asphalt); }
 .league i { font: italic 800 30px/1 var(--display); color: var(--muted); }

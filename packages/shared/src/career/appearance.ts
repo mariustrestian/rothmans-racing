@@ -19,7 +19,8 @@ const option = (id: string, name: string, price: number, color?: string): LookOp
 const colors = (price: number): LookOption[] => [
   option("black", "Чёрный", price, "#16161a"), option("white", "Белый", price, "#e9e9e6"),
   option("silver", "Серебро", price, "#a9adb3"), option("red", "Красный", price, "#b3121c"),
-  option("blue", "Синий", price, "#1747a6"), option("green", "Зелёный", price, "#1d6b42"),
+  option("blue", "Синий", price, "#1747a6"), option("lightblue", "Голубой", price, "#5aa9e0"),
+  option("brown", "Коричневый", price, "#5c3a21"), option("green", "Зелёный", price, "#1d6b42"),
   option("yellow", "Жёлтый", price, "#e3b412"), option("orange", "Оранжевый", price, "#d8601a"),
   option("purple", "Фиолетовый", price, "#5a2a8c"),
 ];

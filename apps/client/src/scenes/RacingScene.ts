@@ -21,9 +21,8 @@ import {
   thermalTorqueFactor,
   createDriverPlan,
   driverControls,
-  getBoss,
   getCareerEvent,
-  getDriver,
+  EVENTS,
   isEventOpen,
   isBossBeaten,
   FINAL_BOSS_ID,
@@ -181,7 +180,7 @@ export class RacingScene extends Phaser.Scene {
     this.online = data.online === true;
     this.prologue = data.prologue === true;
     const career = loadCareer();
-    this.event = getCareerEvent(data.eventId) ?? (career && nextGoal(career)) ?? getCareerEvent("l1-first")!;
+    this.event = getCareerEvent(data.eventId) ?? (career && nextGoal(career)) ?? EVENTS[0]!;
     this.targetDistanceM = this.prologue ? PROLOGUE_DISTANCE_M
       : this.online ? netSession.view?.distanceM ?? 500 : this.event.distanceM;
   }
@@ -256,34 +255,34 @@ export class RacingScene extends Phaser.Scene {
         color: "#f2efe8", backgroundColor: "#0f1012", padding: { x: 6, y: 2 },
       }).setOrigin(0.5, 1).setDepth(6),
     });
+    let grid: ReturnType<typeof balancedGrid> = [];
     this.rivals = room
       ? room.players.filter((player) => player.inRace && player.id !== netSession.id)
         .map((player, i) => makeRival(rivalSpec(player.vehicleId, player.parts), player.name, i, player.id, player.look))
       : this.prologue ? [(() => {
         const spec = buildDriverVehicle(PROLOGUE_RIVAL);
-        const rival = makeRival(spec, PROLOGUE_RIVAL.name, 0);
+        const rival = makeRival(spec, PROLOGUE_RIVAL.name, 0, undefined, PROLOGUE_RIVAL.look);
         rival.plan = createDriverPlan(spec, PROLOGUE_RIVAL.personality, PROLOGUE_RIVAL.skill);
         rival.car.upshiftRpm = rival.plan.upshiftRpm;
         return rival;
       })()]
-      : balancedGrid(this.event.id, loadBalanceVehicle()).map(({ id: driverId, driver, vehicle: spec }, i) => {
-        const rival = makeRival(spec, driver.name, i);
+      : (grid = balancedGrid(this.event.id, loadBalanceVehicle())).map(({ driver, vehicle: spec }, i) => {
+        const rival = makeRival(spec, driver.name, i, undefined, driver.look);
         // Every driver gets an own plan, so no two cars start alike.
         rival.plan = createDriverPlan(spec, driver.personality, driver.skill);
         rival.car.upshiftRpm = rival.plan.upshiftRpm;
-        rival.car.glow = this.event.bossId !== undefined && getBoss(this.event.bossId)!.driverId === driverId;
+        rival.car.glow = this.event.bossId !== undefined;
         return rival;
       });
     this.player.glow = !this.online && car?.boss !== undefined;
     this.player.sound = new EngineSound(engineVoiceSpec(vehicle, this.prologue ? HERO_DRIVER.parts : loadInstalledPartIds(vehicle.id)));
     this.rivals.forEach((rival, i) => {
-      const parts = this.online ? room!.players.find((player) => player.id === rival.remoteId)?.parts ?? [] : this.prologue ? PROLOGUE_RIVAL.parts : getDriver(this.event.rivals[i]!).parts;
+      const parts = this.online ? room!.players.find((player) => player.id === rival.remoteId)?.parts ?? [] : this.prologue ? PROLOGUE_RIVAL.parts : grid[i]!.driver.parts;
       rival.car.sound = new EngineSound(engineVoiceSpec(rival.car.vehicle, parts));
     });
     setAudioPaused(false);
-    // Foma's car in the prologue is not the player's to dress.
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain,
-      this.prologue ? undefined : lookOf(this.player.vehicle.id));
+      this.prologue ? HERO_DRIVER.look : lookOf(this.player.vehicle.id));
     this.effects = new TyreEffects(this);
     this.markers = Array.from({ length: this.targetDistanceM / MARKER_STEP_M + 1 }, (_, i) =>
       this.add.text(0, 0, i === 0 ? "Старт" : i * MARKER_STEP_M === this.targetDistanceM ? "Финиш" : `${i * MARKER_STEP_M} м`, {
@@ -607,8 +606,8 @@ export class RacingScene extends Phaser.Scene {
   private finishPrologue(): void {
     this.phase = "finished";
     this.hud.showResult("Фома забирает ваш W202", [], [],
-      "Патрубок лопнул не сам: его подрезали. Но уговор есть уговор, гонка была на машину. "
-      + "Фома забрал W202, починит его и станет лучшим гонщиком города. Начните сначала и верните своё.",
+      "Лопнул топливный патрубок, и не сам: его подрезали. Но уговор есть уговор, гонка была на машину. "
+      + "Вы отдаёте ключи Фоме. Чтобы вернуть W202, придётся пройти всю Северную Десятку.",
       [{ label: "Выбрать новую машину", run: () => this.scene.start("StarterScene", { lost: true }) }]);
   }
 
@@ -637,7 +636,7 @@ export class RacingScene extends Phaser.Scene {
       outcome?.cleared && this.event.bossId && !outcome.newBossId && this.event.distanceM === 500
         && !isBossBeaten(loadCareer()!, this.event.bossId) ? "Первый заезд за вами. Теперь выиграйте 1000 м." : "",
       outcome?.newBossId === FINAL_BOSS_ID ? "Ваш W202 вернулся в гараж, со всем, что поставил Фома." : "",
-      outcome && !outcome.cleared ? (this.event.mustWin ? "Чтобы пройти дальше, нужно первое место." : "Чтобы пройти дальше, нужно первое или второе место.") : "",
+      outcome && !outcome.cleared ? "Чтобы пройти дальше, нужно первое место." : "",
       ...this.breakdownNotes(fault, worsened),
       ...wear.map(wearText),
     ].filter(Boolean).join(" ");

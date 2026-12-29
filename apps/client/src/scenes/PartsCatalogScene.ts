@@ -115,6 +115,7 @@ const TEXT: Record<string, [string, string]> = {
   "weight-stage-3": ["Облегчение Stage 3", "Глубокая гоночная подготовка кузова, −185 кг."],
   "twin-turbo-street": ["Twin Turbo, уличный", "Две малые турбины с ранним выходом: 0,5 бар или заводской наддув плюс 0,2."],
   "twin-turbo-race": ["Twin Turbo, гоночный", "Две крупные турбины: 0,9 бар или заводской наддув плюс 0,45. Выходят позже."],
+  "rothman-quad-turbo": ["Quad Turbo Rothman", "Уникальные четыре турбины W202 главного героя. Не продаётся."],
   "quad-turbo": ["Quad Turbo", "Четыре турбины: 1,2 бар или заводской наддув плюс 0,7. Для моторов от 6 цилиндров и 2,4 л."],
   "big-bore-kit": ["Расточка блока", "Увеличенные цилиндры и поршни: объём +6%."],
   "stroker-kit": ["Строкер-кит", "Длинноходный коленвал и шатуны: объём +12%."],
@@ -216,6 +217,7 @@ export class PartsCatalogScene extends DomScene {
         h("b", {}, value));
     const available = (part: EnginePartDefinition): boolean => {
       if (car.installed.includes(part.id)) return true;
+      if (part.unique && !car.owned.includes(part.id)) return false;
       try {
         const next = installEnginePart(base, car.installed, part.id);
         // Do not sell a pump that delivers no more than the factory one.

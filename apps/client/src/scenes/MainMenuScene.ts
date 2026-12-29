@@ -1,11 +1,10 @@
 import {
-  BOSSES, LEAGUES, getBoss, getDriver, getLeague, isBossBeaten, isEventCleared, isEventOpen,
+  BOSSES, LEAGUES, RANDOM_RIVALS, getBoss, getDriver, getLeague, isBossBeaten, isEventCleared, isEventOpen,
   isLeagueOpen, leagueEvents, nextGoal, pendingBossReward, placePrize, rankTitle, RANKS,
 } from "@rothmans/shared";
 import type { CareerEvent, LeagueId } from "@rothmans/shared";
 import { invitedRoomCode } from "../net/session";
 import { VEHICLE_INFO } from "../assets/vehicleInfo";
-import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { carImage } from "../race/paintCar";
 import { hasFuel, loadCareer, type CareerState, lookOf } from "../state/career";
 import { carWarnings } from "../state/warnings";
@@ -45,7 +44,7 @@ export class MainMenuScene extends DomScene {
     const career = loadCareer()!;
     const vehicle = getSelectedVehicle();
     const goal = nextGoal(career);
-    const leagueId = this.leagueId ?? goal?.leagueId ?? "elite";
+    const leagueId = this.leagueId ?? goal?.leagueId ?? "foma";
     const league = getLeague(leagueId);
     const pending = pendingBossReward(career);
     const next = RANKS.find(([min]) => min > career.reputation);
@@ -55,18 +54,18 @@ export class MainMenuScene extends DomScene {
     return [
       h("section", { class: "career-head" },
         h("div", {},
-          h("h1", {}, "Underground Racing Circuit"),
+          h("h1", {}, "Северная Десятка"),
           h("p", { class: "rank" }, h("b", {}, rankTitle(career.reputation)),
             ` репутация ${formatNumber(career.reputation)}${next ? `, до ранга «${next[1]}» ещё ${formatNumber(next[0] - career.reputation)}` : ""}`),
           h("p", { class: "goal" }, goal
             ? `Ближайшая цель: ${goal.title} (${getLeague(goal.leagueId).title})`
-            : "Фома повержен, W202 снова ваш. Заезды можно повторять ради денег и рекордов.")),
+            : "Фома повержен, W202 снова ваш. Повторные победы приносят половину приза.")),
         voucherChips(career, (scene) => this.go(scene))),
       ...(pending ? [h("section", { class: "voucher" },
         h("b", {}, `Жетоны босса ${getBoss(pending)!.name} ждут вас`),
         h("p", {}, "Награда не пропадёт, пока вы её не заберёте."),
         button("Открыть жетоны", () => this.go("RewardScene", { bossId: pending }), "primary"))] : []),
-      h("nav", { class: "leagues", "aria-label": "Этапы карьеры" }, LEAGUES.map((item) => {
+      h("nav", { class: "leagues", "aria-label": "Северная Десятка" }, LEAGUES.map((item) => {
         const list = leagueEvents(item.id);
         const done = list.filter((event) => isEventCleared(career, event)).length;
         const unlocked = isLeagueOpen(career, item.id);
@@ -75,7 +74,7 @@ export class MainMenuScene extends DomScene {
           "aria-pressed": String(item.id === leagueId), "data-focus": `league-${item.id}`,
           onclick: () => { this.leagueId = item.id; this.refresh(); },
         },
-          h("i", {}, String(item.tier)), h("b", {}, item.title),
+          h("i", {}, String(item.rank)), h("b", {}, item.title),
           h("span", {}, unlocked ? `${done} из ${list.length}` : "Закрыто"));
       })),
       h("section", { class: "current-car panel" },
@@ -90,7 +89,7 @@ export class MainMenuScene extends DomScene {
           button("Сервис", () => this.go("ServiceScene"), "ghost"),
           button("Сменить машину", () => this.go("GarageScene"), "ghost"))),
       h("div", { class: "league-title" },
-        h("h2", {}, league.title),
+        h("h2", {}, `№ ${league.rank}. ${league.title}`),
         h("p", { class: "hint" }, open ? league.tagline
           : `Откроется после победы над боссом: ${BOSSES[league.tier - 2]!.name}.`)),
       this.bossCard(career, events.filter((event) => event.bossId)),
@@ -121,11 +120,11 @@ export class MainMenuScene extends DomScene {
     const open = isEventOpen(career, legs[0]!);
     return h("article", { class: `boss-card${open ? "" : " locked"}` },
       h("div", { class: "boss-copy" },
-        h("p", { class: "boss-kind" }, beaten ? "Босс побеждён" : "Босс лиги"),
+        h("p", { class: "boss-kind" }, beaten ? "Босс побеждён" : `Номер ${getLeague(boss.leagueId).rank} в Десятке`),
         h("h3", {}, boss.name),
         h("p", { class: "boss-title" }, boss.title),
         h("p", {}, `${VEHICLE_INFO[driver.vehicleId]!.short}, два заезда: 500 и 1000 м`),
-        h("p", { class: "hint" }, beaten ? "Реванш приносит призовые RC." : "Выиграйте оба. Награда: два жетона из четырёх."),
+        h("p", { class: "hint" }, beaten ? "Повторная победа приносит половину приза." : "Выиграйте оба. Награда: два жетона из четырёх."),
         h("div", { class: "actions" }, legs.map((event) => {
           const legOpen = isEventOpen(career, event);
           const done = isEventCleared(career, event);
@@ -133,7 +132,7 @@ export class MainMenuScene extends DomScene {
             () => this.go("BossScene", { eventId: event.id }), legOpen && !done ? "primary" : "ghost",
             { disabled: !legOpen, "data-focus": event.id });
         }))),
-      h("img", { src: vehicleSpriteUrl(driver.vehicleId), alt: `Машина босса ${boss.name}` }));
+      carImage(driver.vehicleId, driver.look, { alt: `Машина босса ${boss.name}` }));
   }
 
   private eventRow(career: CareerState, event: CareerEvent, playerId: string, goal?: CareerEvent): HTMLElement {
@@ -142,15 +141,11 @@ export class MainMenuScene extends DomScene {
     return h("li", { class: `event${open ? "" : " locked"}${goal?.id === event.id ? " goal" : ""}${done ? " done" : ""}` },
       h("div", { class: "event-head" },
         h("h3", {}, event.title),
-        h("span", { class: `tag${done ? " on" : ""}` }, done ? "Пройден" : event.mustWin ? "Нужна победа" : "Топ-2")),
-      h("p", { class: "hint" }, `${formatNumber(event.distanceM)} м, ${event.rivals.length + 1} машины. ${event.blurb}`),
-      h("ul", { class: "grid-cars" }, event.rivals.map((id) => {
-        const driver = getDriver(id);
-        return h("li", {}, h("img", { src: vehicleSpriteUrl(driver.vehicleId), alt: VEHICLE_INFO[driver.vehicleId]!.short }),
-          h("span", {}, driver.name));
-      })),
-      h("p", { class: "prizes" }, event.rivals.concat("you").map((_, i) =>
-        h("span", {}, `${i + 1}. ${formatNumber(placePrize(event, i + 1))}`)), h("span", {}, "RC")),
+        h("span", { class: `tag${done ? " on" : ""}` }, done ? "Пройден" : "Нужна победа")),
+      h("p", { class: "hint" }, `${formatNumber(event.distanceM)} м, ${RANDOM_RIVALS + 1} машины. ${event.blurb}`),
+      h("p", { class: "prizes" },
+        h("span", {}, `Победа ${formatNumber(placePrize(event, 1, done))} RC`),
+        h("span", {}, `Иначе ${formatNumber(placePrize(event, 2, done))} RC`)),
       open && !hasFuel(career.cars[playerId]!, event.distanceM)
         ? button("Заправиться", () => this.go("ServiceScene"), "ghost")
         : button(open ? "На старт" : "Закрыт", () => this.go("RacingScene", { eventId: event.id }),
