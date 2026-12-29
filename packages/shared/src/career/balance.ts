@@ -8,7 +8,7 @@ import { createDriverPlan, driverControls, type DriverPlan, type Personality } f
 import { LOOK_SLOTS, stockLook, type Look } from "./appearance.js";
 import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
 import {
-  BOT_NAMES, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, getCareerEvent, getDriver, getLeague,
+  BOT_NAMES, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, scaleTorque, getCareerEvent, getDriver, getLeague,
   type CareerEvent, type Driver,
 } from "./content.js";
 
@@ -53,17 +53,6 @@ export function referenceTime(vehicle: VehicleSpec, distanceM: number): number {
 export function difficultyMargin(event: CareerEvent): number {
   const step = (getLeague(event.leagueId).tier - 1) / (LEAGUES.length - 1);
   return FIRST_MARGIN_S + (LAST_MARGIN_S - FIRST_MARGIN_S) * step;
-}
-
-function scaled(vehicle: VehicleSpec, scale: number): VehicleSpec {
-  // Far stronger cars also need tyres that can put the torque down.
-  const grip = Math.max(1, scale) ** 0.35;
-  return {
-    ...vehicle,
-    torqueScale: scale,
-    frontTires: { ...vehicle.frontTires, frictionCoefficient: vehicle.frontTires.frictionCoefficient * grip },
-    rearTires: { ...vehicle.rearTires, frictionCoefficient: vehicle.rearTires.frictionCoefficient * grip },
-  };
 }
 
 export interface GridEntry {
@@ -116,11 +105,11 @@ function matched(vehicle: VehicleSpec, plan: DriverPlan, distanceM: number, targ
   for (let step = 0; step < 9 && Math.abs(time - target) > 0.04; step += 1) {
     const guess = scale * (time / target) ** 3;
     scale = guess > low && guess < high ? guess : (low + high) / 2;
-    time = simulateRun(scaled(vehicle, scale), plan, distanceM);
+    time = simulateRun(scaleTorque(vehicle, scale), plan, distanceM);
     if (time > target) low = scale;
     else high = scale;
   }
-  return scaled(vehicle, scale);
+  return scaleTorque(vehicle, scale);
 }
 
 /**

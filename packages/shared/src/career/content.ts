@@ -30,6 +30,8 @@ export interface Driver {
   look: Look;
   /** Shorter or longer final drive than factory. */
   finalDrive?: number;
+  /** Work on the engine no catalogue part gives: a torque multiplier for the strongest bosses. */
+  tune?: number;
 }
 
 export interface CareerEvent {
@@ -130,31 +132,31 @@ const STEPS: readonly Step[] = [
     tagline: "Трасса на Единцы.",
     story: "Ездит на синем Passat и никогда не спешит, пока не загорится зелёный.",
     challenge: "Много момента. Переключайтесь вовремя.",
-    car: { personality: "technical", skill: 0.7, vehicleId: "volkswagen-passat-b5-18t-aeb",
+    car: { personality: "technical", skill: 0.7, vehicleId: "volkswagen-passat-b5-18t-aeb", tune: 1.92,
       parts: PARTS.kristian, look: look({ paint: "blue" }) } },
   { id: "winchester", name: "Винчестер", races: 6, long: 2, prize: 3600, title: "Коричневый Duster",
     tagline: "Карьеры за городом.",
     story: "Коричневый Duster с виду трактор. Четвёртое место в Десятке он занял не видом.",
     challenge: "Полный проект на дизеле.",
-    car: { personality: "power", skill: 0.7, vehicleId: "dacia-duster-i-k9k",
+    car: { personality: "power", skill: 0.7, vehicleId: "dacia-duster-i-k9k", tune: 1.95, finalDrive: 3.78,
       parts: PARTS.winchester, look: look({ paint: "brown" }) } },
   { id: "gosling", name: "Гослинг", races: 7, long: 2, prize: 4100, title: "Серебряная Corolla",
     tagline: "Центр Бельц после полуночи.",
     story: "Молчит, смотрит на светофор и почти никогда не ошибается. Третий в Десятке.",
     challenge: "Идеальный старт и переключения.",
-    car: { personality: "technical", skill: 0.85, vehicleId: "toyota-corolla-e120-3zzfe",
+    car: { personality: "technical", skill: 0.85, vehicleId: "toyota-corolla-e120-3zzfe", tune: 2.25, finalDrive: 3.97,
       parts: PARTS.gosling, look: look({ paint: "silver" }) } },
   { id: "dracula", name: "Дракула", races: 8, long: 3, prize: 4600, title: "Серебряный E39",
     tagline: "Ночная трасса на Бричаны.",
     story: "Выезжает только ночью. Второе место в Десятке и последняя дверь перед Фомой.",
     challenge: "Очень много мощности на задних колёсах.",
-    car: { personality: "power", skill: 0.85, vehicleId: "bmw-e39-520i-m54b22",
+    car: { personality: "power", skill: 0.85, vehicleId: "bmw-e39-520i-m54b22", tune: 1.67,
       parts: PARTS.dracula, look: look({ paint: "silver" }) } },
   { id: "foma", name: "Фома", races: 10, long: 4, prize: 5200, title: "Ваш W202",
     tagline: "Все Бельцы смотрят.",
     story: "Первый номер Десятки. Он забрал ваш W202, починил и сделал ещё злее. Патрубок тогда лопнул не сам.",
     challenge: "Лучший пилот на вашей же машине. Нужен полный проект.",
-    car: { personality: "technical", skill: 1, vehicleId: "mercedes-w202-c180-m111",
+    car: { personality: "technical", skill: 1, vehicleId: "mercedes-w202-c180-m111", tune: 1.53,
       parts: PARTS.foma, look: look({ paint: "black" }) } },
 ];
 
@@ -209,7 +211,18 @@ export const getBoss = (id: string): Boss | undefined => BOSSES.find((boss) => b
 export const bossEvents = (bossId: string): CareerEvent[] => EVENTS.filter((item) => item.bossId === bossId);
 export const leagueEvents = (id: LeagueId): CareerEvent[] => EVENTS.filter((item) => item.leagueId === id);
 
-/** The exact car a driver races: catalogue base, real parts, real gearing. */
+/** A car with its torque scaled; far stronger cars also need tyres that can put it down. */
+export function scaleTorque(vehicle: VehicleSpec, scale: number): VehicleSpec {
+  const grip = Math.max(1, scale) ** 0.35;
+  return {
+    ...vehicle,
+    torqueScale: scale,
+    frontTires: { ...vehicle.frontTires, frictionCoefficient: vehicle.frontTires.frictionCoefficient * grip },
+    rearTires: { ...vehicle.rearTires, frictionCoefficient: vehicle.rearTires.frictionCoefficient * grip },
+  };
+}
+
+/** The exact car a driver races: catalogue base, real parts, real gearing and his own tune. */
 export function buildDriverVehicle(driver: Driver): VehicleSpec {
   const base = structuredClone(getVehicleById(driver.vehicleId)!);
   let parts: string[] = [];
@@ -220,5 +233,5 @@ export function buildDriverVehicle(driver: Driver): VehicleSpec {
   }
   vehicle = structuredClone(vehicle);
   vehicle.engine.ecu.launchControlEnabled = true;
-  return vehicle;
+  return driver.tune ? scaleTorque(vehicle, driver.tune) : vehicle;
 }
