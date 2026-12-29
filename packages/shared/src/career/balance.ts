@@ -8,18 +8,18 @@ import { createDriverPlan, driverControls, type DriverPlan, type Personality } f
 import { LOOK_SLOTS, stockLook, type Look } from "./appearance.js";
 import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
 import {
-  BOT_NAMES, DRIVERS, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, getCareerEvent, getDriver, getLeague, leagueEvents,
+  BOT_NAMES, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, getCareerEvent, getDriver, getLeague,
   type CareerEvent, type Driver,
 } from "./content.js";
-import { starterVehicles } from "./state.js";
 
 /** A fair human start. The player's reference time assumes this and otherwise clean driving. */
 const PLAYER_REACTION_S = 0.6;
-/** The fastest random rival against the player's reference time: on the first step and on the last. */
-const FIRST_MARGIN = -0.008;
-const LAST_MARGIN = -0.025;
-/** How far from the previous boss's pace to the current one the last race of a step gets. */
-const STEP_RISE = 0.6;
+/**
+ * Seconds the fastest random rival is slower (+) or faster (−) than the player's reference time,
+ * on the first step and on the last. The reference assumes a 0.6 s reaction and clean driving.
+ */
+const FIRST_MARGIN_S = 0.15;
+const LAST_MARGIN_S = -0.1;
 /** Extra time of the second and third rival behind the fastest one. */
 const FIELD_SPREAD = [0, 0.015, 0.03];
 /** Random cars are drawn from this many catalogue cars closest to the player's pace. */
@@ -49,10 +49,10 @@ export function referenceTime(vehicle: VehicleSpec, distanceM: number): number {
     simulateRun(vehicle, { ...plan, launchRpm: plan.launchRpm * factor }, distanceM)));
 }
 
-/** Time margin of the random rivals over the player: from a little faster to clearly faster. */
+/** Time margin of the random rivals over the player, in seconds: it tightens along the ladder. */
 export function difficultyMargin(event: CareerEvent): number {
   const step = (getLeague(event.leagueId).tier - 1) / (LEAGUES.length - 1);
-  return FIRST_MARGIN + (LAST_MARGIN - FIRST_MARGIN) * step;
+  return FIRST_MARGIN_S + (LAST_MARGIN_S - FIRST_MARGIN_S) * step;
 }
 
 function scaled(vehicle: VehicleSpec, scale: number): VehicleSpec {
@@ -87,25 +87,9 @@ function stockTime(vehicle: VehicleSpec, distanceM: number): number {
   return time;
 }
 
-/**
- * The pace of a step of the ladder, whatever the player drives: it rises race by race from the
- * previous boss (on the first step, the slowest starter car) towards the boss of this step.
- */
-export function stagePace(event: CareerEvent): number {
-  const distance = event.distanceM;
-  const tier = getLeague(event.leagueId).tier;
-  const bossTime = (step: number): number => step < 1
-    ? stockTime(starterVehicles()[0]!, distance)
-    : stockTime({ ...buildDriverVehicle(DRIVERS[step - 1]!), id: DRIVERS[step - 1]!.id }, distance);
-  const races = leagueEvents(event.leagueId).filter((item) => !item.bossId);
-  const along = Math.max(0, races.findIndex((item) => item.id === event.id)) / Math.max(1, races.length - 1);
-  const from = bossTime(tier - 1);
-  return from + (bossTime(tier) - from) * STEP_RISE * along;
-}
-
-/** The time the fastest random rival is built for: keeps up with the player, never slower than the step. */
+/** The time the fastest random rival is built for: always close to the car the player brings. */
 export function rivalPace(event: CareerEvent, player: VehicleSpec): number {
-  return Math.min(referenceTime(player, event.distanceM) * (1 + difficultyMargin(event)), stagePace(event));
+  return referenceTime(player, event.distanceM) + difficultyMargin(event);
 }
 
 function draw<T>(items: T[], random: () => number): T {
@@ -129,7 +113,7 @@ function matched(vehicle: VehicleSpec, plan: DriverPlan, distanceM: number, targ
   let scale = 1;
   let time = simulateRun(vehicle, plan, distanceM);
   // Run time falls roughly with the cube root of torque: guess from that, then narrow down.
-  for (let step = 0; step < 6 && Math.abs(time - target) > target * 0.006; step += 1) {
+  for (let step = 0; step < 9 && Math.abs(time - target) > 0.04; step += 1) {
     const guess = scale * (time / target) ** 3;
     scale = guess > low && guess < high ? guess : (low + high) / 2;
     time = simulateRun(scaled(vehicle, scale), plan, distanceM);

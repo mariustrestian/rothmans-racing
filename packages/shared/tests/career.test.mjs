@@ -60,29 +60,22 @@ test("an ordinary race draws three different names and cars, never a boss", () =
   assert.ok(seen.size > 8);
 });
 
-test("random rivals beat a badly started car and keep up with a tuned one", () => {
+test("random rivals are hard but beatable on every step: a good start wins, a late one does not", () => {
   const stock = S.getVehicleById("lada-vaz-2106-16");
   const tuned = S.buildVehicleWithParts(stock, ["turbo-kit-street", "tyres-sport", "clutch-sport"]).vehicle;
   for (const car of [stock, tuned]) {
-    const lateStart = S.simulateRun(car,
-      { ...S.createDriverPlan(car, "technical", 1, () => 0.5), reactionS: 0.9 }, 500);
-    for (let seed = 1; seed <= 4; seed += 1) {
-      const times = S.balancedGrid("sosik-1", car, seeded(seed * 77))
-        .map(({ vehicle, plan }) => S.simulateRun(vehicle, plan, 500));
-      assert.ok(Math.min(...times) < lateStart, `${Math.min(...times)} ${lateStart}`);
+    for (const eventId of ["sosik-1", "kagor-1", "foma-1"]) {
+      const distance = S.getCareerEvent(eventId).distanceM;
+      const drive = (reactionS) =>
+        S.simulateRun(car, { ...S.createDriverPlan(car, "technical", 1, () => 0.5), reactionS }, distance);
+      for (let seed = 1; seed <= 3; seed += 1) {
+        const best = Math.min(...S.balancedGrid(eventId, car, seeded(seed * 77))
+          .map(({ vehicle, plan }) => S.simulateRun(vehicle, plan, distance)));
+        assert.ok(drive(0.35) < best && best < drive(0.9), `${eventId} ${drive(0.35)} ${best} ${drive(0.9)}`);
+      }
     }
   }
   assert.deepEqual(S.balancedGrid("foma-boss500", stock)[0].vehicle, S.balancedGrid("foma-boss500", tuned)[0].vehicle);
-});
-
-test("ordinary rivals get faster along the ladder, so a stock car falls behind", () => {
-  for (const distance of [500, 1000]) {
-    const paces = S.EVENTS.filter((e) => !e.bossId && e.distanceM === distance).map((e) => S.stagePace(e));
-    paces.slice(1).forEach((pace, i) => assert.ok(pace <= paces[i] + 1e-9, `${distance} ${i}`));
-  }
-  const stock = S.getVehicleById("dacia-1310-14");
-  const event = S.getCareerEvent("seryi-1");
-  assert.ok(S.rivalPace(event, stock) < S.referenceTime(stock, event.distanceM) - 2);
 });
 
 test("only first place clears; others get 20 %, a repeat win half", () => {
