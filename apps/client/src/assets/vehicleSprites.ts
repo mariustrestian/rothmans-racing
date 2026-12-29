@@ -44,7 +44,7 @@ export const VEHICLE_SPRITE_ASSETS = {
   "ford-shelby-gt500-2013-trinity": { key: "racing-sprite-ford-shelby-gt500-2013-trinity", file: "additional/mustang_shelby_gt500.png", label: "Shelby GT500" },
   "nissan-skyline-r34-25gt-turbo-rb25det": { key: "racing-sprite-nissan-skyline-r34-25gt-turbo-rb25det", file: "additional/Nissan_Skyline_R34_GT-T.png", label: "Nissan Skyline R34 25GT Turbo" },
   "skoda-octavia-1u-18t-agu": { key: "racing-sprite-skoda-octavia-1u-18t-agu", file: "additional/octavia_18t.png", label: "Škoda Octavia I 1.8T" },
-  "volkswagen-passat-b5-18t-aeb": { key: "racing-sprite-volkswagen-passat-b5-18t-aeb", file: "additional/passat_b5.png", label: "Volkswagen Passat B5 1.8T" },
+  "volkswagen-passat-b5-18t-aeb": { key: "racing-sprite-volkswagen-passat-b5-18t-aeb", file: "additional/passat_b5.png", label: "Volkswagen Passat B5 1.9 TDI" },
   "audi-rs6-c7-40tfsi-v8": { key: "racing-sprite-audi-rs6-c7-40tfsi-v8", file: "additional/rs6_avant.png", label: "Audi RS6 Avant C7" },
   "renault-scenic-3-16-k4m": { key: "racing-sprite-renault-scenic-3-16-k4m", file: "additional/scenic_3.png", label: "Renault Scénic III" },
   "subaru-impreza-wrx-gd-ej205": { key: "racing-sprite-subaru-impreza-wrx-gd-ej205", file: "additional/Subaru_Impreza_WRX.png", label: "Subaru Impreza WRX GD" },

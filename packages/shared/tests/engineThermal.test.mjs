@@ -38,7 +38,7 @@ test("road speed helps the radiator", () => {
 
 test("cooling parts lower temperatures on a hard-run turbo build", async () => {
   const { buildVehicleWithParts, estimateDragRun } = await import("../dist/index.js");
-  const base = getVehicleById("volkswagen-touareg-7l-32-v6");
+  const base = getVehicleById("mercedes-s500-w140-m119");
   const run = (parts) => estimateDragRun(buildVehicleWithParts(base, parts).vehicle, 1000);
   const hot = run(["turbo-kit-race"]);
   const cooled = run(["turbo-kit-race", "radiator-aluminium", "oil-cooler"]);

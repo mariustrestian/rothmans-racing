@@ -33,6 +33,8 @@ interface EngineInput {
   bmep: number; maxBmep: number; ve: number; flow: number;
   valves: number; duration: number; lift: number; injector: number;
   lambda?: number; inertia: number;
+  /** Compression ignition: heavier fuel, lean running and no spark knock. */
+  diesel?: boolean;
   boost?: { max: number; start: number; full: number; compressor?: Compressor };
 }
 
@@ -46,7 +48,7 @@ interface VehicleInput extends Omit<VehicleSpec, "engine" | "frontTires" | "rear
 
 function makeEngine(o: EngineInput): VehicleSpec["engine"] {
   const forced = o.boost !== undefined;
-  const lambda = o.lambda ?? (forced ? 0.84 : 0.88);
+  const lambda = o.lambda ?? (o.diesel ? 1.1 : forced ? 0.84 : 0.88);
   const spec: VehicleSpec["engine"] = {
     id: o.id,
     name: o.name,
@@ -63,7 +65,7 @@ function makeEngine(o: EngineInput): VehicleSpec["engine"] {
     induction: forced ? "turbocharged" : "naturally-aspirated",
     naturallyAspiratedBMEPBar: o.bmep,
     maximumBMEPBar: o.maxBmep,
-    baseFrictionMepBar: forced ? 1.0 : 0.85,
+    baseFrictionMepBar: o.diesel ? 1.05 : forced ? 1.0 : 0.85,
     peakVolumetricEfficiency: o.ve,
     // engineSimulation.ts shifts the VE apex by (cam duration - 222) * 32 RPM.
     // `peakRpm` here is the intended effective torque-peak region, so compensate for that offset.
@@ -92,14 +94,14 @@ function makeEngine(o: EngineInput): VehicleSpec["engine"] {
       injectorCount: o.cylinders,
       injectorFlowCcMin: o.injector,
       maxDutyCycle: 0.9,
-      fuelDensityKgL: 0.745,
-      stoichiometricAfr: 14.7,
+      fuelDensityKgL: o.diesel ? 0.832 : 0.745,
+      stoichiometricAfr: o.diesel ? 14.5 : 14.7,
       targetLambda: lambda,
     },
     ecu: {
       boostTargetBar: o.boost?.max ?? 0,
       targetLambda: lambda,
-      highLoadIgnitionAdvanceDeg: forced ? 18 : 25,
+      highLoadIgnitionAdvanceDeg: o.diesel ? 12 : forced ? 18 : 25,
       revLimiterRpm: o.redline,
       launchControlEnabled: false,
       launchControlRpm: Math.round(o.peakRpm * 0.72),
@@ -178,23 +180,21 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [255, 45, 19], rearTyre: [285, 40, 19],
   }),
 
-  // 3. Audi 100 C4 2.3E, AAR inline-five. European 98 kW / 131.2 hp, 186 Nm.
-  // Sedan FWD curb mass is 1370 kg; 1450 kg figures found for other market/trim variants are not used.
-  // Source: 1993 Audi 100 2.3 E sedan: https://www.automobile-catalog.com/car/1993/238280/audi_100_2_3_e.html
-  // AAR geometry is sourced; 2WD 5MT ratios below are a close family-ratio estimate.
+  // 3. Audi 100 C4 2.5 TDI (AAT), inline-five diesel: 115 hp / 265 Nm, FWD 5MT.
+  // The id keeps its old engine code so existing saves still own the car. Gear ratios are estimates.
   makeVehicle({
-    id: "audi-100-c4-23e-aar", displayName: "Audi 100 C4 2.3E", modelYear: 1993,
-    factoryOutput: { peakPowerHp: 131.2, peakTorqueNm: 186 },
+    id: "audi-100-c4-23e-aar", displayName: "Audi 100 C4 2.5 TDI", modelYear: 1993,
+    factoryOutput: { peakPowerHp: 115, peakTorqueNm: 265 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 80,
-    chassis: { curbMassKg: 1370, driverMassKg: 75, wheelbaseMm: 2687, centerOfGravityHeightMm: 545,
-      fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.30, frontalAreaM2: 2.12,
+    chassis: { curbMassKg: 1450, driverMassKg: 75, wheelbaseMm: 2687, centerOfGravityHeightMm: 545,
+      fuelMassKg: 0, frontWeightDistribution: 0.61, dragCoefficient: 0.30, frontalAreaM2: 2.12,
       rollingResistanceCoefficient: 0.013 },
-    engine: { id: "audi-aar-23-i5", name: "2.3E AAR naturally aspirated inline-five", architecture: "inline", cylinders: 5,
-      cc: 2309, bore: 82.5, stroke: 86.4, compression: 10.0, idle: 800, redline: 6500, peakRpm: 4000,
-      bmep: 11.0, maxBmep: 16, ve: 0.91, flow: 145, valves: 2, duration: 224, lift: 8.4,
-      injector: 250, inertia: 0.19 },
-    transmission: { gearRatios: [3.50, 2.12, 1.43, 1.03, 0.84], finalDriveRatio: 3.70,
-      drivetrainEfficiency: 0.88, clutchTorqueCapacityNm: 250, clutchHealth: 1, transmissionHealth: 1 },
+    engine: { id: "audi-aat-25-tdi", name: "2.5 TDI AAT turbocharged inline-five diesel", architecture: "inline", cylinders: 5,
+      cc: 2460, bore: 81, stroke: 95.5, compression: 20, idle: 800, redline: 4600, peakRpm: 2400,
+      bmep: 8.5, maxBmep: 23, ve: 1.0, flow: 150, valves: 2, duration: 205, lift: 8.0,
+      injector: 320, inertia: 0.26, diesel: true, boost: { max: 0.90, start: 1500, full: 2200 } },
+    transmission: { gearRatios: [3.78, 2.18, 1.30, 0.94, 0.79], finalDriveRatio: 3.70,
+      drivetrainEfficiency: 0.88, clutchTorqueCapacityNm: 340, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [195, 65, 15],
   }),
 
@@ -444,21 +444,21 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [205, 55, 16],
   }),
 
-  // 17. Volkswagen Passat B5 1.8T AEB 147.9 hp / 210 Nm, FWD 5MT.
-  // AEB bore/stroke/power/torque are workshop data; 012 gearbox final-drive variant selected by estimate.
+  // 17. Volkswagen Passat B5 1.9 TDI (AJM, pump-injector): 115 hp / 285 Nm, FWD 5MT.
+  // The id keeps its old engine code so existing saves still own the car. Gear ratios are estimates.
   makeVehicle({
-    id: "volkswagen-passat-b5-18t-aeb", displayName: "Volkswagen Passat B5 1.8T", modelYear: 1998,
-    factoryOutput: { peakPowerHp: 147.9, peakTorqueNm: 210 },
+    id: "volkswagen-passat-b5-18t-aeb", displayName: "Volkswagen Passat B5 1.9 TDI", modelYear: 1999,
+    factoryOutput: { peakPowerHp: 115, peakTorqueNm: 285 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 62,
-    chassis: { curbMassKg: 1360, driverMassKg: 75, wheelbaseMm: 2703, centerOfGravityHeightMm: 535,
-      fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.27, frontalAreaM2: 2.18,
+    chassis: { curbMassKg: 1390, driverMassKg: 75, wheelbaseMm: 2703, centerOfGravityHeightMm: 535,
+      fuelMassKg: 0, frontWeightDistribution: 0.61, dragCoefficient: 0.27, frontalAreaM2: 2.18,
       rollingResistanceCoefficient: 0.013 },
-    engine: { id: "vw-aeb-18t-20v", name: "1.8 AEB 20V turbocharged inline-four", architecture: "inline", cylinders: 4,
-      cc: 1781, bore: 81, stroke: 86.4, compression: 9.5, idle: 800, redline: 6800, peakRpm: 3000,
-      bmep: 10.5, maxBmep: 25, ve: 0.96, flow: 150, valves: 5, duration: 228, lift: 9.0,
-      injector: 320, inertia: 0.16, boost: { max: 0.60, start: 1700, full: 2800 } },
-    transmission: { gearRatios: [3.30, 1.944, 1.308, 1.034, 0.838], finalDriveRatio: 3.70,
-      drivetrainEfficiency: 0.88, clutchTorqueCapacityNm: 280, clutchHealth: 1, transmissionHealth: 1 },
+    engine: { id: "vw-ajm-19-tdi", name: "1.9 TDI AJM turbocharged inline-four diesel", architecture: "inline", cylinders: 4,
+      cc: 1896, bore: 79.5, stroke: 95.5, compression: 18, idle: 850, redline: 4800, peakRpm: 2400,
+      bmep: 8.5, maxBmep: 25, ve: 1.02, flow: 150, valves: 2, duration: 205, lift: 8.0,
+      injector: 360, inertia: 0.22, diesel: true, boost: { max: 1.15, start: 1400, full: 2000 } },
+    transmission: { gearRatios: [3.78, 2.12, 1.36, 0.97, 0.76], finalDriveRatio: 3.45,
+      drivetrainEfficiency: 0.88, clutchTorqueCapacityNm: 360, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [195, 65, 15],
   }),
 
@@ -483,21 +483,21 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [275, 35, 20], rearTyre: [275, 35, 20],
   }),
 
-  // 19. Renault Scénic III 1.6 16V K4M R858, 108.5 hp / 151 Nm, 6MT.
-  // Factory technical sheet gives K4M geometry and six-speed manual; mass and ratios are estimates.
+  // 19. Renault Scénic III 1.5 dCi (K9K): 110 hp / 240 Nm, 6MT. Mass and ratios are estimates.
+  // The id keeps its old engine code so existing saves still own the car.
   makeVehicle({
-    id: "renault-scenic-3-16-k4m", displayName: "Renault Scénic III 1.6 16V", modelYear: 2010,
-    factoryOutput: { peakPowerHp: 108.5, peakTorqueNm: 151 },
+    id: "renault-scenic-3-16-k4m", displayName: "Renault Scénic III 1.5 dCi", modelYear: 2010,
+    factoryOutput: { peakPowerHp: 110, peakTorqueNm: 240 },
     drivetrain: "fwd", transmissionType: "manual", tankL: 60,
-    chassis: { curbMassKg: 1330, driverMassKg: 75, wheelbaseMm: 2702, centerOfGravityHeightMm: 570,
-      fuelMassKg: 0, frontWeightDistribution: 0.60, dragCoefficient: 0.34, frontalAreaM2: 2.45,
+    chassis: { curbMassKg: 1370, driverMassKg: 75, wheelbaseMm: 2702, centerOfGravityHeightMm: 570,
+      fuelMassKg: 0, frontWeightDistribution: 0.61, dragCoefficient: 0.34, frontalAreaM2: 2.45,
       rollingResistanceCoefficient: 0.014 },
-    engine: { id: "renault-k4m-r858-16v", name: "1.6 K4M R858 naturally aspirated inline-four", architecture: "inline", cylinders: 4,
-      cc: 1598, bore: 79.5, stroke: 80.5, compression: 9.7, idle: 750, redline: 6500, peakRpm: 4250,
-      bmep: 12.75, maxBmep: 16, ve: 0.92, flow: 135, valves: 4, duration: 230, lift: 8.8,
-      injector: 220, inertia: 0.15 },
-    transmission: { gearRatios: [3.73, 2.05, 1.39, 1.03, 0.82, 0.68], finalDriveRatio: 4.07,
-      drivetrainEfficiency: 0.87, clutchTorqueCapacityNm: 220, clutchHealth: 1, transmissionHealth: 1 },
+    engine: { id: "renault-k9k-110-scenic", name: "1.5 dCi K9K turbocharged inline-four diesel", architecture: "inline", cylinders: 4,
+      cc: 1461, bore: 76, stroke: 80.5, compression: 15.2, idle: 850, redline: 5000, peakRpm: 2500,
+      bmep: 8.5, maxBmep: 25, ve: 1.02, flow: 170, valves: 2, duration: 205, lift: 7.2,
+      injector: 300, inertia: 0.20, diesel: true, boost: { max: 1.30, start: 1450, full: 1900 } },
+    transmission: { gearRatios: [3.73, 1.95, 1.23, 0.88, 0.70, 0.58], finalDriveRatio: 4.13,
+      drivetrainEfficiency: 0.87, clutchTorqueCapacityNm: 320, clutchHealth: 1, transmissionHealth: 1 },
     frontTyre: [205, 60, 16],
   }),
 
@@ -519,22 +519,22 @@ export const ADDITIONAL_VEHICLES = [
     frontTyre: [215, 45, 17],
   }),
 
-  // 21. Volkswagen Touareg I 7L 3.2 V6, 217 hp / 305 Nm, 6-speed Tiptronic AWD.
-  // Factory brochure: 3189 cc, 84.0 x 95.9 mm, 2170 kg manual / 2220 kg automatic, permanent 4WD.
+  // 21. Volkswagen Touareg I 3.0 V6 TDI (BKS): 224 hp / 500 Nm, 6-speed Tiptronic AWD.
+  // The id keeps its old engine code so existing saves still own the car.
   makeVehicle({
-    id: "volkswagen-touareg-7l-32-v6", displayName: "Volkswagen Touareg I 3.2 V6", modelYear: 2003,
-    factoryOutput: { peakPowerHp: 217, peakTorqueNm: 305 },
+    id: "volkswagen-touareg-7l-32-v6", displayName: "Volkswagen Touareg I 3.0 TDI", modelYear: 2005,
+    factoryOutput: { peakPowerHp: 224, peakTorqueNm: 500 },
     drivetrain: "awd", transmissionType: "automatic", tankL: 100,
-    chassis: { curbMassKg: 2220, driverMassKg: 75, wheelbaseMm: 2855, centerOfGravityHeightMm: 690,
-      fuelMassKg: 0, frontWeightDistribution: 0.56, dragCoefficient: 0.38, frontalAreaM2: 2.75,
+    chassis: { curbMassKg: 2300, driverMassKg: 75, wheelbaseMm: 2855, centerOfGravityHeightMm: 690,
+      fuelMassKg: 0, frontWeightDistribution: 0.57, dragCoefficient: 0.38, frontalAreaM2: 2.75,
       rollingResistanceCoefficient: 0.017 },
-    engine: { id: "vw-baa-32-vr6", name: "3.2 VR6 naturally aspirated petrol engine", architecture: "v", cylinders: 6,
-      cc: 3189, bore: 84, stroke: 95.9, compression: 11.0, idle: 650, redline: 6500, peakRpm: 3200,
-      bmep: 12.95, maxBmep: 16, ve: 0.94, flow: 165, valves: 4, duration: 235, lift: 9.5,
-      injector: 280, inertia: 0.26 },
+    engine: { id: "vw-bks-30-tdi", name: "3.0 V6 TDI BKS turbocharged diesel", architecture: "v", cylinders: 6,
+      cc: 2967, bore: 83, stroke: 91.4, compression: 17, idle: 700, redline: 4800, peakRpm: 2200,
+      bmep: 8.8, maxBmep: 27, ve: 1.02, flow: 165, valves: 4, duration: 208, lift: 8.5,
+      injector: 420, inertia: 0.34, diesel: true, boost: { max: 1.40, start: 1300, full: 1900 } },
     transmission: { gearRatios: [4.15, 2.37, 1.56, 1.16, 0.86, 0.69], finalDriveRatio: 3.27,
-      drivetrainEfficiency: 0.82, clutchTorqueCapacityNm: 500, clutchHealth: 1, transmissionHealth: 1,
-      torqueConverter: { stallTorqueRatio: 1.9, pumpTorqueAt2000RpmNm: 220 } },
+      drivetrainEfficiency: 0.82, clutchTorqueCapacityNm: 700, clutchHealth: 1, transmissionHealth: 1,
+      torqueConverter: { stallTorqueRatio: 1.9, pumpTorqueAt2000RpmNm: 300 } },
     frontTyre: [235, 65, 17],
   }),
 

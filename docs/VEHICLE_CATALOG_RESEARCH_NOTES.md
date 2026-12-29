@@ -52,3 +52,7 @@ DIN curb mass normally already includes fuel (typically 90% of tank capacity) bu
 2. Confirm market-specific curb mass and wheel/tire package for each exact body/trim.
 3. Keep CG height, front weight distribution, drag coefficient, frontal area and all engine internal calibration fields marked as estimates unless measured data becomes available.
 4. Re-run the vehicle catalog tests and the full project validation suite after the remaining corrections.
+
+## Diesel swaps (December 2026)
+
+Rows 3, 17, 19 and 21 above describe the former petrol versions. The game now models the Audi 100 C4 2.5 TDI, Passat B5 1.9 TDI, Scénic III 1.5 dCi and Touareg 3.0 V6 TDI. Their engine geometry, outputs, masses and gear ratios were entered from general knowledge and are not yet checked against a cited source.

@@ -559,11 +559,6 @@ test("additional factory engine dimensions carry separate rod and crank source r
   assert.equal(m177.internals.crankshaft.rodJournalDiameterMm.value, 51.955);
   assert.equal(m177.internals.mainBearings[0].oilClearanceMm.value, 0.034);
 
-  const vr6 = byId.get("vw-baa-32-vr6");
-  assert.equal(vr6.internals.mainBearings.length, 7);
-  assert.equal(vr6.internals.crankshaft.mainJournalDiameterMm.value, 59.968);
-  assert.equal(vr6.internals.crankshaft.rodJournalDiameterMm.value, 53.968);
-
   const lt1 = byId.get("gm-lt1-62-v8");
   assert.equal(lt1.internals.connectingRods[0].centerToCenterLengthMm.value, 154.8892);
   assert.equal(lt1.internals.pistons[0].wristPinDiameterMm.value, 23.95474);

@@ -369,9 +369,11 @@ Wear is ignored when matching, so servicing the car stays worthwhile. A boss car
 Chevrolet Camaro 2SS, Dacia 1310 1.4, Mercedes-AMG G 63, Volkswagen Golf III GTI 16V,
 Honda Civic EK4 VTi, Lamborghini Huracán LP610-4, Mitsubishi Lancer Evolution VIII,
 BMW M5 F90, Renault Mégane III, Shelby GT500, Nissan Skyline R34 25GT Turbo,
-Škoda Octavia I 1.8T, Volkswagen Passat B5 1.8T, Audi RS6 Avant C7,
-Renault Scénic III, Subaru Impreza WRX GD, Volkswagen Touareg I 3.2,
+Škoda Octavia I 1.8T, Volkswagen Passat B5 1.9 TDI, Audi RS6 Avant C7,
+Renault Scénic III 1.5 dCi, Subaru Impreza WRX GD, Volkswagen Touareg I 3.0 TDI,
 VAZ-2106 1.6 и Mercedes-Benz S 500 W140.
+
+Дизельные: Dacia Duster 1.5 dCi, Audi 100 C4 2.5 TDI, Passat B5 1.9 TDI, Scénic III 1.5 dCi, Touareg 3.0 TDI.
 
 - Для каждого автомобиля добавлены двигатель, геометрия цилиндров, модельные параметры наполнения и топлива, масса, привод, КПП, передаточные числа и шины.
 - Заводские мощность и момент в паспорте автомобиля не являются автоматическим результатом симуляции. BMEP, VE, потоки ГБЦ, длительность распредвалов, инерция, сцепление шин и некоторые передаточные числа — расчётные стартовые значения для упрощённой модели.

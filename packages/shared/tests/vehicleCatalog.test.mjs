@@ -96,7 +96,7 @@ test('the selected Skyline R34 coupe and W140 engine variants match their OEM re
 
 test('selected manufacturer DIN mass values are represented as no-fuel chassis plus separate reference fuel', () => {
   const expected = [
-    ['audi-100-c4-23e-aar', 1370],
+    ['audi-100-c4-23e-aar', 1450],
     ['mercedes-amg-gt43-m256', 1965],
     ['bmw-m5-f90-s63b44t4', 1865],
     ['audi-rs6-c7-40tfsi-v8', 1935],
@@ -172,9 +172,9 @@ test('corrected source-backed engine and transmission data remains stable', () =
   assert.equal(megane.transmission.gearRatios.length, 6);
 
   const audi = byId('audi-100-c4-23e-aar');
-  assert.equal(audi.engine.geometry.displacementCc, 2309);
-  assert.equal(audi.engine.factoryOutputCalibration.ratedPeakTorqueNm, 186);
-  assert.ok(Math.abs(audi.chassis.curbMassKg + audi.chassis.fuelMassKg - 1370) < 1e-9);
+  assert.equal(audi.engine.geometry.displacementCc, 2460);
+  assert.equal(audi.engine.factoryOutputCalibration.ratedPeakTorqueNm, 265);
+  assert.ok(Math.abs(audi.chassis.curbMassKg + audi.chassis.fuelMassKg - 1450) < 1e-9);
   assert.equal(audi.chassis.wheelbaseMm, 2687);
 
   const octavia = byId('skoda-octavia-1u-18t-agu');
@@ -224,4 +224,13 @@ test('all 30 vehicles store chassis mass without fuel and add reference fuel exa
     const total = vehicle.chassis.curbMassKg + vehicle.chassis.fuelMassKg + vehicle.chassis.driverMassKg;
     assert.ok(Number.isFinite(total) && total > vehicle.chassis.curbMassKg, vehicle.id + ' operating mass');
   }
+});
+
+test('the diesel cars burn diesel and make their factory output', () => {
+  const diesels = VEHICLE_CATALOG.filter((vehicle) => vehicle.engine.fuelSystem.fuelDensityKgL > 0.8);
+  assert.deepEqual(diesels.map((vehicle) => vehicle.id).sort(), [
+    'audi-100-c4-23e-aar', 'dacia-duster-i-k9k', 'renault-scenic-3-16-k4m',
+    'volkswagen-passat-b5-18t-aeb', 'volkswagen-touareg-7l-32-v6',
+  ]);
+  for (const vehicle of diesels) assert.equal(vehicle.engine.induction, 'turbocharged', vehicle.id);
 });

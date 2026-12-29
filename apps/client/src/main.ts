@@ -18,8 +18,10 @@ import { RewardScene } from "./scenes/RewardScene";
 import "./style.css";
 import "./career.css";
 import { installAudioUnlock } from "./audio/engineAudio";
+import { forgetPetrolTunes } from "./state/engineSwap";
 
 installAudioUnlock();
+forgetPetrolTunes();
 
 const loadingElement = document.querySelector<HTMLDivElement>("#loading");
 let startupWatchdog: number | undefined;
