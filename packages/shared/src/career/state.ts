@@ -9,6 +9,7 @@ import type { VehicleSpec } from "../vehicle/types.js";
 import { ENGINE_PART_CATALOG, getEnginePart, installEnginePart, pruneIncompatibleParts } from "../vehicle/partsCatalog.js";
 import { getVehicleById } from "../vehicle/vehicleCatalog.js";
 import { FAULTS, SYSTEMS, createCarCondition, type CarCondition, type FaultId } from "../vehicle/wear.js";
+import { MECHANIC_XP, gainMechanicXp } from "./mechanic.js";
 import { BOSSES, EVENTS, FINAL_BOSS_ID, HERO_CAR_ID, bossEvents, LEAGUES, getBoss, getCareerEvent, getDriver, getLeague, leagueEvents, type CareerEvent, type LeagueId } from "./content.js";
 
 /** Handed out by simulated pace over 500 and 1000 m: a faster stock car is never cheaper. */
@@ -160,7 +161,8 @@ export interface CareerState {
   losses: number;
   /** A network race stake already taken from the balance and not yet settled. */
   pendingStake?: string;
-  reputation: number;
+  /** Mechanic experience from work on the cars. */
+  mechanicXp: number;
   vouchers: { service: number; upgrade: number };
   /** A key exists exactly when that boss has been beaten. */
   bossRewards: Record<string, BossReward>;
@@ -176,7 +178,7 @@ export function freshCar(vehicleId: string): CarState {
 export function newCareer(vehicleId: string): CareerState {
   return {
     credits: 0, cars: { [vehicleId]: freshCar(vehicleId) }, wonEventIds: [], completedRaces: 0, wins: 0, draws: 0,
-    losses: 0, reputation: 0, vouchers: { service: 0, upgrade: 0 }, bossRewards: {},
+    losses: 0, mechanicXp: 0, vouchers: { service: 0, upgrade: 0 }, bossRewards: {},
   };
 }
 
@@ -276,7 +278,7 @@ export function parseCareer(data: unknown): CareerState | null {
     draws: count(saved.draws),
     losses: count(saved.losses),
     pendingStake: typeof saved.pendingStake === "string" ? saved.pendingStake : undefined,
-    reputation: saved.reputation === undefined ? count(saved.wins) * 10 : count(saved.reputation),
+    mechanicXp: count(saved.mechanicXp),
     vouchers: { service: count(vouchers.service), upgrade: count(vouchers.upgrade) },
     bossRewards: rewards,
   };
@@ -335,12 +337,6 @@ export function nextGoal(state: CareerState): CareerEvent | undefined {
   return EVENTS.find((item) => isEventOpen(state, item) && !isEventCleared(state, item));
 }
 
-export const RANKS: ReadonlyArray<[number, string]> = [
-  [0, "Чужак"], [300, "Уличный гонщик"], [1_000, "Известный в Бельцах"], [2_200, "Гроза Бельц"],
-  [4_500, "Элита севера"], [7_000, "Легенда севера"],
-];
-export const rankTitle = (reputation: number): string => RANKS.filter(([min]) => reputation >= min).at(-1)![1];
-
 /** RC for a finishing place. `repeat` means the player has already won this event. */
 export function placePrize(item: CareerEvent, place: number, repeat = false): number {
   const win = item.prize * (repeat ? REPEAT_SHARE : 1);
@@ -361,7 +357,6 @@ export interface EventOutcome {
   rewardRc: number;
   before: number;
   after: number;
-  reputation: number;
   cleared: boolean;
   /** A boss fell for the first time: four tokens are now waiting. */
   newBossId: string | null;
@@ -395,9 +390,6 @@ export function applyEventResult(
   const cleared = place === 1;
   let newBossId: string | null = null;
   let rewardRc = place === null ? 0 : placePrize(item, place, repeat);
-  // A boss win is worth as much reputation as beating a field of three.
-  const fieldSize = item.bossId && place === 1 ? 3 : item.rivals.length;
-  const reputation = place === null ? 0 : tier * Math.max(0, fieldSize + 2 - place) * 4;
   if (cleared && !state.wonEventIds.includes(item.id)) state.wonEventIds.push(item.id);
   if (cleared && item.bossId && !isBossBeaten(state, item.bossId)
     && bossEvents(item.bossId).every((leg) => state.wonEventIds.includes(leg.id))) {
@@ -413,8 +405,7 @@ export function applyEventResult(
     if (item.bossId === FINAL_BOSS_ID) returnHeroCar(state);
   }
   state.credits += rewardRc;
-  state.reputation += reputation;
-  return { rewardRc, before, after: state.credits, reputation, cleared, newBossId };
+  return { rewardRc, before, after: state.credits, cleared, newBossId };
 }
 
 /* Tokens */
@@ -479,6 +470,7 @@ export function useServiceVoucher(state: CareerState, vehicleId: string): boolea
   });
   for (const system of SYSTEMS) car.condition.stress[system] = 0;
   state.vouchers.service -= 1;
+  gainMechanicXp(state, MECHANIC_XP.serviceVoucher);
   return true;
 }
 
@@ -499,5 +491,6 @@ export function useUpgradeVoucher(state: CareerState, vehicleId: string, partId:
   if (category === "clutch") car.condition.clutch = 1;
   if (category === "tyres") car.condition.tyres = 1;
   state.vouchers.upgrade -= 1;
+  gainMechanicXp(state, MECHANIC_XP.newPart);
   return true;
 }

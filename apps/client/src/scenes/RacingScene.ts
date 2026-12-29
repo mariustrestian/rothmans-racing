@@ -632,7 +632,7 @@ export class RacingScene extends Phaser.Scene {
     const { fault, worsened, wear } = recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
     const notes = [
       !outcome ? "" : outcome.newBossId ? "Босс побеждён. Вас ждут четыре жетона."
-        : `Награда ${formatNumber(outcome.rewardRc)} RC, репутация +${outcome.reputation}. Баланс: ${formatNumber(outcome.after)} RC.`,
+        : `Награда ${formatNumber(outcome.rewardRc)} RC. Баланс: ${formatNumber(outcome.after)} RC.`,
       outcome?.cleared && this.event.bossId && !outcome.newBossId && this.event.distanceM === 500
         && !isBossBeaten(loadCareer()!, this.event.bossId) ? "Первый заезд за вами. Теперь выиграйте 1000 м." : "",
       outcome?.newBossId === FINAL_BOSS_ID ? "Ваш W202 вернулся в гараж, со всем, что поставил Фома." : "",

@@ -1,4 +1,8 @@
 import {
+  MECHANIC_XP,
+  MIN_WORN_FOR_XP,
+  gainMechanicXp,
+  repairByHand,
   applyLooks,
   parseLook,
   CAR_PRICES,
@@ -31,7 +35,7 @@ import {
   type WearNote,
   updateEngineComponentConditionsFromExposure,
 } from "@rothmans/shared";
-import type { CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
+import type { ManualResult, ManualTarget, CarState, CareerState, EventOutcome, Look, FaultId, RunReport, TokenResult, VehicleSpec } from "@rothmans/shared";
 import { getVehicleStorageKey, saveSelectedVehicleId } from "./selectedVehicle";
 import { invalidatePersistedVehicleBuild, readPersistedVehicleBuild, updatePersistedVehicleBuild } from "./vehicleBuildStorage";
 
@@ -154,6 +158,7 @@ export function togglePart(vehicleId: string, partId: string): boolean {
       if (state.credits < part.referencePriceCredits) return false;
       state.credits -= part.referencePriceCredits;
       car.owned.push(partId);
+      gainMechanicXp(state, MECHANIC_XP.newPart);
       // A newly bought clutch or tyre set arrives unworn.
       if (part.category === "clutch") car.condition.clutch = 1;
       if (part.category === "tyres") car.condition.tyres = 1;
@@ -261,10 +266,21 @@ export function performService(vehicleId: string, service: ServiceId): boolean {
   state.credits -= quote.cost;
   const c = car.condition;
   if (service === "fuel") c.fuelL = TANK_L[vehicleId] ?? 50;
-  else if (service.startsWith("fault:")) repairFault(c, service.slice("fault:".length) as FaultId);
-  else c[service as "oil" | "coolant" | "tyres" | "clutch" | "engine"] = 1;
+  else if (service.startsWith("fault:")) {
+    repairFault(c, service.slice("fault:".length) as FaultId);
+    gainMechanicXp(state, MECHANIC_XP.faultService);
+  } else {
+    const item = service as "oil" | "coolant" | "tyres" | "clutch" | "engine";
+    if (1 - c[item] >= MIN_WORN_FOR_XP) gainMechanicXp(state, MECHANIC_XP.replacement);
+    c[item] = 1;
+  }
   write(state);
   return true;
+}
+
+/** One manual repair attempt; the outcome is saved at once, so a reload cannot undo it. */
+export function repairManually(vehicleId: string, target: ManualTarget): ManualResult | null {
+  return change((state) => repairByHand(state, vehicleId, target));
 }
 
 export function hasFuel(car: CarState, distanceM: number): boolean {

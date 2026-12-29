@@ -1,6 +1,6 @@
 import {
   BOSSES, LEAGUES, RANDOM_RIVALS, getBoss, getDriver, getLeague, isBossBeaten, isEventCleared, isEventOpen,
-  isLeagueOpen, leagueEvents, nextGoal, pendingBossReward, placePrize, rankTitle, RANKS,
+  isLeagueOpen, leagueEvents, nextGoal, pendingBossReward, placePrize, 
 } from "@rothmans/shared";
 import type { CareerEvent, LeagueId } from "@rothmans/shared";
 import { invitedRoomCode } from "../net/session";
@@ -9,7 +9,7 @@ import { carImage } from "../race/paintCar";
 import { hasFuel, loadCareer, type CareerState, lookOf } from "../state/career";
 import { carWarnings } from "../state/warnings";
 import { getSelectedVehicle } from "../state/selectedVehicle";
-import { voucherChips } from "../ui/careerWidgets";
+import { mechanicScale, voucherChips } from "../ui/careerWidgets";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
 import { button, panel, stat } from "../ui/widgets";
@@ -47,7 +47,6 @@ export class MainMenuScene extends DomScene {
     const leagueId = this.leagueId ?? goal?.leagueId ?? "foma";
     const league = getLeague(leagueId);
     const pending = pendingBossReward(career);
-    const next = RANKS.find(([min]) => min > career.reputation);
     const events = leagueEvents(leagueId);
     const open = isLeagueOpen(career, leagueId);
 
@@ -55,8 +54,7 @@ export class MainMenuScene extends DomScene {
       h("section", { class: "career-head" },
         h("div", {},
           h("h1", {}, "Северная Десятка"),
-          h("p", { class: "rank" }, h("b", {}, rankTitle(career.reputation)),
-            ` репутация ${formatNumber(career.reputation)}${next ? `, до ранга «${next[1]}» ещё ${formatNumber(next[0] - career.reputation)}` : ""}`),
+          mechanicScale(career),
           h("p", { class: "goal" }, goal
             ? `Ближайшая цель: ${goal.title} (${getLeague(goal.leagueId).title})`
             : "Фома повержен, W202 снова ваш. Повторные победы приносят половину приза.")),

@@ -99,3 +99,9 @@
   .token-face em { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .token.flip, .boss-stage img, .new-car img { animation: none; } }
+
+.mechanic { max-width: 420px; }
+.mechanic-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 8px 0 4px; }
+.mechanic-scale i { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--amber) calc(var(--fill) * 100%), #ffffff1f 0); }
+.repair-note { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 20; max-width: 520px; margin: 0 auto; padding: 14px 18px; border: 1px solid var(--amber); border-radius: 8px; background: #17181c; }
+.gauge button + button, .gauge p + button { margin-top: 8px; }

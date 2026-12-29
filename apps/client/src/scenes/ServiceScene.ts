@@ -1,10 +1,13 @@
-import { RACES_TO_WORSEN, fuelForRun, isBlown, needsService } from "@rothmans/shared";
-import { TANK_L, emergencyFuel, loadCareer, performService, quoteService, salvageEngine, spendServiceVoucher, type ServiceId } from "../state/career";
+import {
+  MANUAL_FAILURE_LOSS, MANUAL_FAILURE_RACES, RACES_TO_WORSEN, canRepairByHand, fuelForRun, isBlown, mechanicRank,
+  needsService, type ManualResult, type ManualTarget,
+} from "@rothmans/shared";
+import { TANK_L, emergencyFuel, loadCareer, performService, quoteService, repairManually, salvageEngine, spendServiceVoucher, type ServiceId } from "../state/career";
 import { getSelectedVehicle } from "../state/selectedVehicle";
 import { FAULT_TEXT } from "../state/warnings";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
-import { carPicker, voucherBanner } from "../ui/careerWidgets";
+import { carPicker, mechanicScale, voucherBanner } from "../ui/careerWidgets";
 import { button, pageTitle, panel, stat } from "../ui/widgets";
 
 export class ServiceScene extends DomScene {
@@ -13,9 +16,12 @@ export class ServiceScene extends DomScene {
   constructor() { super("ServiceScene"); }
 
   private confirmingVoucher = false;
+  /** What the last manual attempt did, shown until the screen is opened again. */
+  private lastRepair = "";
 
   override create(): void {
     this.confirmingVoucher = false;
+    this.lastRepair = "";
     super.create();
   }
 
@@ -26,6 +32,14 @@ export class ServiceScene extends DomScene {
     const c = car.condition;
     const tank = TANK_L[vehicle.id] ?? 50;
 
+    const chance = `${formatNumber(mechanicRank(career.mechanicXp).chance * 100)} %`;
+    const byHand = (target: ManualTarget): HTMLElement | false => canRepairByHand(career, vehicle.id, target)
+      && button(`Починить самому, шанс ${chance}`, () => {
+        const result = repairManually(vehicle.id, target);
+        if (result) this.lastRepair = describeRepair(target, result);
+        this.refresh();
+      }, "ghost", { "data-focus": `hand-${target}` });
+
     const action = (service: ServiceId, verb: string): HTMLElement[] => {
       const { cost, needed } = quoteService(vehicle.id, car, service);
       if (!needed) return [button("Не требуется", () => {}, "ghost", { disabled: true })];
@@ -33,7 +47,9 @@ export class ServiceScene extends DomScene {
       return [h("div", {},
         button(`${verb} за ${formatNumber(cost)} RC`, () => { performService(vehicle.id, service); this.refresh(); },
           "primary", { disabled: short > 0, "data-focus": service }),
-        short > 0 && h("p", { class: "hint" }, `Не хватает ${formatNumber(short)} RC`))];
+        short > 0 && h("p", { class: "hint" }, `Не хватает ${formatNumber(short)} RC`),
+        (service === "engine" || service === "clutch" || service === "tyres" || service.startsWith("fault:"))
+          && byHand(service as ManualTarget))];
     };
     const gauge = (service: ServiceId, label: string, level: number, reading: string, effect: string,
       verb: string): HTMLElement => {
@@ -65,6 +81,11 @@ export class ServiceScene extends DomScene {
         stat("Пробег", formatNumber(c.odometerKm), "км"),
         stat("Топливо", formatNumber(c.fuelL, 1), "л"),
         stat("Бак", formatNumber(tank), "л")),
+      panel("Мастерство автомеханика", mechanicScale(career),
+        h("p", { class: "hint" }, "Самому бесплатно чинятся двигатель, сцепление и шины с прочностью от 20 до 50 % "
+          + `и лёгкие поломки. Неудача: минус ${formatNumber(MANUAL_FAILURE_LOSS * 100)} % прочности, `
+          + `а поломка на ${MANUAL_FAILURE_RACES} заезда ближе к серьёзной.`)),
+      ...(this.lastRepair ? [h("p", { class: "repair-note", role: "status" }, this.lastRepair)] : []),
       c.faults.length ? panel("Поломки", ...c.faults.map((fault) => h("div", { class: "fault" },
         h("p", {}, h("b", {}, FAULT_TEXT[fault.id][0]),
           fault.id === "blown-engine" ? "" : fault.severity === 2 ? " (серьёзная)" : " (лёгкая)"),
@@ -93,4 +114,14 @@ export class ServiceScene extends DomScene {
           () => { emergencyFuel(vehicle.id); this.refresh(); }, "ghost")))] : []),
     ];
   }
+}
+
+function describeRepair(target: ManualTarget, result: ManualResult): string {
+  const name = target.startsWith("fault:") ? FAULT_TEXT[target.slice("fault:".length) as keyof typeof FAULT_TEXT][0]
+    : { engine: "Двигатель", clutch: "Сцепление", tyres: "Шины" }[target as "engine" | "clutch" | "tyres"];
+  const outcome = result.success ? "ремонт удался"
+    : result.worsened ? "не вышло, поломка стала серьёзной"
+      : target.startsWith("fault:") ? "не вышло, поломка скоро станет серьёзной" : "не вышло, прочность упала";
+  const level = result.levelUp ? ` Новый ранг: «${result.levelUp.title}».` : "";
+  return `${name}: ${outcome}. Опыт +${result.xp}.${level}`;
 }

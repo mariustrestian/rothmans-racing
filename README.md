@@ -325,7 +325,7 @@ Known limitations:
 - RC piles up in the late game (roughly 90–120 thousand unspent in the check).
 - Elite times depend heavily on a spooled launch and well-timed nitrous.
 - Saves live in the browser only and can be edited by the player.
-- Reputation gives a rank title only; it does not unlock anything.
+- Mechanic mastery (five ranks, 20-100 % manual repair success) comes from repairs and part replacement; see `career/mechanic.ts`.
 
 The free first car is always one of the three weakest stock cars by simulated peak power (`starterVehicles`). With the expanded catalogue, the current choices are Dacia 1310 1.4, VAZ-2106 1.6 and Lada 2114. The choice is derived from the catalogue, not hard-coded.
 
