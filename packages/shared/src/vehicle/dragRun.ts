@@ -18,19 +18,21 @@ export interface DragRunEstimate {
 const STEP_S = 1 / 60;
 
 /**
- * Two ways a good driver leaves the line. A single fixed launch made the estimate
+ * Ways a good driver leaves the line. A single fixed launch made the estimate
  * jump by half a second on a tiny change of torque, so a weaker tune could look
- * faster; the better of the two runs is far steadier.
+ * faster; the best of several runs is far steadier.
  */
 const LAUNCHES = [
+  // The race screen lets the clutch up this fast, so a player can match it.
+  { clutchPerS: 2, easeOnSpin: false },
   { clutchPerS: 1, easeOnSpin: false },
   { clutchPerS: 0.7, easeOnSpin: true },
 ] as const;
 
 /** The best clean automatic-driver pass on a prepared strip, used to compare builds. */
 export function estimateDragRun(vehicle: VehicleSpec, distanceM = 500): DragRunEstimate {
-  const [first, second] = LAUNCHES.map((launch) => simulateDragRun(vehicle, distanceM, launch));
-  return second!.timeS < first!.timeS ? second! : first!;
+  return LAUNCHES.map((launch) => simulateDragRun(vehicle, distanceM, launch))
+    .reduce((best, run) => run.timeS < best.timeS ? run : best);
 }
 
 function simulateDragRun(
