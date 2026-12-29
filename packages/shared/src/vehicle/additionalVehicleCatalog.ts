@@ -104,7 +104,7 @@ function makeEngine(o: EngineInput): VehicleSpec["engine"] {
       highLoadIgnitionAdvanceDeg: o.diesel ? 12 : forced ? 18 : 25,
       revLimiterRpm: o.redline,
       launchControlEnabled: false,
-      launchControlRpm: Math.round(o.peakRpm * 0.72),
+      launchControlRpm: Math.round(o.redline * 0.75 / 100) * 100,
     },
     condition: { health: 1, oilTemperatureC: 95, coolantTemperatureC: 90 },
   };

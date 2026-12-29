@@ -39,6 +39,15 @@ const CLUTCH_COOLING_PER_S = 0.02;
 const CLUTCH_FADE_START_C = 250;
 /** Sliding rubber grips a little less than rubber at the limit. */
 const KINETIC_GRIP_FACTOR = 0.93;
+/**
+ * A tyre that is only just sliding still pulls well; one spinning wildly
+ * smears and loses up to this much more, so too many revs on the line cost time.
+ */
+const DEEP_SPIN_GRIP_LOSS = 0.22;
+const DEEP_SPIN_FROM_MPS = 2;
+const DEEP_SPIN_FULL_MPS = 10;
+/** Only the launch is punished: a rolling car keeps its pull through wheelspin. */
+const DEEP_SPIN_ROAD_SPEED_MPS = 12;
 const MAX_WHEEL_SLIP_MPS = 30;
 const MANUAL_SHIFT_S = 0.15;
 const AUTOMATIC_SHIFT_S = 0.25;
@@ -70,6 +79,8 @@ export interface PowertrainEnvironment {
 }
 
 export interface PowertrainState {
+  /** Launch control keeps holding these revs until the clutch has caught up with them. */
+  launchHoldRpm?: number;
   dynamics: VehicleDynamicsRuntimeState;
   engineRpm: number;
   gearIndex: number;
@@ -298,7 +309,12 @@ function substep(
   const { engine, transmission } = vehicle;
   const idleRpm = engine.geometry.idleRpm;
   const cache = runCache(state, vehicle);
-  const revLimit = Math.min(cache.revLimitRpm, controls.launchRpmLimit ?? Number.POSITIVE_INFINITY);
+  if (controls.launchRpmLimit !== undefined) state.launchHoldRpm = controls.launchRpmLimit;
+  else if (state.launchHoldRpm !== undefined && (state.gearIndex > 0 || controls.throttle < 0.5
+    || getRoadRpm(vehicle, state.gearIndex, state.dynamics.speedMps) >= state.launchHoldRpm * 0.95)) {
+    state.launchHoldRpm = undefined;
+  }
+  const revLimit = Math.min(cache.revLimitRpm, state.launchHoldRpm ?? Number.POSITIVE_INFINITY);
   const shifting = state.shiftRemainingS > 0;
 
   const torqueScale = vehicle.torqueScale ?? 1;
@@ -317,7 +333,7 @@ function substep(
     : state.engineRpm >= revLimit ? 0 : Math.max(shifting ? 0 : controls.throttle, idleThrottle);
   // Launch control holds the revs steadily; a plain cut made them hop, and the start
   // then depended on where in the hop the clutch was released.
-  if (controls.launchRpmLimit !== undefined && idleCombustionRange > 0) {
+  if (state.launchHoldRpm !== undefined && idleCombustionRange > 0) {
     const holding = frictionTorque / idleCombustionRange + (revLimit - state.engineRpm) / 150;
     throttle = Math.min(throttle, clamp(holding, 0, 1));
   }
@@ -466,7 +482,7 @@ function substep(
   // An automated clutch launching at full throttle holds off until the revs are up,
   // otherwise it loads the engine at idle and the car bogs down.
   const launching = automatic && !converter && !state.clutchLocked && state.gearIndex === 0 && controls.throttle > 0.9;
-  const biteRpm = launching ? Math.max(idleRpm, engine.ecu.launchControlRpm ?? idleRpm) : idleRpm;
+  const biteRpm = launching ? Math.max(idleRpm, (engine.ecu.launchControlRpm ?? idleRpm) / 1.3) : idleRpm;
   capacity *= clamp((state.engineRpm - biteRpm * 0.9) / (biteRpm * 0.4), 0, 1);
   capacity *= clamp(1 - (state.dynamics.clutchTemperatureC - CLUTCH_FADE_START_C) / 300, 0.5, 1);
   // The lock-up clutch slips for a moment while it takes up, like a real one.
@@ -494,7 +510,9 @@ function substep(
     if (wheelsHeld || (slipSpeed <= 0 && !(requestedN > gripped.drivenAxleGripLimitN + 1))) {
       return { forces: gripped, spinning: false };
     }
-    const kineticN = KINETIC_GRIP_FACTOR * gripped.drivenAxleGripLimitN;
+    const depth = clamp((slipSpeed - DEEP_SPIN_FROM_MPS) / (DEEP_SPIN_FULL_MPS - DEEP_SPIN_FROM_MPS), 0, 1)
+      * clamp(1 - speed / DEEP_SPIN_ROAD_SPEED_MPS, 0, 1);
+    const kineticN = (KINETIC_GRIP_FACTOR - DEEP_SPIN_GRIP_LOSS * depth) * gripped.drivenAxleGripLimitN;
     const sliding = balance(kineticN);
     const wheelAcceleration = (requestedN - kineticN) / rotatingMass;
     const slip = slipSpeed + (wheelAcceleration - accelerationOf(sliding)) * dt;

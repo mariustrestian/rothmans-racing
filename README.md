@@ -278,6 +278,7 @@ Race controls: hold the clutch (manual) or START (automatic) with throttle befor
 ## Current milestone: Wear, service and breakdowns v1.1
 
 - Currency is Rothmans Coin (RC).
+- Launch control holds the chosen revs until the car catches up with them; deep wheelspin at the start loses grip, so every car has its own best launch revs.
 - Each owned car has an odometer, fuel, oil, coolant, tyre, clutch and engine condition; all of them affect the simulation (`packages/shared/src/vehicle/wear.ts`).
 - The Service screen refuels and replaces consumables. A free can of fuel is offered when the player cannot afford to refuel.
 - Manual shifting with the throttle held wears the clutch.

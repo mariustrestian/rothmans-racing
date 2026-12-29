@@ -24,7 +24,7 @@ test("dumping the clutch spins the driven wheels, then they grip again", () => {
   const state = stage();
   assert.equal(state.wheelSlipMps, 0);
   let maxSlip = 0;
-  run(state, launch, 360, () => { maxSlip = Math.max(maxSlip, state.wheelSlipMps); });
+  run(state, launch, 480, () => { maxSlip = Math.max(maxSlip, state.wheelSlipMps); });
   assert.ok(maxSlip > 2, `expected wheelspin, got ${maxSlip} m/s`);
   assert.equal(state.wheelSlipMps, 0);
 });

@@ -28,7 +28,7 @@ function engine(o: {
     fuelSystem: { injectorCount: o.cylinders ?? 4, injectorFlowCcMin: o.injector, maxDutyCycle: 0.9,
       fuelDensityKgL: o.density ?? 0.745, stoichiometricAfr: dieselTurbo ? 14.5 : 14.7, targetLambda: o.lambda },
     ecu: { boostTargetBar: o.turbo ?? 0, targetLambda: o.lambda, highLoadIgnitionAdvanceDeg: dieselTurbo ? 12 : 26,
-      revLimiterRpm: o.redline, launchControlEnabled: false, launchControlRpm: Math.round(o.peakRpm * 0.72) },
+      revLimiterRpm: o.redline, launchControlEnabled: false, launchControlRpm: Math.round(o.redline * 0.75 / 100) * 100 },
     condition: { health: 1, oilTemperatureC: 95, coolantTemperatureC: 90 },
   };
   return attachEngineInternals(spec);

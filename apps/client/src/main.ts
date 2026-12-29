@@ -19,9 +19,11 @@ import "./style.css";
 import "./career.css";
 import { installAudioUnlock } from "./audio/engineAudio";
 import { forgetPetrolTunes } from "./state/engineSwap";
+import { refreshLaunchRevs } from "./state/launchRevs";
 
 installAudioUnlock();
 forgetPetrolTunes();
+refreshLaunchRevs();
 
 const loadingElement = document.querySelector<HTMLDivElement>("#loading");
 let startupWatchdog: number | undefined;

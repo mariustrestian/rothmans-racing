@@ -135,7 +135,8 @@ export class EngineTuningScene extends DomScene {
           field("revLimiterRpm", "Отсечка", Math.min(redlineRpm, Math.max(idleRpm + 500, 4500)), redlineRpm, 100,
             (v) => `${formatNumber(v)} об/мин`),
           field("launchControlRpm", "Обороты старта", launchMin, Math.max(launchMin, redlineRpm - 300), 100,
-            (v) => `${formatNumber(v)} об/мин`),
+            (v) => `${formatNumber(v)} об/мин`,
+            "Слишком высокие срывают колёса, слишком низкие глушат разгон. У каждой машины свои лучшие."),
           h("label", { class: "switch" },
             h("input", {
               type: "checkbox", checked: settings.launchControlEnabled,
