@@ -266,10 +266,10 @@ export class RacingScene extends Phaser.Scene {
         rival.car.upshiftRpm = rival.plan.upshiftRpm;
         return rival;
       })()]
-      : (grid = balancedGrid(this.event.id, loadBalanceVehicle())).map(({ driver, vehicle: spec }, i) => {
+      : (grid = balancedGrid(this.event.id, loadBalanceVehicle())).map(({ driver, vehicle: spec, plan }, i) => {
         const rival = makeRival(spec, driver.name, i, undefined, driver.look);
-        // Every driver gets an own plan, so no two cars start alike.
-        rival.plan = createDriverPlan(spec, driver.personality, driver.skill);
+        // Every driver has an own plan, so no two cars start alike.
+        rival.plan = plan;
         rival.car.upshiftRpm = rival.plan.upshiftRpm;
         rival.car.glow = this.event.bossId !== undefined;
         return rival;

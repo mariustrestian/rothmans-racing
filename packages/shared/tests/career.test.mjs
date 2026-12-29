@@ -60,18 +60,29 @@ test("an ordinary race draws three different names and cars, never a boss", () =
   assert.ok(seen.size > 8);
 });
 
-test("random rivals follow the player's car, bosses do not", () => {
+test("random rivals beat a badly started car and keep up with a tuned one", () => {
   const stock = S.getVehicleById("lada-vaz-2106-16");
   const tuned = S.buildVehicleWithParts(stock, ["turbo-kit-street", "tyres-sport", "clutch-sport"]).vehicle;
   for (const car of [stock, tuned]) {
-    const mine = S.referenceTime(car, 500);
-    for (const { driver, vehicle } of S.balancedGrid("sosik-1", car, seeded(5))) {
-      const plan = S.createDriverPlan(vehicle, driver.personality, driver.skill, () => 0.5);
-      const ratio = S.simulateRun(vehicle, plan, 500) / mine;
-      assert.ok(ratio > 1.01 && ratio < 1.12, String(ratio));
+    const lateStart = S.simulateRun(car,
+      { ...S.createDriverPlan(car, "technical", 1, () => 0.5), reactionS: 0.9 }, 500);
+    for (let seed = 1; seed <= 4; seed += 1) {
+      const times = S.balancedGrid("sosik-1", car, seeded(seed * 77))
+        .map(({ vehicle, plan }) => S.simulateRun(vehicle, plan, 500));
+      assert.ok(Math.min(...times) < lateStart, `${Math.min(...times)} ${lateStart}`);
     }
   }
   assert.deepEqual(S.balancedGrid("foma-boss500", stock)[0].vehicle, S.balancedGrid("foma-boss500", tuned)[0].vehicle);
+});
+
+test("ordinary rivals get faster along the ladder, so a stock car falls behind", () => {
+  for (const distance of [500, 1000]) {
+    const paces = S.EVENTS.filter((e) => !e.bossId && e.distanceM === distance).map((e) => S.stagePace(e));
+    paces.slice(1).forEach((pace, i) => assert.ok(pace <= paces[i] + 1e-9, `${distance} ${i}`));
+  }
+  const stock = S.getVehicleById("dacia-1310-14");
+  const event = S.getCareerEvent("seryi-1");
+  assert.ok(S.rivalPace(event, stock) < S.referenceTime(stock, event.distanceM) - 2);
 });
 
 test("only first place clears; others get 20 %, a repeat win half", () => {

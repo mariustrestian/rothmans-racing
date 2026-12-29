@@ -8,20 +8,23 @@ import { createDriverPlan, driverControls, type DriverPlan, type Personality } f
 import { LOOK_SLOTS, stockLook, type Look } from "./appearance.js";
 import { VEHICLE_CATALOG } from "../vehicle/vehicleCatalog.js";
 import {
-  BOT_NAMES, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, getCareerEvent, getDriver, getLeague,
+  BOT_NAMES, DRIVERS, LEAGUES, RANDOM_RIVALS, buildDriverVehicle, getCareerEvent, getDriver, getLeague, leagueEvents,
   type CareerEvent, type Driver,
 } from "./content.js";
+import { starterVehicles } from "./state.js";
 
 /** A fair human start. The player's reference time assumes this and otherwise clean driving. */
 const PLAYER_REACTION_S = 0.6;
-/** How much slower than the player the fastest random rival is: on the first step and on the last. */
-const FIRST_MARGIN = 0.045;
-const LAST_MARGIN = 0.008;
+/** The fastest random rival against the player's reference time: on the first step and on the last. */
+const FIRST_MARGIN = -0.008;
+const LAST_MARGIN = -0.025;
+/** How far from the previous boss's pace to the current one the last race of a step gets. */
+const STEP_RISE = 0.6;
 /** Extra time of the second and third rival behind the fastest one. */
 const FIELD_SPREAD = [0, 0.015, 0.03];
 /** Random cars are drawn from this many catalogue cars closest to the player's pace. */
 const CAR_POOL = 10;
-const BOT_SKILL = 0.6;
+const BOT_SKILL = 0.8;
 const BOT_STYLES: readonly Personality[] = ["steady", "technical", "aggressive", "power"];
 const TIME_LIMIT_S = 120;
 
@@ -46,7 +49,7 @@ export function referenceTime(vehicle: VehicleSpec, distanceM: number): number {
     simulateRun(vehicle, { ...plan, launchRpm: plan.launchRpm * factor }, distanceM)));
 }
 
-/** Time margin of the random rivals over the player: falls along the ladder. */
+/** Time margin of the random rivals over the player: from a little faster to clearly faster. */
 export function difficultyMargin(event: CareerEvent): number {
   const step = (getLeague(event.leagueId).tier - 1) / (LEAGUES.length - 1);
   return FIRST_MARGIN + (LAST_MARGIN - FIRST_MARGIN) * step;
@@ -67,6 +70,8 @@ export interface GridEntry {
   id: string;
   driver: Driver;
   vehicle: VehicleSpec;
+  /** How the driver will run this race. Matching used this very plan, so the pace holds on the road. */
+  plan: DriverPlan;
 }
 
 /** Stock catalogue times, worked out once per car and distance. */
@@ -80,6 +85,27 @@ function stockTime(vehicle: VehicleSpec, distanceM: number): number {
     stockTimes.set(key, time);
   }
   return time;
+}
+
+/**
+ * The pace of a step of the ladder, whatever the player drives: it rises race by race from the
+ * previous boss (on the first step, the slowest starter car) towards the boss of this step.
+ */
+export function stagePace(event: CareerEvent): number {
+  const distance = event.distanceM;
+  const tier = getLeague(event.leagueId).tier;
+  const bossTime = (step: number): number => step < 1
+    ? stockTime(starterVehicles()[0]!, distance)
+    : stockTime({ ...buildDriverVehicle(DRIVERS[step - 1]!), id: DRIVERS[step - 1]!.id }, distance);
+  const races = leagueEvents(event.leagueId).filter((item) => !item.bossId);
+  const along = Math.max(0, races.findIndex((item) => item.id === event.id)) / Math.max(1, races.length - 1);
+  const from = bossTime(tier - 1);
+  return from + (bossTime(tier) - from) * STEP_RISE * along;
+}
+
+/** The time the fastest random rival is built for: keeps up with the player, never slower than the step. */
+export function rivalPace(event: CareerEvent, player: VehicleSpec): number {
+  return Math.min(referenceTime(player, event.distanceM) * (1 + difficultyMargin(event)), stagePace(event));
 }
 
 function draw<T>(items: T[], random: () => number): T {
@@ -123,12 +149,12 @@ export function balancedGrid(eventId: string, player: VehicleSpec, random: () =>
   if (event.bossId) {
     return event.rivals.map((id) => {
       const driver = getDriver(id);
-      return { id, driver, vehicle: buildDriverVehicle(driver) };
+      const vehicle = buildDriverVehicle(driver);
+      return { id, driver, vehicle, plan: createDriverPlan(vehicle, driver.personality, driver.skill, random) };
     });
   }
   const distance = event.distanceM;
-  const playerTime = referenceTime(player, distance);
-  const target = playerTime * (1 + difficultyMargin(event));
+  const target = rivalPace(event, player);
   const pool = VEHICLE_CATALOG.filter((car) => car.id !== player.id)
     .sort((a, b) => Math.abs(stockTime(a, distance) - target) - Math.abs(stockTime(b, distance) - target))
     .slice(0, CAR_POOL);
@@ -140,7 +166,7 @@ export function balancedGrid(eventId: string, player: VehicleSpec, random: () =>
       skill: BOT_SKILL, vehicleId, parts: [], look: randomLook(random),
     };
     const car = buildDriverVehicle(driver);
-    const plan = createDriverPlan(car, driver.personality, driver.skill, () => 0.5);
-    return { id: driver.id, driver, vehicle: matched(car, plan, distance, target * (1 + FIELD_SPREAD[i]!)) };
+    const plan = createDriverPlan(car, driver.personality, driver.skill, random);
+    return { id: driver.id, driver, plan, vehicle: matched(car, plan, distance, target * (1 + FIELD_SPREAD[i]!)) };
   });
 }
