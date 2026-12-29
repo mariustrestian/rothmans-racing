@@ -265,7 +265,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "A larger core improves charge-air heat rejection under sustained boost. It does not create boost by itself.",
     technicalEffect: "Intercooler effectiveness: 0.72 → 0.86",
     weightDeltaKg: 5.6,
-    referencePriceCredits: 950,
+    referencePriceCredits: 1500,
     compatibility: BOOSTED,
     effects: {
       turbocharger: { intercoolerEffectiveness: 0.86 },
@@ -307,7 +307,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
     description: "Port and chamber work increases measured intake-port flow. The gain depends on camshaft timing and engine speed.",
     technicalEffect: "Port flow +15%",
     weightDeltaKg: 2.7,
-    referencePriceCredits: 1_800,
+    referencePriceCredits: 2600,
     compatibility: PISTON_ENGINE,
     effects: {
       flowMultiplier: 1.15,
@@ -329,7 +329,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "turbo-stage-1", name: "Stage 1 Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
     description: "Bigger compressor wheel for the factory turbo engine", technicalEffect: "Bigger compressor wheel for the factory turbo engine",
-    weightDeltaKg: 1.5, referencePriceCredits: 2200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
+    weightDeltaKg: 1.5, referencePriceCredits: 3700, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
     effects: {
       turbocharger: { ...spool(4e-05), maxBoostBar: 1.6, boostStartRpm: 1400, fullBoostRpm: 2100, compressorEfficiency: 0.73, boostRiseTimeS: 0.35 },
       fuelSystem: { injectorFlowCcMin: 360 },
@@ -340,7 +340,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "turbo-stage-2", name: "Stage 2 Turbo", manufacturer: "Rothmans Parts Lab", category: "induction",
     description: "Hybrid turbo with a high boost ceiling", technicalEffect: "Hybrid turbo with a high boost ceiling",
-    weightDeltaKg: 3, referencePriceCredits: 5200, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
+    weightDeltaKg: 3, referencePriceCredits: 6400, compatibility: { induction: ["turbocharged"], maxDisplacementCc: 1_700 },
     effects: {
       turbocharger: { ...spool(6e-05), maxBoostBar: 2.1, boostStartRpm: 1700, fullBoostRpm: 2600, compressorEfficiency: 0.73 },
       fuelSystem: { injectorFlowCcMin: 460 },
@@ -351,7 +351,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "turbo-kit-street", name: "Street Turbo Kit", manufacturer: "Rothmans Parts Lab", category: "induction",
     description: "Turbo conversion with a modest spool", technicalEffect: "Turbo conversion with a modest spool",
-    weightDeltaKg: 18, referencePriceCredits: 4200, compatibility: NA_ONLY,
+    weightDeltaKg: 18, referencePriceCredits: 7000, compatibility: NA_ONLY,
     effects: {
       forcedInduction: { ...spool(4e-05), maxBoostBar: 0.55, boostStartRpm: 2200, fullBoostRpm: 3600,
         compressorEfficiency: 0.72, boostRiseTimeS: 0.35, intercoolerEffectiveness: 0.6 },
@@ -375,7 +375,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "supercharger-roots", name: "Roots Supercharger", manufacturer: "Rothmans Parts Lab", category: "induction",
     description: "Instant boost from idle", technicalEffect: "Instant boost from idle",
-    weightDeltaKg: 26, referencePriceCredits: 5200, compatibility: NA_ONLY,
+    weightDeltaKg: 26, referencePriceCredits: 5700, compatibility: NA_ONLY,
     effects: {
       forcedInduction: { maxBoostBar: 0.5, boostStartRpm: 800, fullBoostRpm: 1500,
         compressorEfficiency: 0.62, intercoolerEffectiveness: 0.5, compressor: "roots" },
@@ -387,7 +387,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "supercharger-centrifugal", name: "Centrifugal Supercharger", manufacturer: "Rothmans Parts Lab", category: "induction",
     description: "Boost climbs with engine speed", technicalEffect: "Boost climbs with engine speed",
-    weightDeltaKg: 16, referencePriceCredits: 6500, compatibility: NA_ONLY,
+    weightDeltaKg: 16, referencePriceCredits: 7000, compatibility: NA_ONLY,
     effects: {
       forcedInduction: { maxBoostBar: 0.85, boostStartRpm: 800, fullBoostRpm: 6000,
         compressorEfficiency: 0.74, intercoolerEffectiveness: 0.65, compressor: "centrifugal" },
@@ -399,7 +399,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "nitrous-shot-50", name: "Nitrous 50", manufacturer: "Rothmans Parts Lab", category: "nitrous",
     description: "35 kW shot, 5 seconds", technicalEffect: "35 kW shot, 5 seconds",
-    weightDeltaKg: 9, referencePriceCredits: 1500, compatibility: ANY,
+    weightDeltaKg: 9, referencePriceCredits: 2700, compatibility: ANY,
     effects: { nitrous: { powerKw: 35, durationS: 5 } },
   },
   {
@@ -417,13 +417,13 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "cold-air-intake", name: "Cold Air Intake", manufacturer: "Rothmans Parts Lab", category: "intake",
     description: "Cooler, freer intake", technicalEffect: "Cooler, freer intake",
-    weightDeltaKg: -1, referencePriceCredits: 500, compatibility: ANY,
+    weightDeltaKg: -1, referencePriceCredits: 800, compatibility: ANY,
     effects: { peakVolumetricEfficiencyMultiplier: 1.035, intakeCapacityMultiplier: 1.4 },
   },
   {
     id: "sport-exhaust", name: "Sport Exhaust", manufacturer: "Rothmans Parts Lab", category: "exhaust",
     description: "Less back pressure", technicalEffect: "Less back pressure",
-    weightDeltaKg: -6, referencePriceCredits: 900, compatibility: ANY,
+    weightDeltaKg: -6, referencePriceCredits: 1700, compatibility: ANY,
     effects: { peakVolumetricEfficiencyMultiplier: 1.03, flowMultiplier: 1.05, exhaustCapacityMultiplier: 1.4 },
   },
   {
@@ -852,7 +852,7 @@ export const ENGINE_PART_CATALOG: readonly EnginePartDefinition[] = [
   {
     id: "nitrous-shot-75", name: "Nitrous 75", manufacturer: "Rothmans Parts Lab", category: "nitrous",
     description: "Nitrous 75", technicalEffect: "Nitrous 75",
-    weightDeltaKg: 11, referencePriceCredits: 2400, compatibility: ANY,
+    weightDeltaKg: 11, referencePriceCredits: 3500, compatibility: ANY,
     effects: { nitrous: { powerKw: 47, durationS: 6 } },
   },
   {

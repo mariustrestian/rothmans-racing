@@ -2,6 +2,7 @@ import {
   applyLooks,
   parseLook,
   CAR_PRICES,
+  serviceFactor,
   isBlown,
   repairCost,
   repairFault,
@@ -231,22 +232,23 @@ export function quoteService(vehicleId: string, car: CarState, service: ServiceI
     return part?.referencePriceCredits ?? 0;
   };
   const worn = (value: number): boolean => value < 0.995;
+  const scaled = (base: number): number => Math.round(base * serviceFactor(vehicleId));
   if (service.startsWith("fault:")) {
     const fault = c.faults.find((f) => `fault:${f.id}` === service);
-    return { cost: fault ? repairCost(fault) : 0, needed: fault !== undefined };
+    return { cost: fault ? scaled(repairCost(fault)) : 0, needed: fault !== undefined };
   }
   switch (service as Exclude<ServiceId, `fault:${FaultId}`>) {
     case "fuel": {
       const litres = Math.max(0, (TANK_L[vehicleId] ?? 50) - c.fuelL);
       return { cost: Math.ceil(litres * 6), needed: litres >= 0.5 };
     }
-    case "oil": return { cost: 150, needed: worn(c.oil) };
-    case "coolant": return { cost: 90, needed: worn(c.coolant) };
+    case "oil": return { cost: scaled(150), needed: worn(c.oil) };
+    case "coolant": return { cost: scaled(90), needed: worn(c.coolant) };
     // Replacements for upgraded hardware cost a share of the upgrade.
-    case "tyres": return { cost: 400 + Math.round(has("tyres") * 0.4), needed: worn(c.tyres) };
-    case "clutch": return { cost: 500 + Math.round(has("clutch") * 0.4), needed: worn(c.clutch) };
+    case "tyres": return { cost: scaled(400) + Math.round(has("tyres") * 0.4), needed: worn(c.tyres) };
+    case "clutch": return { cost: scaled(500) + Math.round(has("clutch") * 0.4), needed: worn(c.clutch) };
     // A blown engine is overhauled through its fault instead.
-    case "engine": return { cost: Math.ceil((1 - c.engine) * 4_000), needed: worn(c.engine) && !isBlown(c) };
+    case "engine": return { cost: scaled((1 - c.engine) * 4_000), needed: worn(c.engine) && !isBlown(c) };
   }
 }
 

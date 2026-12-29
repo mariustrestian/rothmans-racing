@@ -11,33 +11,44 @@ import { getVehicleById } from "../vehicle/vehicleCatalog.js";
 import { FAULTS, SYSTEMS, createCarCondition, type CarCondition, type FaultId } from "../vehicle/wear.js";
 import { BOSSES, EVENTS, FINAL_BOSS_ID, HERO_CAR_ID, bossEvents, LEAGUES, getBoss, getCareerEvent, getDriver, getLeague, leagueEvents, type CareerEvent, type LeagueId } from "./content.js";
 
+/** Handed out by simulated pace over 500 and 1000 m: a faster stock car is never cheaper. */
 export const CAR_PRICES: Record<string, number> = {
-  "lada-2114-21114": 4_500, "opel-astra-f-c16se": 5_500, "lada-priora-21126": 6_500, "dacia-duster-i-k9k": 7_000,
-  "toyota-corolla-e120-3zzfe": 8_000, "mercedes-w202-c180-m111": 9_500, "bmw-e39-520i-m54b22": 12_000,
-  "mercedes-sls-amg-m159": 90000,
-  "mercedes-amg-gt43-m256": 65000,
-  "audi-100-c4-23e-aar": 4500,
-  "bmw-e36-325i-m50b25": 7000,
-  "chevrolet-camaro-2ss-lt1": 25000,
   "dacia-1310-14": 1800,
-  "mercedes-amg-g63-w463-m177": 45000,
-  "volkswagen-golf-3-gti-16v-abf": 6000,
-  "honda-civic-ek4-vti-b16a2": 8500,
-  "lamborghini-huracan-lp610-4": 100000,
-  "mitsubishi-lancer-evo-viii-4g63": 12000,
-  "bmw-m5-f90-s63b44t4": 75000,
-  "renault-megane-3-16-k4m": 8500,
-  "ford-shelby-gt500-2013-trinity": 95000,
-  "nissan-skyline-r34-25gt-turbo-rb25det": 15000,
-  "skoda-octavia-1u-18t-agu": 7500,
-  "volkswagen-passat-b5-18t-aeb": 7000,
-  "audi-rs6-c7-40tfsi-v8": 85000,
-  "renault-scenic-3-16-k4m": 6500,
-  "subaru-impreza-wrx-gd-ej205": 10500,
-  "volkswagen-touareg-7l-32-v6": 11000,
   "lada-vaz-2106-16": 2600,
+  "lada-2114-21114": 4500,
+  "dacia-duster-i-k9k": 4500,
+  "renault-scenic-3-16-k4m": 5500,
+  "audi-100-c4-23e-aar": 6000,
+  "lada-priora-21126": 6500,
+  "renault-megane-3-16-k4m": 6500,
+  "opel-astra-f-c16se": 7000,
+  "toyota-corolla-e120-3zzfe": 7000,
+  "volkswagen-passat-b5-18t-aeb": 7000,
+  "mercedes-w202-c180-m111": 7500,
+  "bmw-e39-520i-m54b22": 8000,
+  "volkswagen-touareg-7l-32-v6": 8500,
+  "volkswagen-golf-3-gti-16v-abf": 8500,
+  "skoda-octavia-1u-18t-agu": 9500,
+  "honda-civic-ek4-vti-b16a2": 10500,
+  "bmw-e36-325i-m50b25": 11000,
   "mercedes-s500-w140-m119": 12000,
+  "subaru-impreza-wrx-gd-ej205": 12000,
+  "mitsubishi-lancer-evo-viii-4g63": 12000,
+  "nissan-skyline-r34-25gt-turbo-rb25det": 15000,
+  "mercedes-amg-gt43-m256": 25000,
+  "mercedes-amg-g63-w463-m177": 45000,
+  "chevrolet-camaro-2ss-lt1": 65000,
+  "ford-shelby-gt500-2013-trinity": 75000,
+  "audi-rs6-c7-40tfsi-v8": 85000,
+  "mercedes-sls-amg-m159": 90000,
+  "bmw-m5-f90-s63b44t4": 95000,
+  "lamborghini-huracan-lp610-4": 100000,
 };
+/** Upkeep grows with the class of the car, so it stays felt once prizes and cars get bigger. */
+export function serviceFactor(vehicleId: string): number {
+  return Math.min(3.5, Math.max(1, Math.sqrt((CAR_PRICES[vehicleId] ?? 0) / 7_000)));
+}
+
 export const STARTER_COUNT = 3;
 
 /** The free first car is picked from the weakest stock cars by peak power, whatever the catalogue holds. */
@@ -106,8 +117,8 @@ export const TOKEN_KINDS: readonly TokenKind[] = ["money", "service", "upgrade",
 export const TOKEN_PICKS = 2;
 /** RC range of the money token by league tier. */
 export const MONEY_TOKEN_RC: Record<number, [number, number]> = {
-  1: [2_000, 3_000], 2: [3_000, 4_500], 3: [4_000, 6_000], 4: [6_000, 8_000], 5: [8_000, 11_000],
-  6: [10_000, 14_000], 7: [13_000, 18_000], 8: [17_000, 23_000], 9: [22_000, 30_000], 10: [30_000, 45_000],
+  1: [1_500, 2_500], 2: [2_000, 3_000], 3: [2_500, 3_500], 4: [3_000, 4_500], 5: [3_500, 5_000],
+  6: [4_000, 6_000], 7: [5_000, 7_000], 8: [6_000, 8_000], 9: [7_000, 10_000], 10: [9_000, 12_000],
 };
 /** A cleared event pays this share of its first prize. */
 export const REPEAT_SHARE = 0.5;
