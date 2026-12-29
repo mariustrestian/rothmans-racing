@@ -99,6 +99,53 @@ interface Wheel {
   angle: number;
 }
 
+const FLAME_KEY = "backfire-flame";
+const FLAME_S = 0.09;
+
+/** A tongue of fire pointing left, its root at the right edge. */
+function buildFlameTexture(scene: Phaser.Scene): void {
+  canvasTexture(scene, FLAME_KEY, 128, 64, (c) => {
+    const tongue = (length: number, half: number, inner: string, outer: string): void => {
+      const fill = c.createLinearGradient(128, 0, 128 - length, 0);
+      fill.addColorStop(0, inner);
+      fill.addColorStop(1, outer);
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(128, 32);
+      c.quadraticCurveTo(128 - length * 0.25, 32 - half * 2, 128 - length, 32);
+      c.quadraticCurveTo(128 - length * 0.25, 32 + half * 2, 128, 32);
+      c.fill();
+    };
+    tongue(126, 26, "rgba(255,170,40,1)", "rgba(200,30,0,0)");
+    tongue(80, 15, "rgba(255,240,150,1)", "rgba(255,120,0,0)");
+    tongue(38, 8, "rgba(255,255,255,1)", "rgba(120,170,255,0)");
+  });
+}
+
+/** The tail pipe: under the bumper, a little in from the rearmost point of its lower edge. */
+function findExhaust(source: CanvasImageSource & { width: number; height: number },
+  geometry: WheelGeometry): { x: number; y: number } {
+  const { rear, tyreRadius: tyre } = geometry;
+  const reach = Math.max(1, Math.floor(rear.x - tyre - 2));
+  const top = Math.max(0, Math.floor(rear.y - tyre * 0.8));
+  const rows = Math.max(1, Math.min(source.height, Math.ceil(rear.y + tyre * 0.45)) - top);
+  const canvas = document.createElement("canvas");
+  canvas.width = reach;
+  canvas.height = rows;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(source, 0, -top);
+  const { data } = context.getImageData(0, 0, reach, rows);
+  const lowest = (x: number): number => {
+    for (let row = rows - 1; row >= 0; row -= 1) if (data[(row * reach + x) * 4 + 3]! > 128) return row;
+    return -1;
+  };
+  let tail = 0;
+  while (tail < reach - 1 && lowest(tail) < 0) tail += 1;
+  const x = Math.min(reach - 1, Math.round(tail + tyre * 0.45));
+  const row = lowest(x);
+  return { x, y: row < 0 ? rear.y : top + row - tyre * 0.1 };
+}
+
 export class CarVisual {
   private readonly geometry: WheelGeometry;
   private readonly body: Phaser.GameObjects.Image;
@@ -114,6 +161,10 @@ export class CarVisual {
   private time = 0;
   private readonly sourceWidth: number;
   private readonly pivot: { x: number; y: number };
+  private readonly exhaust: { x: number; y: number };
+  private readonly flame: Phaser.GameObjects.Image;
+  private flameLeftS = 0;
+  private flameStrength = 0;
   private frame?: { x: number; groundY: number; scale: number };
 
   constructor(scene: Phaser.Scene, vehicleId: string, depth: number,
@@ -159,6 +210,16 @@ export class CarVisual {
     this.body = scene.add.image(0, 0, `${key}:body`)
       .setOrigin(this.pivot.x / source.width, this.pivot.y / source.height)
       .setDepth(depth + 0.4);
+    this.exhaust = findExhaust(source as HTMLImageElement, this.geometry);
+    buildFlameTexture(scene);
+    this.flame = scene.add.image(0, 0, FLAME_KEY).setOrigin(1, 0.5).setDepth(depth + 0.5)
+      .setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+  }
+
+  /** Spits fire from the tail pipe; strength 0..1. */
+  backfire(strength: number): void {
+    this.flameLeftS = FLAME_S;
+    this.flameStrength = strength;
   }
 
   /** A short jolt, used when a gear engages. */
@@ -207,6 +268,20 @@ export class CarVisual {
 
     const driven = this.drivenWheels();
     const radians = Phaser.Math.DegToRad(this.pitch);
+    this.flame.setVisible(this.flameLeftS > 0);
+    if (this.flameLeftS > 0) {
+      // The pipe turns and sinks with the sprung body.
+      const x = (this.exhaust.x - this.pivot.x) * scale;
+      const y = (this.exhaust.y - this.pivot.y) * scale;
+      const length = frame.width * (0.09 + 0.13 * this.flameStrength) * (0.7 + Math.random() * 0.6);
+      this.flame
+        .setPosition(frame.x + x * Math.cos(radians) - y * Math.sin(radians),
+          axleY + bounce + this.drop * scale + x * Math.sin(radians) + y * Math.cos(radians))
+        .setAngle(this.pitch + (Math.random() - 0.5) * 10)
+        .setDisplaySize(length, length * (0.35 + Math.random() * 0.2))
+        .setAlpha(frame.alpha);
+      this.flameLeftS -= dt;
+    }
     for (const name of ["rear", "front"] as const) {
       const wheel = this[name];
       const offset = (this.geometry[name].x - this.pivot.x) * scale;

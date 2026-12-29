@@ -237,6 +237,11 @@ export class EngineSound {
     this.panner.pan.setTargetAtTime(frame.pan, now, 0.05);
   }
 
+  /** One exhaust bang of strength 0..1. */
+  pop(strength: number): void {
+    this.node?.port.postMessage({ pop: strength });
+  }
+
   dispose(): void {
     this.disposed = true;
     this.release();

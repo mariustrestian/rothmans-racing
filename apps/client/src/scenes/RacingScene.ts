@@ -5,6 +5,10 @@ import {
   createPowertrainState,
   getRevLimitRpm,
   nitrousStrength,
+  backfireLevel,
+  createBackfireState,
+  stepBackfire,
+  type BackfireState,
   recommendedUpshiftRpm,
   requestShift,
   stepPowertrain,
@@ -65,6 +69,11 @@ interface SimCar {
   /** Throttle of the last step, for the engine sound. */
   throttle: number;
   sound?: EngineSound;
+  /** How much this car pops from the exhaust, 0..1. */
+  backfireLevel: number;
+  backfire: BackfireState;
+  /** Held by launch control, for the anti-lag bangs. */
+  launching: boolean;
   /** A boss livery: red light under the car. */
   glow: boolean;
 }
@@ -114,6 +123,9 @@ function makeSimCar(vehicle: VehicleSpec): SimCar {
     trapKph: null,
     throttle: 0,
     glow: false,
+    backfireLevel: 0,
+    backfire: createBackfireState(),
+    launching: false,
   };
 }
 
@@ -275,10 +287,13 @@ export class RacingScene extends Phaser.Scene {
         return rival;
       });
     this.player.glow = !this.online && car?.boss !== undefined;
-    this.player.sound = new EngineSound(engineVoiceSpec(vehicle, this.prologue ? HERO_DRIVER.parts : loadInstalledPartIds(vehicle.id)));
+    const playerParts = this.prologue ? HERO_DRIVER.parts : loadInstalledPartIds(vehicle.id);
+    this.player.sound = new EngineSound(engineVoiceSpec(vehicle, playerParts));
+    this.player.backfireLevel = backfireLevel(this.player.vehicle, playerParts);
     this.rivals.forEach((rival, i) => {
       const parts = this.online ? room!.players.find((player) => player.id === rival.remoteId)?.parts ?? [] : this.prologue ? PROLOGUE_RIVAL.parts : grid[i]!.driver.parts;
       rival.car.sound = new EngineSound(engineVoiceSpec(rival.car.vehicle, parts));
+      rival.car.backfireLevel = backfireLevel(rival.car.vehicle, parts);
     });
     setAudioPaused(false);
     this.playerCar = new CarVisual(this, this.player.vehicle.id, 4, this.player.vehicle.drivetrain,
@@ -564,6 +579,7 @@ export class RacingScene extends Phaser.Scene {
     const coasting = runaway ? { ...this.playerControls(), throttle: 1, nitrous: false, runaway }
       : car.finished ? { throttle: 0, brake: 0.3, clutchEngagement: 0 } : controls;
     car.throttle = coasting.throttle;
+    car.launching = coasting.launchRpmLimit !== undefined && car.powertrain.dynamics.speedMps < 2;
     stepPowertrain(car.vehicle, car.powertrain, coasting,
       { roadSurface: ROAD_SURFACE, ambientTemperatureC: AMBIENT_TEMPERATURE_C }, dt);
   }
@@ -960,6 +976,16 @@ export class RacingScene extends Phaser.Scene {
       drivenSpeedMps: speedMps + slip,
       accelerationG: powertrain.accelerationG,
     });
+    if (dt > 0 && !(car === this.player && this.engineDead)) {
+      const pop = stepBackfire(car.backfire, car.backfireLevel, {
+        rpm: powertrain.engineRpm, redlineRpm: vehicle.engine.geometry.redlineRpm, throttle: car.throttle, shifting,
+        limiter: car.launching || powertrain.engineRpm >= getRevLimitRpm(vehicle) * 0.99,
+      }, dt);
+      if (pop > 0) {
+        visual.backfire(pop);
+        car.sound?.pop(pop);
+      }
+    }
     if (car.glow) {
       this.flames.fillStyle(0xe0202f, 0.3 * alpha).fillEllipse(x, groundY, lengthM * pxPerM * 1.05, pxPerM * 0.4);
     }

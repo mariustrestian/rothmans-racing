@@ -74,7 +74,11 @@ class EngineProcessor extends AudioWorkletProcessor {
     const voice = options.processorOptions;
     // Without this a finished race's voices keep computing forever and starve the audio thread.
     this.alive = true;
-    this.port.onmessage = (event) => { if (event.data === "stop") this.alive = false; };
+    // Pops come from the game, so that each one is heard and seen at the same moment.
+    this.port.onmessage = (event) => {
+      if (event.data === "stop") this.alive = false;
+      else if (event.data?.pop > 0) this.bang = Math.min(1, event.data.pop);
+    };
     this.voice = voice;
     this.seed = 22222;
     this.rpm = voice.idleRpm;
@@ -87,7 +91,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.pulse = 0;
     this.pulseDecay = 0.99;
     this.knock = 0;
-    this.crackle = 0;
+    this.bang = 0;
     this.blowOff = 0;
     this.lastBoostLoad = 0;
     this.gate = 0;
@@ -109,7 +113,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.air = new Filter("high", 4200, 0.7);
     this.tyreA = new Filter("band", 880, 14);
     this.tyreB = new Filter("band", 1370, 18);
-    this.pop = new Filter("band", 650, 1.2);
+    this.pop = new Filter("band", 1100, 0.8);
+    this.thump = new Filter("band", 140, 1.1);
     this.hiss = new Filter("band", 2600, 0.9);
   }
 
@@ -119,7 +124,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       if (value instanceof Filter) value.z1 = value.z2 = 0;
       if (value instanceof Pipe) { value.buffer.fill(0); value.low = 0; }
     }
-    this.pulse = this.knock = this.dc = this.boost = this.load = 0;
+    this.pulse = this.knock = this.bang = this.dc = this.boost = this.load = 0;
     this.rpm = this.voice.idleRpm;
   }
 
@@ -159,7 +164,6 @@ class EngineProcessor extends AudioWorkletProcessor {
     const limiter = parameters.limiter[0] > 0.5;
     const lifted = this.lastBoostLoad > 0.6 && targetLoad < 0.2;
     if (lifted && this.boost > 0.45 && !voice.diesel && voice.induction === "turbo") this.blowOff = this.boost;
-    if (lifted && voice.sport && !voice.diesel) this.crackle = 0.5;
     this.lastBoostLoad = targetLoad;
 
     const revs = Math.min(1, this.rpm / voice.redlineRpm);
@@ -184,7 +188,6 @@ class EngineProcessor extends AudioWorkletProcessor {
       if (this.phase >= this.gap) {
         this.phase -= this.gap;
         this.fire(load, cut);
-        if (cut && !voice.diesel && this.noise() > 0.7) this.crackle = 0.25;
       }
 
       const noise = this.noise();
@@ -221,9 +224,10 @@ class EngineProcessor extends AudioWorkletProcessor {
         extra += this.hiss.run(noise) * this.blowOff * 0.55;
         this.blowOff *= 0.99988;
       }
-      if (this.crackle > 0.001) {
-        extra += this.pop.run(noise > 0.985 ? noise * 14 : 0) * this.crackle * 1.6;
-        this.crackle *= 0.99993;
+      if (this.bang > 0.001) {
+        // A sharp crack with a low thud under it, gone in a tenth of a second.
+        extra += (this.pop.run(noise) * 4.5 + this.thump.run(noise) * 14) * this.bang;
+        this.bang *= 0.9992;
       }
       if (nitrous > 0.5) extra += this.air.run(noise) * 0.13;
       if (slip > 0) {

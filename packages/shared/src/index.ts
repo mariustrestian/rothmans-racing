@@ -18,6 +18,7 @@ export * from "./vehicle/vehicleCatalog.js";
 export * from "./vehicle/powertrain.js";
 export * from "./vehicle/dragRun.js";
 export * from "./vehicle/wear.js";
+export * from "./vehicle/backfire.js";
 export * from "./net/race.js";
 export * from "./career/ai.js";
 export * from "./career/content.js";
