@@ -77,8 +77,8 @@ const CHARACTER: Record<string, Character> = {
   "bmw-s63b44t4-44-v8": { rasp: 1.3, pipe: 0.95, pattern: CROSS_PLANE, whistle: 0.7 },
   "audi-crdb-40tfsi-v8": { lope: 0.8, rasp: 0.7, pipe: 1.12, pattern: CROSS_PLANE, whistle: 0.8 },
   "mercedes-m119-50-v8": { lope: 0.6, rasp: 0.5, pipe: 1.3, pattern: CROSS_PLANE },
-  // Even-firing V10: a high, dense scream.
-  "lamborghini-l539-52-v10": { lope: 0.35, clatter: 0.6, rasp: 2.6, pipe: 0.85, pitch: 2.3, scream: 1, pattern: [1, 0.86], gaps: [1.05, 0.95] },
+  // Even-firing V10: a high, clean scream with no burble.
+  "lamborghini-l539-52-v10": { lope: 0, clatter: 0.4, rasp: 2, pipe: 0.7, pitch: 2.6, scream: 1 },
 };
 
 export interface EngineFrame {

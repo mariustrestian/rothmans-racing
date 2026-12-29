@@ -62,6 +62,9 @@ class Pipe {
 /** Fixed unevenness of each cylinder: the source of the lumpy half-orders. */
 const UNEVEN = [1, 0.8, 0.93, 0.72, 0.97, 0.85, 0.9, 0.78];
 
+/** Harmonics of the firing frequency of an evenly firing V10. */
+const WAIL = [0.25, 1, 0.55, 0.8, 0.5, 0.35, 0.2];
+
 const INPUTS = ["rpm", "load", "boost", "slip", "nitrous", "limiter"];
 
 class EngineProcessor extends AudioWorkletProcessor {
@@ -212,13 +215,6 @@ class EngineProcessor extends AudioWorkletProcessor {
         extra += this.diesel.run(this.knock * (0.6 + noise)) * (0.75 - 0.35 * revs);
         this.knock *= 0.985;
       }
-      if (voice.scream) {
-        // Ten evenly spaced firings merge into one high note that climbs with the revs.
-        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 / sampleRate) % 1;
-        const angle = 2 * Math.PI * this.song;
-        extra += (0.6 * Math.sin(angle) + Math.sin(2 * angle) + 0.8 * Math.sin(3 * angle) + 0.45 * Math.sin(4 * angle))
-          * (0.05 + 0.3 * revs * revs) * (0.4 + 0.6 * load) * voice.scream;
-      }
       if (voice.induction === "turbo") {
         this.whistle += (900 + 7200 * this.boost) / sampleRate;
         extra += Math.sin(2 * Math.PI * this.whistle) * this.boost * this.boost * 0.05 * whistle
@@ -245,9 +241,22 @@ class EngineProcessor extends AudioWorkletProcessor {
         extra += squeal * slip * 0.55;
       }
 
+      // A screamer is one clean climbing note; the pulse model only adds some body under it.
+      let song = 0;
+      if (voice.scream) {
+        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 / sampleRate) % 1;
+        const angle = 2 * Math.PI * this.song;
+        let tone = 0;
+        // The upper harmonics are the loudest: that is what makes it wail.
+        for (let k = 0; k < WAIL.length; k += 1) tone += WAIL[k] * Math.sin((k + 1) * angle);
+        song = Math.tanh(tone * (0.7 + 0.5 * load) * (1 + 0.12 * noise))
+          * (0.16 + 0.34 * revs) * (0.55 + 0.45 * load) * voice.scream;
+        exhaust *= 1 - 0.85 * voice.scream;
+      }
+
       exhaust *= (1.8 + 0.2 * load + 0.1 * revs) * (voice.sport ? 1.35 : 1) * (1 + 0.25 * cam);
       this.dc += (exhaust - this.dc) * 0.002;
-      const sample = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + extra * 0.55) * 0.75;
+      const sample = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + song + extra * 0.55) * 0.75;
       out[i] = Number.isFinite(sample) ? sample : 0;
       if (!Number.isFinite(sample)) this.reset();
     }
