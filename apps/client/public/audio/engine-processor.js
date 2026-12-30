@@ -63,7 +63,7 @@ class Pipe {
 const UNEVEN = [1, 0.8, 0.93, 0.72, 0.97, 0.85, 0.9, 0.78];
 
 /** Harmonics of the firing frequency of an evenly firing V10. */
-const WAIL = [0.25, 1, 0.55, 0.8, 0.5, 0.35, 0.2];
+const WAIL = [0.7, 1, 0.55, 0.35, 0.15];
 
 const INPUTS = ["rpm", "load", "boost", "slip", "nitrous", "limiter"];
 
@@ -146,13 +146,13 @@ class EngineProcessor extends AudioWorkletProcessor {
     if (gaps) this.gap = gaps[this.firing % gaps.length];
     if (cut) return;
     const even = cylinders >= 6 ? 0.45 : 1;
-    const unevenness = 1 - (1 - UNEVEN[this.cylinder]) * even * (this.voice.lope ?? 1);
+    const unevenness = 1 - (1 - UNEVEN[this.cylinder % UNEVEN.length]) * even * (this.voice.lope ?? 1);
     // Idle combustion is irregular; under load it settles.
-    const jitter = 1 + this.noise() * (0.22 - 0.16 * load);
+    const jitter = 1 + this.noise() * (0.22 - 0.16 * load) * (this.voice.scream ? 0 : 1);
     const strength = (diesel ? 0.55 + 0.45 * load : 0.28 + 0.72 * load) * unevenness * jitter
       * (pattern ? pattern[this.firing % pattern.length] : 1);
     this.pulse += strength;
-    const period = 2 / (this.rpm / 60 * cylinders);
+    const period = 2 / (this.rpm / 60 * cylinders * (this.voice.beat ?? 1));
     this.pulseDecay = Math.exp(-1 / (sampleRate * Math.min(0.006, period * 0.28)));
     if (diesel) this.knock += (1.1 - 0.7 * load) * jitter;
   }
@@ -190,7 +190,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.gate = (this.gate + 12 / sampleRate) % 1;
       const cut = limiter && this.gate < 0.5;
 
-      this.phase += this.rpm / 60 * voice.cylinders / 2 / sampleRate;
+      this.phase += this.rpm / 60 * voice.cylinders / 2 * (voice.beat ?? 1) / sampleRate;
       if (this.phase >= this.gap) {
         this.phase -= this.gap;
         this.fire(load, cut);
@@ -230,9 +230,12 @@ class EngineProcessor extends AudioWorkletProcessor {
         extra += this.hiss.run(noise) * this.blowOff * 0.55;
         this.blowOff *= 0.99988;
       }
+      let crack = 0;
+      let duck = 1;
       if (this.bang > 0.001) {
-        // A sharp crack with a low thud under it, gone in a tenth of a second.
-        extra += (this.pop.run(noise) * 6 + this.thump.run(noise) * 20) * this.bang;
+        // A crack with a low thud under it, gone in a tenth of a second; the engine steps back for it.
+        crack = Math.tanh((this.pop.run(noise) * 3.5 + this.thump.run(noise) * 11) * this.bang) * 0.6;
+        duck = 1 - 0.55 * this.bang;
         this.bang *= 0.9992;
       }
       if (nitrous > 0.5) extra += this.air.run(noise) * 0.13;
@@ -244,19 +247,19 @@ class EngineProcessor extends AudioWorkletProcessor {
       // A screamer is one clean climbing note; the pulse model only adds some body under it.
       let song = 0;
       if (voice.scream) {
-        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 / sampleRate) % 1;
+        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 * (voice.beat ?? 1) / sampleRate) % 1;
         const angle = 2 * Math.PI * this.song;
         let tone = 0;
         // The upper harmonics are the loudest: that is what makes it wail.
         for (let k = 0; k < WAIL.length; k += 1) tone += WAIL[k] * Math.sin((k + 1) * angle);
-        song = Math.tanh(tone * (0.7 + 0.5 * load) * (1 + 0.12 * noise))
+        song = Math.tanh(tone * (0.7 + 0.5 * load) * (1 + 0.03 * noise))
           * (0.16 + 0.34 * revs) * (0.55 + 0.45 * load) * voice.scream;
-        exhaust *= 1 - 0.85 * voice.scream;
+        exhaust *= 1 - 0.92 * voice.scream;
       }
 
       exhaust *= (1.8 + 0.2 * load + 0.1 * revs) * (voice.sport ? 1.35 : 1) * (1 + 0.25 * cam);
       this.dc += (exhaust - this.dc) * 0.002;
-      const sample = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + song + extra * 0.55) * 0.75;
+      const sample = Math.tanh((exhaust - this.dc + roar + clatter) * (0.3 + 0.25 * load) + song + extra * 0.55) * 0.75 * duck + crack;
       out[i] = Number.isFinite(sample) ? sample : 0;
       if (!Number.isFinite(sample)) this.reset();
     }
