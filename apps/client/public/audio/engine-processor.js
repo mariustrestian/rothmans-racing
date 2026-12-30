@@ -247,7 +247,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       // A screamer is one clean climbing note; the pulse model only adds some body under it.
       let song = 0;
       if (voice.scream) {
-        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 * (voice.beat ?? 1) / sampleRate) % 1;
+        this.song = (this.song + this.rpm / 60 * voice.cylinders / 2 * (voice.note ?? 1) / sampleRate) % 1;
         const angle = 2 * Math.PI * this.song;
         let tone = 0;
         // The upper harmonics are the loudest: that is what makes it wail.
