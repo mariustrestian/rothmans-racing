@@ -29,6 +29,7 @@ import {
   removeEnginePart,
   useServiceVoucher,
   starterVehicles,
+  swapWear,
   useUpgradeVoucher,
   wearAfterRun,
   explainWear,
@@ -153,17 +154,20 @@ export function togglePart(vehicleId: string, partId: string): boolean {
   const before = loadInstalledPartIds(vehicleId);
   if (before.includes(partId)) {
     car.installed = pruneIncompatibleParts(vehicle, removeEnginePart(before, partId));
+    swapWear(car, before, car.installed);
   } else {
-    if (!car.owned.includes(partId)) {
+    const bought = !car.owned.includes(partId);
+    if (bought) {
       if (state.credits < part.referencePriceCredits) return false;
       state.credits -= part.referencePriceCredits;
       car.owned.push(partId);
       gainMechanicXp(state, MECHANIC_XP.newPart);
-      // A newly bought clutch or tyre set arrives unworn.
-      if (part.category === "clutch") car.condition.clutch = 1;
-      if (part.category === "tyres") car.condition.tyres = 1;
     }
     car.installed = installEnginePart(vehicle, before, partId);
+    swapWear(car, before, car.installed);
+    // A newly bought clutch or tyre set arrives unworn.
+    if (bought && part.category === "clutch") car.condition.clutch = 1;
+    if (bought && part.category === "tyres") car.condition.tyres = 1;
   }
   write(state);
   resetMapFor(vehicleId, partId);

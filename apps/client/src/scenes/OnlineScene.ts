@@ -32,6 +32,7 @@ export class OnlineScene extends DomScene {
   private nameDraft = "";
   private codeDraft = "";
   private leavingForRace = false;
+  private confirmingLeave = false;
 
   constructor() {
     super("OnlineScene");
@@ -42,6 +43,7 @@ export class OnlineScene extends DomScene {
     this.error = "";
     this.copied = false;
     this.leavingForRace = false;
+    this.confirmingLeave = false;
     this.nameDraft = netSession.loadName();
     this.codeDraft = invitedRoomCode() ?? "";
     super.create();
@@ -103,6 +105,8 @@ export class OnlineScene extends DomScene {
     // Only an owned car can be entered.
     if (!cars.some((car) => car.id === me.vehicleId)) netSession.setCar(cars[0]!.id);
     const link = window.location.href;
+    // Leaving a money race before the last car is in gives up the stake and any win.
+    const forfeits = racing && me.inRace && view.stakeRc > 0;
     const mine = career.cars[me.vehicleId];
     const blocker = view.stakeRc === 0 || !mine ? ""
       : career.credits < view.stakeRc
@@ -112,7 +116,12 @@ export class OnlineScene extends DomScene {
 
     return [
       pageTitle(`Комната ${netSession.code}`, "Заезд начинается, когда все нажали «Готов».",
-        button("Выйти", () => {
+        button(forfeits && this.confirmingLeave ? "Выйти и потерять ставку" : "Выйти", () => {
+          if (forfeits && !this.confirmingLeave) {
+            this.confirmingLeave = true;
+            return this.refresh();
+          }
+          this.confirmingLeave = false;
           setInviteInAddressBar(null);
           void netSession.leave().then(() => this.refresh());
         }, "ghost")),
@@ -153,6 +162,8 @@ export class OnlineScene extends DomScene {
           : button(me.ready ? "Не готов" : "Готов", () => netSession.setReady(!me.ready), me.ready ? "ghost" : "primary",
             { "data-focus": "ready", disabled: Boolean(blocker) && !me.ready }),
         !racing && blocker ? h("p", { class: "warning" }, blocker) : false,
+        !racing && view.stakeRc > 0 && view.sharedSave
+          ? h("p", { class: "warning" }, "Две вкладки с одним сохранением: заезд на деньги не начнётся. Выберите дружеский или закройте лишнюю вкладку.") : false,
         !racing && view.players.length < 2 ? h("p", { class: "hint" }, "Ждём хотя бы одного друга.") : false),
     ];
   }

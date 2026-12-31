@@ -143,6 +143,8 @@ export interface CarState {
   owned: string[];
   installed: string[];
   condition: CarCondition;
+  /** Wear of the tyre and clutch sets that are off the car, as `category:partId` or `category:stock`. */
+  spareWear?: Record<string, number>;
   /** Set on a car won from a boss. */
   boss?: string;
   /** Cosmetic setup; absent while the car is stock. */
@@ -232,6 +234,29 @@ function readReward(saved: unknown): BossReward {
   return { tokens: [...tokens], moneyRc: count(source.moneyRc), picks };
 }
 
+function readSpareWear(saved: unknown): Record<string, number> {
+  return Object.fromEntries(Object.entries(record(saved)).filter((entry): entry is [string, number] =>
+    typeof entry[1] === "number" && entry[1] >= 0 && entry[1] <= 1));
+}
+
+/**
+ * Wear stays with the set it happened to: taking tyres or a clutch off and putting them back
+ * must not renew them. A set with no record keeps the current value.
+ */
+export function swapWear(car: CarState, before: readonly string[], after: readonly string[]): void {
+  for (const category of ["tyres", "clutch"] as const) {
+    const key = (ids: readonly string[]): string =>
+      `${category}:${ids.find((id) => getEnginePart(id)?.category === category) ?? "stock"}`;
+    const from = key(before);
+    const to = key(after);
+    if (from === to) continue;
+    const spare = car.spareWear ??= {};
+    spare[from] = car.condition[category];
+    car.condition[category] = spare[to] ?? car.condition[category];
+    delete spare[to];
+  }
+}
+
 /** Returns null when there is no usable career in the data. */
 /** A damaged part list must never make the whole save unreadable. */
 function validParts(vehicle: VehicleSpec, ids: string[]): string[] {
@@ -255,6 +280,7 @@ export function parseCareer(data: unknown): CareerState | null {
       owned: partIds(car.owned),
       installed: validParts(vehicle, partIds(car.installed)),
       condition: readCondition(id, car.condition),
+      ...(car.spareWear === undefined ? {} : { spareWear: readSpareWear(car.spareWear) }),
       ...(typeof car.boss === "string" && getBoss(car.boss) ? { boss: car.boss } : {}),
       ...(car.look === undefined ? {} : { look: parseLook(car.look) }),
       ...(Array.isArray(car.paidLooks)
@@ -486,7 +512,9 @@ export function useUpgradeVoucher(state: CareerState, vehicleId: string, partId:
   if (state.vouchers.upgrade < 1 || !voucherPartAllowed(state, vehicleId, partId)) return false;
   const car = state.cars[vehicleId]!;
   const category = getEnginePart(partId)!.category;
+  const before = car.installed;
   car.installed = installEnginePart(getVehicleById(vehicleId)!, car.installed, partId);
+  swapWear(car, before, car.installed);
   car.owned.push(partId);
   if (category === "clutch") car.condition.clutch = 1;
   if (category === "tyres") car.condition.tyres = 1;

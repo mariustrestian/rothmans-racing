@@ -5,10 +5,13 @@ import {
   MAX_RACERS, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, RaceSession, readSnapshot,
 } from "@rothmans/shared";
 
-type JoinOptions = { name?: unknown; vehicleId?: unknown; look?: unknown; parts?: unknown };
+type JoinOptions = { name?: unknown; vehicleId?: unknown; look?: unknown; parts?: unknown; saveKey?: unknown };
 
 /** Countdown plus the 60 s run limit, with room for a slow client. */
 const RACE_DEADLINE_MS = 75_000;
+
+/** How long a pilot whose connection dropped keeps the place and the stake. */
+const RECONNECT_S = 30;
 
 /** Thin network wrapper around the shared race rules. */
 export class RaceRoom extends Room {
@@ -18,6 +21,8 @@ export class RaceRoom extends Room {
   private startedAt = 0;
 
   override onCreate(): void {
+    // Only the code or the invitation link gets a stranger in, never matchmaking.
+    void this.setPrivate(true);
     this.roomId = Array.from({ length: ROOM_CODE_LENGTH },
       () => ROOM_CODE_ALPHABET[randomInt(ROOM_CODE_ALPHABET.length)]).join("");
 
@@ -49,13 +54,26 @@ export class RaceRoom extends Room {
   }
 
   override onJoin(client: Client, options: JoinOptions): void {
-    this.session.add(client.sessionId, options?.name, options?.vehicleId, options?.look, options?.parts);
+    this.session.add(client.sessionId, options?.name, options?.vehicleId, options?.look, options?.parts, options?.saveKey);
     this.publish();
+  }
+
+  override onDrop(client: Client): void {
+    this.session.setReady(client.sessionId, false);
+    this.publish();
+    // On timeout the server calls onLeave; the rejection itself needs no handling.
+    this.allowReconnection(client, RECONNECT_S).catch(() => {});
+  }
+
+  override onReconnect(client: Client): void {
+    client.send("room", this.session.view());
   }
 
   override onLeave(client: Client): void {
     this.session.remove(client.sessionId);
-    this.publish();
+    // The pilot who left may have been the only one not ready.
+    if (this.session.view().phase !== "racing") this.startIfReady();
+    else this.publish();
   }
 
   private startIfReady(): void {

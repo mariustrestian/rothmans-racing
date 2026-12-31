@@ -145,6 +145,10 @@ function rivalSpec(vehicleId: string, parts: readonly string[]): VehicleSpec {
 
 /** Time to stall a runaway diesel before it destroys itself. */
 const RUNAWAY_LIMIT_S = 12;
+/** Longest gap an online race simulates at once: the server's own deadline. */
+const MAX_CATCH_UP_S = 75;
+/** A friend silent for this long has left the race screen. */
+const STALE_SNAPSHOT_MS = 1_500;
 
 export class RacingScene extends Phaser.Scene {
   private targetDistanceM = 500;
@@ -174,6 +178,7 @@ export class RacingScene extends Phaser.Scene {
   private touchHeld = new Set<RaceAction>();
   private touchPressed = new Set<RaceAction>();
   private paused = false;
+  private lastTickMs = 0;
   private telemetryVisible = false;
   private noticeSeconds = 0;
   private notice = "";
@@ -251,6 +256,7 @@ export class RacingScene extends Phaser.Scene {
     this.countdownSeconds = COUNTDOWN_S;
     this.raceElapsedSeconds = 0;
     this.paused = false;
+    this.lastTickMs = performance.now();
     this.telemetryVisible = false;
     this.noticeSeconds = 0;
     this.releaseAll();
@@ -326,7 +332,11 @@ export class RacingScene extends Phaser.Scene {
     window.addEventListener("pagehide", this.abandonRun);
     if (this.online) {
       netSession.listen({
-        onChange: () => { if (this.phase === "finished") this.showStandings(); },
+        onChange: () => {
+          // The server closed the race while this car was still driving.
+          if (this.phase === "racing" && netSession.view?.phase === "results") this.finishOnline(false);
+          if (this.phase === "finished") this.showStandings();
+        },
         onClose: () => this.showConnectionLost(),
       });
     }
@@ -355,7 +365,17 @@ export class RacingScene extends Phaser.Scene {
     if (this.consumeAction("telemetry")) this.toggleTelemetry();
     // Cars keep rolling behind the timing slip; only a solo pause freezes the picture.
     const step = this.paused && !this.online ? 0 : dt;
-    if (step > 0 && this.phase !== "finished") this.simulate(step);
+    // A network race runs on the wall clock: a slow device or a hidden tab catches up in small steps.
+    const now = performance.now();
+    let owed = this.online ? Math.min(MAX_CATCH_UP_S, (now - this.lastTickMs) / 1_000) : step;
+    this.lastTickMs = now;
+    if (step > 0 && this.phase !== "finished") {
+      while (owed > 1e-6 && this.ready && !this.isOver()) {
+        const slice = Math.min(0.05, owed);
+        this.simulate(slice);
+        owed -= slice;
+      }
+    }
     else if (step > 0) {
       for (const car of [this.player, ...this.rivals.filter((r) => !r.remoteId).map((r) => r.car)]) {
         this.advanceCar(car, { throttle: 0, brake: 0.3, clutchEngagement: 0 }, step);
@@ -389,6 +409,10 @@ export class RacingScene extends Phaser.Scene {
     finishEvent(this.event.id, null);
     recordWear(this.player.vehicle.id, this.player.vehicle, this.run);
   };
+
+  private isOver(): boolean {
+    return this.phase === "finished";
+  }
 
   private simulate(dt: number): void {
     const automatic = this.player.vehicle.transmissionType === "automatic";
@@ -467,9 +491,9 @@ export class RacingScene extends Phaser.Scene {
 
   /** Breaks something on the spot once this run has tired it out. */
   private checkBreakdown(): void {
-    if (!this.condition || this.phase !== "racing" || this.player.finished || this.run.brokeInRace) return;
+    if (!this.condition || this.phase !== "racing" || this.player.finished) return;
     const distanceM = this.player.powertrain.dynamics.distanceM;
-    const fault = dueFault(this.player.vehicle, this.condition, { ...this.run, distanceM });
+    const fault = this.run.brokeInRace ? null : dueFault(this.player.vehicle, this.condition, { ...this.run, distanceM });
     if (fault) {
       this.run.brokeInRace = fault;
       this.player.vehicle = applyFault(this.player.vehicle, { id: fault, severity: 1, races: 0 });
@@ -780,6 +804,13 @@ export class RacingScene extends Phaser.Scene {
     for (const { car, remoteId } of this.rivals) {
       const snapshot = remoteId ? netSession.snapshots.get(remoteId) : undefined;
       if (!snapshot) continue;
+      if (performance.now() - snapshot.receivedAt > STALE_SNAPSHOT_MS) {
+        const idle = car.powertrain;
+        idle.dynamics.speedMps = idle.accelerationG = idle.wheelSlipMps = idle.shiftRemainingS = idle.engineRpm = 0;
+        idle.nitrousActive = false;
+        car.throttle = 0;
+        continue;
+      }
       const age = Math.min(MAX_EXTRAPOLATION_S, (performance.now() - snapshot.receivedAt) / 1_000);
       const target = snapshot.distanceM + snapshot.speedMps * age;
       const state = car.powertrain;
@@ -833,7 +864,7 @@ export class RacingScene extends Phaser.Scene {
     this.hud.showPause(this.online
       // A network race cannot be frozen; the menu only offers a way out.
       ? [resume, {
-        label: this.stakeRc > 0 && !this.resultSent ? "Покинуть (ставка сгорит)" : "Покинуть комнату",
+        label: this.stakeRc > 0 && netSession.view?.phase === "racing" ? "Покинуть (ставка сгорит)" : "Покинуть комнату",
         run: () => this.leaveRoom(),
       }]
       : [resume, { label: "Заново", run: () => this.restart() },

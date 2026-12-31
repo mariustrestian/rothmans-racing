@@ -2,7 +2,7 @@ import { HERO_CAR_ID, HERO_DRIVER, starterVehicles, summarizeVehicle } from "@ro
 import { VEHICLE_INFO, describeDriveline } from "../assets/vehicleInfo";
 import { vehicleSpriteUrl } from "../assets/vehicleSprites";
 import { carImage } from "../race/paintCar";
-import { startCareer } from "../state/career";
+import { loadCareer, startCareer } from "../state/career";
 import { formatNumber, h } from "../ui/dom";
 import { DomScene, type NavKey } from "../ui/screen";
 import { button, pageTitle, stat } from "../ui/widgets";
@@ -19,7 +19,16 @@ export class StarterScene extends DomScene {
   }
 
   protected build(): HTMLElement[] {
-    if (!this.lost) return this.buildPrologue();
+    const screen = this.lost ? this.buildStarters() : this.buildPrologue();
+    // Reached through "start over": the old career is untouched until a new car is taken.
+    if (loadCareer()) {
+      screen.push(h("div", { class: "actions" },
+        button("Отмена: вернуться к своей карьере", () => this.go("MainMenuScene"), "ghost", { "data-focus": "cancel" })));
+    }
+    return screen;
+  }
+
+  private buildStarters(): HTMLElement[] {
     return [
       pageTitle("Всё с нуля",
         "W202 теперь у Фомы. На последние деньги вы берёте одну из трёх слабейших машин. Впереди Северная Десятка."),

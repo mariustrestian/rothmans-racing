@@ -74,6 +74,11 @@ export interface RoomView extends RaceRules {
   raceNumber: number;
   /** All stakes of the current or last race, including pilots who left. */
   potRc: number;
+  /** Rules of the current or last race; the host may already have set others for the next one. */
+  raceStakeRc?: number;
+  racePayoutMode?: PayoutMode;
+  /** Two pilots use one career save, so a money race cannot start. */
+  sharedSave?: boolean;
 }
 
 export function sanitizePilotName(value: unknown): string {
@@ -163,13 +168,14 @@ export function splitPot(potRc: number, starters: number, finishers: number, mod
  * If nobody finished, everyone still here is refunded.
  */
 export function payoutFor(view: RoomView, id: string): number {
-  if (view.phase !== "results" || view.stakeRc === 0) return 0;
+  const stakeRc = view.raceStakeRc ?? view.stakeRc;
+  if (view.phase !== "results" || stakeRc === 0) return 0;
   const ranked = rankRacers(view.players);
   const finishers = ranked.filter((racer) => racer.result?.finishS != null);
-  if (finishers.length === 0) return ranked.some((racer) => racer.id === id) ? view.stakeRc : 0;
+  if (finishers.length === 0) return ranked.some((racer) => racer.id === id) ? stakeRc : 0;
   // Counted from the pot, so pilots who left still count as starters.
-  const starters = view.potRc / view.stakeRc;
-  const shares = splitPot(view.potRc, starters, finishers.length, view.payoutMode);
+  const starters = view.potRc / stakeRc;
+  const shares = splitPot(view.potRc, starters, finishers.length, view.racePayoutMode ?? view.payoutMode);
   return shares[finishers.findIndex((racer) => racer.id === id)] ?? 0;
 }
 
@@ -179,16 +185,26 @@ export class RaceSession {
   private rules: RaceRules = { distanceM: 500, stakeRc: 0, payoutMode: "winner" };
   private raceNumber = 0;
   private potRc = 0;
+  private raceStakeRc = 0;
+  private racePayoutMode: PayoutMode = "winner";
+  /** Which career save each pilot plays on. Never sent to clients. */
+  private readonly saves = new Map<string, string>();
   private readonly players = new Map<string, Racer>();
 
   view(): RoomView {
     return {
       ...this.rules, phase: this.phase, hostId: this.hostId, raceNumber: this.raceNumber, potRc: this.potRc,
       players: [...this.players.values()],
+      raceStakeRc: this.raceStakeRc, racePayoutMode: this.racePayoutMode, sharedSave: this.sharedSave(),
     };
   }
 
-  add(id: string, name: unknown, vehicleId: unknown, look?: unknown, parts?: unknown): void {
+  private sharedSave(): boolean {
+    return new Set(this.saves.values()).size < this.saves.size;
+  }
+
+  add(id: string, name: unknown, vehicleId: unknown, look?: unknown, parts?: unknown, saveKey?: unknown): void {
+    if (typeof saveKey === "string" && saveKey) this.saves.set(id, saveKey.slice(0, 64));
     this.players.set(id, {
       id, name: sanitizePilotName(name), vehicleId: knownVehicle(vehicleId), look: parseLook(look),
       parts: parseParts(parts), ready: false, inRace: false, result: null,
@@ -198,6 +214,7 @@ export class RaceSession {
 
   remove(id: string): void {
     this.players.delete(id);
+    this.saves.delete(id);
     if (this.hostId === id) this.hostId = this.players.keys().next().value ?? "";
     if (this.phase === "racing" && this.isOver()) this.end();
   }
@@ -228,7 +245,7 @@ export class RaceSession {
   }
 
   canStart(): boolean {
-    return this.phase !== "racing" && this.players.size >= 2
+    return this.phase !== "racing" && this.players.size >= 2 && !(this.rules.stakeRc > 0 && this.sharedSave())
       && [...this.players.values()].every((racer) => racer.ready);
   }
 
@@ -237,6 +254,8 @@ export class RaceSession {
     this.phase = "racing";
     this.raceNumber += 1;
     this.potRc = this.rules.stakeRc * this.players.size;
+    this.raceStakeRc = this.rules.stakeRc;
+    this.racePayoutMode = this.rules.payoutMode;
     for (const racer of this.players.values()) Object.assign(racer, { inRace: true, ready: false, result: null });
   }
 

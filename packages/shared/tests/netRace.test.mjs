@@ -121,3 +121,30 @@ test("a time longer than the race has run is rejected", () => {
   room.report("a", { finishS: 14 }, 5);
   assert.equal(room.view().players[0].result.finishS, null);
 });
+
+test("two tabs of one save cannot race for money, but can for fun", () => {
+  const session = new RaceSession();
+  session.add("a", "A", "bmw-e39-520i-m54b22", undefined, undefined, "save-1");
+  session.add("b", "B", "bmw-e39-520i-m54b22", undefined, undefined, "save-1");
+  const ready = () => { session.setReady("a", true); session.setReady("b", true); return session.canStart(); };
+  assert.equal(ready(), true);
+  session.setRules("a", { distanceM: 500, stakeRc: 500 });
+  assert.equal(ready(), false);
+  assert.equal(session.view().sharedSave, true);
+  session.remove("b");
+  assert.equal(session.view().sharedSave, false);
+});
+
+test("new rules after a money race do not change its payout", () => {
+  const session = new RaceSession();
+  session.add("a", "A", "bmw-e39-520i-m54b22");
+  session.add("b", "B", "bmw-e39-520i-m54b22");
+  session.setRules("a", { distanceM: 500, stakeRc: 1000 });
+  session.setReady("a", true);
+  session.setReady("b", true);
+  session.start();
+  session.report("a", { finishS: 14 }, 60);
+  session.report("b", { finishS: 15 }, 60);
+  session.setRules("a", { distanceM: 500, stakeRc: 0 });
+  assert.equal(payoutFor(session.view(), "a"), 2000);
+});

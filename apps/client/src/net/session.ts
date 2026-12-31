@@ -12,6 +12,20 @@ const SERVER_URL = override
   || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:2567` : window.location.origin);
 const NAME_KEY = "rothmans-racing:pilot-name:v1";
 
+const SAVE_KEY = "rothmans-racing:save-key:v1";
+
+/** Tells the server that two tabs spend the same money. Empty when storage is blocked. */
+function saveKey(): string {
+  try {
+    let key = window.localStorage.getItem(SAVE_KEY);
+    // crypto.randomUUID is missing on plain http, which is how friends join over a LAN.
+    if (!key) window.localStorage.setItem(SAVE_KEY, key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+    return key;
+  } catch {
+    return "";
+  }
+}
+
 export interface RemoteSnapshot extends CarSnapshot {
   /** performance.now() on arrival, for dead reckoning. */
   receivedAt: number;
@@ -60,7 +74,7 @@ class NetSession {
     await this.leave();
     const { Client } = await import("@colyseus/sdk");
     const client = new Client(SERVER_URL);
-    const options = { name, vehicleId, look: lookOf(vehicleId), parts: loadInstalledPartIds(vehicleId) };
+    const options = { name, vehicleId, look: lookOf(vehicleId), parts: loadInstalledPartIds(vehicleId), saveKey: saveKey() };
     const room = code ? await client.joinById(code, options) : await client.create("race", options);
     this.room = room;
     room.onMessage("room", (view: RoomView) => {
@@ -85,6 +99,7 @@ class NetSession {
       this.view = null;
       this.listeners.onClose?.();
     });
+    room.onReconnect(() => room.send("hello"));
     room.send("hello");
   }
 
