@@ -1,0 +1,58 @@
+# Vehicle catalog research notes
+
+This document records the reference variant and the sources used to populate the 23 additional vehicles in `additionalVehicleCatalog.ts`. It is a provenance index, not a claim that every parameter in the simulation is an OEM-published value.
+
+## Conventions
+
+- Power is stored as mechanical hp. Values published in kW or metric PS are converted to hp; torque remains Nm.
+- Engine displacement, bore/stroke, compression ratio, rated output and rated torque are treated as factory data when supported by the linked source.
+- Transmission type and forward gear count are sourced per selected variant. Gear ratios/final drive are marked as estimates where the exact gearbox code is not known.
+- Chassis CG height, front weight distribution, Cd, frontal area, rolling resistance, BMEP, VE, cylinder-head flow, cam profile, injector flow, rotational inertia, clutch capacity and drivetrain efficiency are engineering estimates unless a source is explicitly cited.
+- Do not infer that a visually similar trim has the same gearbox, curb mass or engine calibration. Market and body style matter.
+
+## Vehicle references
+
+| # | Selected vehicle | Factory data / configuration reference | Known limits and estimates |
+|---:|---|---|---|
+| 1 | 2011 Mercedes-Benz SLS AMG, M159 | [2011 SLS technical data](https://www.auto-brochures.com/makes/Mercedes_Benz/SLS-Class/Mercedes%20Benz_US%20SLS_2011.pdf): 6208 cc, 420 kW, 650 Nm, 7-speed DCT, 1620 kg DIN. | Engine internal flow/cam calibration and chassis aero estimates. |
+| 2 | 2021 Mercedes-AMG GT 43 4MATIC+, M256 | [Mercedes-AMG GT 4-Door launch data](https://media.mercedes-benz.at/news-mercedes-amg-gt-4-tuerer-coup?id=72965): 3.0-litre inline-six, 270 kW, 500 Nm, 9G-TRONIC, DIN 1965 kg / EC 2040 kg, 66 L tank. | 16 kW EQ Boost is transient and not represented by the current steady-state engine model; chassis and engine-map details remain estimates. |
+| 3 | 1993 Audi 100 C4 2.3E sedan, AAR | [1993 Audi 100 2.3 E](https://www.automobile-catalog.com/car/1993/238280/audi_100_2_3_e.html): 2309 cc, 98 kW, 186 Nm, FWD sedan, 1370 kg, 2687 mm wheelbase. | 5MT ratios/final drive and CG/aero inputs are family estimates. |
+| 4 | 1993 BMW 325i E36 sedan, M50B25 | [BMW 325i E36 technical data](https://en.wheelsage.org/bmw/3_series/e36/1990-96/109313/worldwide/bmw_325i_sedan/specifications): 2494 cc, 192 PS, 245 Nm, 1295 kg, 2700 mm wheelbase, 5MT. | Market-specific details and some gearbox/chassis parameters require confirmation against the exact build sheet. |
+| 5 | 2016 Chevrolet Camaro 2SS coupe, LT1 | [2016 Camaro brochure](https://xr793.com/wp-content/uploads/2017/07/2016-Chevrolet-Camaro.pdf): 6.2L LT1, 455 hp, 455 lb-ft; [GM technical overview](https://static.oemdtc.com/TechLink/TechLink2015Dec02.pdf). | 2SS manual test mass is explicitly an estimate; manual transmission ratios are the TR6060/MN6 reference set. |
+| 6 | 1996 Dacia 1310 1.4 sedan | [1996 Dacia 1310 1.4 technical data](https://www.automobile-catalog.com/car/1996/554270/dacia_1310_1_4.html): 1397 cc, 46 kW-class output, 100 Nm, 5-speed manual variant. | Type-365 five-speed ratios and 9:34 final drive remain estimates; engine accessory/injector data are game-model proxies. |
+| 7 | 2019 Mercedes-AMG G 63 W463, M177 | [Mercedes-Benz USA technical specifications](https://media.mbusa.com/news/2019-mercedes-amg-g63-specifications): 3982 cc, 577 hp, 627 lb-ft, 9G-TRONIC, 83.0 × 92.0 mm, 8.6:1; [Mercedes-Benz Media launch release](https://media.mercedes-benz.com/en/article/774b6e06-c667-48b3-b04b-050bdd11cdae). | Final drive, CG, mass distribution and several chassis inputs are estimates. |
+| 8 | 1994 Volkswagen Golf III GTI 16V, ABF | [Golf III 2.0 gearbox technical data](https://www.vwmanual.ru/en/golf/3/power/engine/technical-characteristics-of-the-engines) and 020/AYK gearbox reference. Factory 2.0 16V output is 110 kW / 150 PS and 180 Nm. | The AYK-style 5MT ratio set is representative of the selected ABF configuration; verify exact gearbox code by market/VIN. |
+| 9 | 1996 Honda Civic EK4 VTi hatch, B16A2 | [1996 Civic 1.6 VTi specification](https://www.automobile-catalog.com/car/1996/1117745/honda_civic_1_6_vti.html), [1996–2000 Civic service manual](https://manuals.plus/m/81e339e700d72b5b5b2c60e890952f1c0497906a71d2274f9c454cc819384edf.pdf), [Honda EK4 tyre approval](https://deapps.honda.de/inhalt/service/downloads/tyrepdf/ek4_civic_3_4_tuerer.pdf): 1595 cc, 118 kW / 160 PS, 153 Nm, 1090 kg, B16A2-specific 5MT ratios, 4.266 final drive, 2620 mm wheelbase, 195/55R15. | Front weight distribution, CG, aero and clutch capacity are estimates. |
+| 10 | 2014 Lamborghini Huracán LP 610-4, L539 | [Lamborghini press pack](https://preview.thenewsmarket.com/Previews/lamb/DocumentAssets/321603.pdf): 5204 cc, 449 kW / 610 PS, 560 Nm, 7-speed LDF, AWD, 1422 kg dry, 245/30R20 front and 305/30R20 rear. | Catalog mass 1530 kg is a gameplay kerb-mass estimate; exact fuel/fluids convention needs a global mass-model decision. |
+| 11 | 2003 Mitsubishi Lancer Evolution VIII GSR, 4G63 | [2003 Evolution VIII Technical Information Manual](https://www.tuningevo.club/manuals/EVO_8/2003_Lancer_Evo_8_Technical_Infomation_Manual.pdf): W6MAA 6MT, ratios 2.909/1.944/1.434/1.100/0.868/0.693, 4.583 final reduction, 206 kW, 392 Nm. | CG, weight distribution and aero are estimates. |
+| 12 | 2018 BMW M5 F90, S63B44T4 | [BMW Group F90 M5 technical data, 09/2018](https://www.press.bmwgroup.com/austria/article/attachment/T0291837DE/424438): 4395 cc, 441 kW / 600 PS, 750 Nm, 8-speed M Steptronic, DIN 1865 kg / EC 1940 kg. | Engine-map internals and chassis estimates; exact option-dependent mass varies. |
+| 13 | 2010 Renault Mégane III 1.6 VVT 110, K4M | [Renault 2011 Mégane brochure](https://xr793.com/wp-content/uploads/2022/12/2011-Renault-Megane-Hatch-ST-UK.pdf): 1598 cc, 81 kW / 110 PS, 151 Nm, 6-speed manual TL4 030; [TL4 workshop ratio table](https://www.scribd.com/document/787925344/TL4-Gearbox-Technical-Manual). | Chassis estimates; exact gearbox suffix should be checked against the vehicle identification plate. |
+| 14 | 2013 Ford Shelby GT500, 5.8 Trinity | [Ford Motor Company announcement](https://www.prnewswire.com/news-releases/at-662-hp-2013-ford-shelby-gt500-certified-as-worlds-most-powerful-v8-segment-leading-fuel-efficiency-149197635.html): SAE 662 hp, 631 lb-ft; 6-speed manual. | Chassis and clutch-capacity inputs are estimates; exact optional equipment changes mass. |
+| 15 | 2000 Nissan Skyline R34 25GT Turbo coupe, RB25DET NEO | [Nissan 2000 Skyline brochure](https://yariksteel.ru/manual/skyline/R34GTT-Brochure.pdf#page=18) and [2000 25GT Turbo coupe data](https://carspector.com/car/nissan/020945/): 2498 cc, 206 kW / 280 PS, 363 Nm for the manual coupe variant, 1410 kg, 5MT. | Engine-map internals and CG/aero are estimates. |
+| 16 | 1999 Škoda Octavia I 1.8T AGU | [02J gearbox application and ratio data](https://workshop-manuals.biz/skoda/octavia-mk1/power_transmission/manual_gearbox_02j/technical_data/identification_of_the_gearbox/identification_characters_aggregate_assignment_ratios_capacities/): 1.8 110 kW application, 5MT; selected 3.684 final drive. | Exact 02J gearbox code is VIN-specific; engine output is 110 kW / 150 PS and 210 Nm. |
+| 17 | 1998 Volkswagen Passat B5 1.8T AEB | [VW Self-Study Programme 191](https://www.vaglinks.com/Docs/SSP/VWUSA.COM_SSP_191_Passat_B5.pdf): 1781 cc, 9.3:1, 110 kW, 210 Nm; [Volkswagen B5 engine versions](https://www.volkswagen-newsroom.com/en/engine-versions-passat-b5-profile-19548). | 5MT ratio set and final drive are representative for the AEB-era manual gearbox; verify gearbox code by VIN. |
+| 18 | 2014 Audi RS6 C7 Avant, CRDB | [Audi 2014 RS6 technical data](https://www.audi.de/dam/nemo/customer-area/more-information/predecessor-models/a6/pdf/rs6/Audi-RS6---4%2C0-TFSI-412-kW-AL551-8Q-Avant-2014.pdf): 3993 cc, 412 kW / 560 PS, 700 Nm, 8-speed tiptronic, 1935 kg unladen. | Engine internals and some chassis values remain estimates. |
+| 19 | 2010 Renault Scénic III 1.6 16V 110, K4M R858 | [Renault Scénic III technical data](https://www.planeterenault.com/UserFiles/files/doc/Scenic3Tech.pdf): K4M R858, 1598 cc, 81 kW / 110 PS, 151 Nm, TL4 028 6MT. | Gear ratios/final drive in the game remain estimates; CG and aero are estimates. |
+| 20 | 2002 Subaru Impreza WRX GD sedan, EJ205 | [2002 WRX technical data](https://subaru-impreza.de/ImprezaGeschichte/TD/Subaru-Impreza.de-2002-WRX.pdf): 1994 cc, 160 kW / 218 PS, 292 Nm, 8.0:1, 5MT; model-specific applied-code data confirms TY754VN2AA and 215/45R17. | The game schema has one final-drive field while AWD hardware has separate front/rear reductions; this remains an approximation. |
+| 21 | 2003 Volkswagen Touareg 7L 3.2 V6 | [VW Touareg 2003 technical brochure](https://www.volkswagen.se/idhub/content/dam/onehub_pkw/importers/se/hjalp-och-support/broschyrer/touareg/old/000.Touareg_Fakta_2003_-_tryck_-_VW191.download.pdf): 3189 cc, 162 kW / 220 PS, 305 Nm, 6-speed manual/Tiptronic variants. | The selected game build is the 6-speed automatic; chassis estimates remain. |
+| 22 | 1990 VAZ-2106 1.6 | [VAZ-2106 technical characteristics](https://www.vazbook.ru/en/06/2106/main/service/tehnicheskie-harakteristiki): 1568 cc, 79 × 80 mm, 8.5:1, 54.8 kW / 74.5 hp; factory data includes a fifth-gear configuration. | Exact trim/year gearbox and curb mass vary; gearing and chassis inputs should remain marked estimates until the chosen market/gearbox code is fixed. |
+| 23 | 1996 Mercedes-Benz S 500 W140 facelift, M119.980 | [W140 S500 technical manual](https://w140.ne.jp/Manual/w140_1995_S500_S600C.pdf), [722.6 transmission specifications](https://www.mercedesman.ru/en/S-Class/W140/transmission/automatic-722-5/specifikacii-avtomaticheckoy-transmissii) and [1996 S500 5G-Tronic dimensions/weight](https://www.auto-data.net/en/mercedes-benz-s-class-w140-facelift-1994-s-500-v8-320hp-5g-tronic-44672): 4973 cc, 96.5 × 85.0 mm, 10:1, 235 kW / 315 hp SAE, 470 Nm, 6000 rpm max engine speed, 2000 kg, 3040 mm wheelbase, 100 L tank; 722.6 ratios 3.59/2.19/1.41/1.00/0.83 and 2.82 main gear. | 1995 technical manual is used for the same M119 S500 engine family; 1996 facelift transmission/chassis details require trim-specific confirmation. |
+
+## Mass convention requiring a project decision
+
+The shared powertrain currently calculates operating mass as:
+
+`curbMassKg + driverMassKg + fuelMassKg`.
+
+DIN curb mass normally already includes fuel (typically 90% of tank capacity) but excludes occupants. Therefore the current schema may double-count fuel if `curbMassKg` contains the published DIN curb figure. Do not silently alter the physics or all vehicle masses: decide whether `curbMassKg` is intended to be a fuel-free base mass or a standard curb mass, then normalize all 30 vehicles consistently.
+
+## Remaining verification
+
+1. Confirm exact gearbox code by VIN/market where the catalog currently uses a representative family ratio set.
+2. Confirm market-specific curb mass and wheel/tire package for each exact body/trim.
+3. Keep CG height, front weight distribution, drag coefficient, frontal area and all engine internal calibration fields marked as estimates unless measured data becomes available.
+4. Re-run the vehicle catalog tests and the full project validation suite after the remaining corrections.
+
+## Diesel swaps (December 2026)
+
+Rows 3, 17, 19 and 21 above describe the former petrol versions. The game now models the Audi 100 C4 2.5 TDI, Passat B5 1.9 TDI, Scénic III 1.5 dCi and Touareg 3.0 V6 TDI. Their engine geometry, outputs, masses and gear ratios were entered from general knowledge and are not yet checked against a cited source.

@@ -2,7 +2,7 @@ import type {
   TireSpec,
   VehicleSpec,
 } from "./types.js";
-import { validateVehicleSpec } from "./validation.js";
+import { assertVehicleSpecOnce } from "./validation.js";
 
 const INCH_TO_MM = 25.4;
 const KMH_TO_MPS = 1 / 3.6;
@@ -82,7 +82,7 @@ export function calculateVehicleSpeedAtRpmKph(
   gearIndex: number,
   engineRpm: number,
 ): number {
-  validateVehicleSpec(vehicle);
+  assertVehicleSpecOnce(vehicle);
   assertGearIndex(vehicle, gearIndex);
   assertFinite(engineRpm, "Engine RPM");
   if (engineRpm < 0) throw new RangeError("Engine RPM cannot be negative.");
@@ -99,7 +99,7 @@ export function calculateEngineRpmAtSpeed(
   gearIndex: number,
   vehicleSpeedKph: number,
 ): number {
-  validateVehicleSpec(vehicle);
+  assertVehicleSpecOnce(vehicle);
   assertGearIndex(vehicle, gearIndex);
   assertFinite(vehicleSpeedKph, "Vehicle speed");
   if (vehicleSpeedKph < 0) throw new RangeError("Vehicle speed cannot be negative.");
@@ -116,7 +116,7 @@ export function calculatePostShiftRpm(
   nextGearIndex: number,
   currentEngineRpm: number,
 ): number {
-  validateVehicleSpec(vehicle);
+  assertVehicleSpecOnce(vehicle);
   assertGearIndex(vehicle, currentGearIndex);
   assertGearIndex(vehicle, nextGearIndex);
   assertFinite(currentEngineRpm, "Engine RPM");
@@ -131,7 +131,7 @@ export function calculateGearSpeedTable(
   vehicle: VehicleSpec,
   engineRpmLimit = Math.min(vehicle.engine.geometry.redlineRpm, vehicle.engine.ecu.revLimiterRpm),
 ): GearSpeedRow[] {
-  validateVehicleSpec(vehicle);
+  assertVehicleSpecOnce(vehicle);
   assertFinite(engineRpmLimit, "Engine RPM limit");
   if (engineRpmLimit <= 0) throw new RangeError("Engine RPM limit must be greater than zero.");
   return vehicle.transmission.gearRatios.map((ratio, index) => ({
@@ -152,7 +152,15 @@ export function calculateDrivelineState(
   vehicle: VehicleSpec,
   input: DrivelineInput,
 ): DrivelineState {
-  validateVehicleSpec(vehicle);
+  assertVehicleSpecOnce(vehicle);
+  return calculateValidatedDrivelineState(vehicle, input);
+}
+
+/** calculateDrivelineState for hot loops, on a vehicle the caller has already validated. */
+export function calculateValidatedDrivelineState(
+  vehicle: VehicleSpec,
+  input: DrivelineInput,
+): DrivelineState {
   assertFinite(input.engineRpm, "Engine RPM");
   assertFinite(input.engineTorqueNm, "Engine torque");
   assertFinite(input.clutchEngagement, "Clutch engagement");

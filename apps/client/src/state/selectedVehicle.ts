@@ -24,5 +24,5 @@ export function getSelectedVehicle(): VehicleSpec {
 }
 
 export function getVehicleStorageKey(namespace: string, vehicleId = loadSelectedVehicleId()): string {
-  return `rothmans-racing:${namespace}:${vehicleId}:v1`;
+  return `rothmans-racing:${namespace}:${vehicleId}:v2`;
 }

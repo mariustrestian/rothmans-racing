@@ -1,0 +1,14 @@
+# One Node service serves the game and the race rooms. Rooms live in memory,
+# so it must stay a single instance.
+services:
+  - type: web
+    name: rothmans-racing
+    runtime: node
+    plan: free
+    numInstances: 1
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node apps/server/dist/index.js --play
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
